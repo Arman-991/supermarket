@@ -1,0 +1,300 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --brand-primary: #15663C;
+  --brand-primary-fg: #FFFFFF;
+}
+
+html {
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+body {
+  overflow-x: clip;
+  min-height: 100dvh;
+  background-color: #F8FAFC;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes corner-badge-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes basket-catch-bounce {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.24);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes basket-count-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-corner-badge-pop {
+  animation: corner-badge-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-basket-catch {
+  animation: basket-catch-bounce 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-basket-count-pop {
+  animation: basket-count-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.momentum-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+@keyframes feed-swap-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-feed-swap {
+  animation: feed-swap-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+@keyframes swipe-hint-nudge {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(3px);
+    opacity: 1;
+  }
+}
+
+.animate-swipe-hint {
+  animation: swipe-hint-nudge 1.5s ease-in-out infinite;
+}
+
+/* --- Radial Department Launch Hub (60fps GPU-only transform & opacity) --- */
+.radial-orbit-stage {
+  --orbit-r: 130px;
+}
+
+@media (min-width: 640px) {
+  .radial-orbit-stage {
+    --orbit-r: 142px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .radial-orbit-stage {
+    --orbit-r: 168px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .radial-orbit-stage {
+    --orbit-r: 180px;
+  }
+}
+
+.orbit-node {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  will-change: transform, opacity;
+  animation: orbit-node-bloom 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 0: Top (0, -1) */
+.orbit-node-0 {
+  --ox: 0px;
+  --oy: calc(var(--orbit-r) * -1);
+  animation-delay: 0ms;
+}
+
+/* 1: Top-Right (+0.866, -0.5) */
+.orbit-node-1 {
+  --ox: calc(var(--orbit-r) * 0.8660254);
+  --oy: calc(var(--orbit-r) * -0.5);
+  animation-delay: 45ms;
+}
+
+/* 2: Bottom-Right (+0.866, +0.5) */
+.orbit-node-2 {
+  --ox: calc(var(--orbit-r) * 0.8660254);
+  --oy: calc(var(--orbit-r) * 0.5);
+  animation-delay: 90ms;
+}
+
+/* 3: Bottom (0, +1) */
+.orbit-node-3 {
+  --ox: 0px;
+  --oy: calc(var(--orbit-r) * 1);
+  animation-delay: 135ms;
+}
+
+/* 4: Bottom-Left (-0.866, +0.5) */
+.orbit-node-4 {
+  --ox: calc(var(--orbit-r) * -0.8660254);
+  --oy: calc(var(--orbit-r) * 0.5);
+  animation-delay: 180ms;
+}
+
+/* 5: Top-Left (-0.866, -0.5) */
+.orbit-node-5 {
+  --ox: calc(var(--orbit-r) * -0.8660254);
+  --oy: calc(var(--orbit-r) * -0.5);
+  animation-delay: 225ms;
+}
+
+@keyframes orbit-node-bloom {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(0.55);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(var(--ox), var(--oy), 0) scale(1);
+  }
+}
+
+@keyframes hub-logo-spring {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-hub-logo-spring {
+  animation: hub-logo-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes grocery-halo-breathe {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.1);
+  }
+}
+
+.animate-grocery-halo {
+  animation: grocery-halo-breathe 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.orbit-node-selected {
+  transform: translate(-50%, -50%) translate3d(var(--ox), var(--oy), 0) scale(1.12) !important;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 30;
+}
+
+.hub-stage-shell {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.hub-stage-exit {
+  opacity: 0;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+
+@keyframes dept-page-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-dept-page-enter {
+  animation: dept-page-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
