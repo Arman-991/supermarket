@@ -59,6 +59,10 @@ import type {
   UserProfile,
 } from '../types/grocery';
 import {
+  getCachedNativeFcmToken,
+  sanitizeFcmToken,
+} from '../utils/nativeApp';
+import {
   DEPARTMENT_IDS,
   detectOrderDepartmentFromCart,
   resolveDepartmentId,
@@ -831,6 +835,7 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
         typeof d.onesignalSubscriptionId === 'string'
           ? d.onesignalSubscriptionId
           : null,
+      fcmToken: typeof d.fcmToken === 'string' ? d.fcmToken : null,
       pushPlatform:
         typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
       createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
@@ -900,6 +905,13 @@ export async function upsertUserProfile(
     }),
   };
 
+  const resolvedFcmToken = sanitizeFcmToken(
+    profile.fcmToken ?? getCachedNativeFcmToken()
+  );
+  if (resolvedFcmToken) {
+    cleanProfile.fcmToken = resolvedFcmToken;
+  }
+
   saveCachedProfile(cleanProfile);
   saveCachedLanguage(cleanProfile.language);
   saveCachedCart(cleanProfile.cart);
@@ -922,6 +934,7 @@ export async function upsertUserProfile(
         gps: cleanProfile.gps,
         language: cleanProfile.language,
         cart: cleanProfile.cart,
+        ...(resolvedFcmToken ? { fcmToken: resolvedFcmToken } : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -935,6 +948,9 @@ export async function upsertUserProfile(
         gps: cleanProfile.gps,
         language: cleanProfile.language,
         cart: cleanProfile.cart,
+        ...(resolvedFcmToken
+          ? { fcmToken: resolvedFcmToken, pushPlatform: 'capacitor-android' }
+          : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -942,6 +958,26 @@ export async function upsertUserProfile(
     return cleanProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveUserFcmToken(
+  uid: string | null | undefined,
+  fcmToken: string
+): Promise<boolean> {
+  const cleanUid = uid?.trim() || '';
+  const cleanToken = sanitizeFcmToken(fcmToken);
+  if (!cleanUid || !cleanToken || !auth.currentUser) return false;
+
+  try {
+    await updateDoc(doc(db, 'users', cleanUid), {
+      fcmToken: cleanToken,
+      pushPlatform: 'capacitor-android',
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -1192,6 +1228,10 @@ export async function placeCashOnDeliveryOrder(params: {
     ...(line.product.isFragile ? { isFragile: true } : {}),
   }));
 
+  const customerFcmToken = sanitizeFcmToken(
+    profile.fcmToken ?? getCachedNativeFcmToken()
+  );
+
   const orderPath = `orders/${orderId}`;
   try {
     await setDoc(doc(db, 'orders', orderId), {
@@ -1211,6 +1251,7 @@ export async function placeCashOnDeliveryOrder(params: {
       grandTotal: summary.grandTotal,
       status: 'New',
       departmentId: resolvedDept,
+      ...(customerFcmToken ? { customerFcmToken } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1259,6 +1300,7 @@ export async function placeCashOnDeliveryOrder(params: {
     grandTotal: summary.grandTotal,
     status: 'New',
     departmentId: resolvedDept,
+    ...(customerFcmToken ? { customerFcmToken } : {}),
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
   };
@@ -1268,6 +1310,7 @@ export async function placeCashOnDeliveryOrder(params: {
 
 function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
   const d = docSnap.data();
+  const mappedFcmToken = sanitizeFcmToken(d.customerFcmToken);
   return {
     id: docSnap.id,
     orderNumber: String(d.orderNumber || docSnap.id),
@@ -1289,6 +1332,7 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     grandTotal: Number(d.grandTotal || 0),
     status: d.status || 'New',
     departmentId: resolveOrderDepartmentId(d.departmentId),
+    ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),
     createdAtMs: timestampToMs(d.createdAt),
     updatedAtMs: timestampToMs(d.updatedAt),
   };

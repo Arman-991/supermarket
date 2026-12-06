@@ -52,7 +52,7 @@ export function MobileBottomNav({
     <nav
       aria-label="Primary navigation"
       data-testid="mobile-bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-40 w-full border-t border-gray-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.05)] backdrop-blur-md md:hidden"
+      className="safe-area-bottom fixed inset-x-0 bottom-0 z-40 w-full border-t border-gray-200/80 bg-white/95 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] backdrop-blur-md md:hidden"
     >
       <div className="grid h-16 grid-cols-5">
         {tabs.map(({ id, label, icon: Icon, showActiveDot }) => {

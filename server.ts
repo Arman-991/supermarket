@@ -361,6 +361,21 @@ async function startServer() {
     !fs.existsSync(path.join(distDir, 'index.html'));
 
   if (useViteDev) {
+    const publicDir = path.resolve(__dirname, 'public');
+    app.get('/.well-known/:file', (req: Request, res: Response, next) => {
+      const fileName = path.basename(req.params.file);
+      const filePath = path.join(publicDir, '.well-known', fileName);
+      if (!fs.existsSync(filePath)) {
+        res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.sendFile(filePath, (err) => {
+        if (err) next(err);
+      });
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -368,8 +383,33 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    app.use(
+      express.static(distDir, {
+        dotfiles: 'allow',
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.includes('/.well-known/')) {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=300');
+          } else if (normalized.endsWith('/sw.js')) {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Service-Worker-Allowed', '/');
+          } else if (normalized.endsWith('/manifest.json')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          }
+        },
+      })
+    );
+    app.get('*', (req: Request, res: Response) => {
+      if (
+        req.path.startsWith('/.well-known/') ||
+        req.path === '/sw.js' ||
+        req.path === '/manifest.json'
+      ) {
+        res.status(404).end();
+        return;
+      }
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

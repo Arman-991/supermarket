@@ -1,7 +1,10 @@
 /**
- * Cross-platform Service Worker registration and mobile-safe notification helper
- * for Android Chrome, iOS Safari (standalone Home Screen PWA), and desktop browsers.
+ * Cross-platform Service Worker registration and Android/PWA-safe notification helper.
+ * Always displays notifications through ServiceWorkerRegistration.showNotification(...)
+ * (never `new Notification(...)`) so Android browsers and TWA/APKs work reliably.
  */
+
+const NOTIFICATION_ICON = '/pwa-192x192.png';
 
 export function isIosDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -19,12 +22,13 @@ export function isStandalonePwa(): boolean {
   const nav = window.navigator as Navigator & { standalone?: boolean };
   return (
     nav.standalone === true ||
-    window.matchMedia('(display-mode: standalone)').matches
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches
   );
 }
 
 /**
- * Returns true when running on iOS Safari outside Home Screen standalone mode,
+ * Returns true when running on iOS Safari outside Home Screen standalone/fullscreen mode,
  * where Web Notifications require the user to add the app to their Home Screen first.
  */
 export function isIosSafariNonStandalone(): boolean {
@@ -41,7 +45,7 @@ export function registerAppServiceWorker(): void {
       void navigator.serviceWorker
         .register('/sw.js', { scope: '/' })
         .catch(() => {
-          // Non-fatal: app works smoothly even if SW registration is blocked in preview/private tabs
+          // Non-fatal: app works smoothly even if SW registration is blocked in private tabs
         });
     } catch {
       // Ignore unexpected browser restriction
@@ -55,17 +59,41 @@ export function registerAppServiceWorker(): void {
   }
 }
 
+async function getReadyServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return null;
+  }
+
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('/');
+    if (!existing) {
+      await navigator.serviceWorker
+        .register('/sw.js', { scope: '/' })
+        .catch(() => undefined);
+    }
+
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) =>
+        window.setTimeout(() => resolve(null), 3000)
+      ),
+    ]);
+    return reg;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Safely dispatches a mobile/desktop system notification.
- * - Always checks Notification support & 'granted' permission first.
- * - Prefers ServiceWorkerRegistration.showNotification(...) for Android & iOS PWA compatibility.
- * - Falls back to new Notification(...) only when no SW is available, always inside try/catch.
- * - Never throws, so a notification error can NEVER block the in-app Thank-You popup.
+ * Dispatches a notification exclusively via `navigator.serviceWorker.ready` ->
+ * `reg.showNotification(...)` so Android Chrome, PWAs, and APKs display notifications
+ * reliably without throwing `Illegal constructor` from `new Notification(...)`.
  */
 export async function sendMobileNotification(
   title: string,
   body: string,
-  tag?: string
+  tag?: string,
+  url = '/'
 ): Promise<boolean> {
   try {
     if (
@@ -76,42 +104,22 @@ export async function sendMobileNotification(
       return false;
     }
 
-    if ('serviceWorker' in navigator) {
-      try {
-        const reg = await Promise.race([
-          navigator.serviceWorker.ready,
-          new Promise<null>((resolve) =>
-            window.setTimeout(() => resolve(null), 2500)
-          ),
-        ]);
-
-        if (reg && typeof reg.showNotification === 'function') {
-          const options: NotificationOptions & { vibrate?: number[] } = {
-            body,
-            icon: '/icon-192.png',
-            badge: '/icon-192.png',
-            tag,
-            vibrate: [150, 80, 150],
-            data: { url: '/' },
-          };
-          await reg.showNotification(title, options);
-          return true;
-        }
-      } catch {
-        // Fall through to safe direct Notification fallback if SW showNotification fails
-      }
-    }
-
-    try {
-      new Notification(title, {
-        body,
-        icon: '/icon-192.png',
-        tag,
-      });
-      return true;
-    } catch {
+    const reg = await getReadyServiceWorkerRegistration();
+    if (!reg || typeof reg.showNotification !== 'function') {
       return false;
     }
+
+    const options: NotificationOptions & { vibrate?: number[] } = {
+      body,
+      icon: NOTIFICATION_ICON,
+      badge: NOTIFICATION_ICON,
+      tag,
+      vibrate: [150, 80, 150],
+      data: { url },
+    };
+
+    await reg.showNotification(title, options);
+    return true;
   } catch {
     return false;
   }
@@ -128,9 +136,9 @@ export interface OrderDeliveredSwPayload {
 }
 
 /**
- * Dispatches a department-aware delivered notification through the registered
- * Service Worker (`ORDER_DELIVERED` message), falling back safely to
- * `sendMobileNotification` if the SW worker is not active yet.
+ * Dispatches a department-aware delivered notification through the active Service Worker
+ * (`navigator.serviceWorker.ready`), guaranteeing Service Worker `showNotification(...)`
+ * delivery on Android phones and APKs.
  */
 export async function sendOrderDeliveredSwNotification(
   payload: OrderDeliveredSwPayload,
@@ -145,34 +153,39 @@ export async function sendOrderDeliveredSwNotification(
       return false;
     }
 
-    if ('serviceWorker' in navigator) {
-      try {
-        const reg = await Promise.race([
-          navigator.serviceWorker.ready,
-          new Promise<null>((resolve) =>
-            window.setTimeout(() => resolve(null), 2500)
-          ),
-        ]);
-        const targetWorker = navigator.serviceWorker.controller || reg?.active;
-        if (targetWorker && typeof targetWorker.postMessage === 'function') {
-          targetWorker.postMessage({
-            type: 'ORDER_DELIVERED',
-            payload,
-          });
-          return true;
-        }
-      } catch {
-        // Fall through to standard notification fallback
-      }
+    const reg = await getReadyServiceWorkerRegistration();
+    if (!reg) {
+      return false;
     }
 
-    if (fallback) {
-      return await sendMobileNotification(
-        fallback.title,
-        fallback.body,
-        fallback.tag
-      );
+    if (fallback && typeof reg.showNotification === 'function') {
+      const options: NotificationOptions & { vibrate?: number[] } = {
+        body: fallback.body,
+        icon: NOTIFICATION_ICON,
+        badge: NOTIFICATION_ICON,
+        tag: fallback.tag || `order-delivered-${payload.orderId || Date.now()}`,
+        vibrate: [200, 100, 200, 100, 300],
+        data: {
+          url:
+            payload.url ||
+            (payload.orderId
+              ? `/?tab=orders&delivered=${encodeURIComponent(payload.orderId)}`
+              : '/'),
+        },
+      };
+      await reg.showNotification(fallback.title, options);
+      return true;
     }
+
+    const targetWorker = navigator.serviceWorker.controller || reg.active;
+    if (targetWorker && typeof targetWorker.postMessage === 'function') {
+      targetWorker.postMessage({
+        type: 'ORDER_DELIVERED',
+        payload,
+      });
+      return true;
+    }
+
     return false;
   } catch {
     return false;

@@ -22,6 +22,25 @@ body {
   background-color: #F8FAFC;
 }
 
+/* Safe-area insets for native Android/iOS (Capacitor) while remaining 0px on standard web */
+.safe-area-top {
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+}
+
+.safe-area-bottom {
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-area-fab-bottom {
+  bottom: calc(82px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+@media (min-width: 768px) {
+  .safe-area-fab-bottom {
+    bottom: 1.5rem;
+  }
+}
+
 button,
 a,
 [role="button"] {

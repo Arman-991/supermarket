@@ -1,5 +1,84 @@
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+const CACHE_NAME = 'supermarket-pwa-v1';
+const CORE_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/pwa-192x192.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/sw.js'
+  ) {
+    return;
+  }
+
+  event.respondWith(
+    fetch(request)
+      .then((networkResponse) => {
+        if (
+          networkResponse &&
+          networkResponse.ok &&
+          networkResponse.type === 'basic'
+        ) {
+          const responseClone = networkResponse.clone();
+          void caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, responseClone))
+            .catch(() => undefined);
+        }
+        return networkResponse;
+      })
+      .catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+
+        if (request.mode === 'navigate') {
+          const offlineShell =
+            (await caches.match('/index.html')) || (await caches.match('/'));
+          if (offlineShell) return offlineShell;
+        }
+
+        return new Response('Offline', {
+          status: 503,
+          statusText: 'Offline',
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      })
+  );
+});
 
 const DEPT_TEMPLATES = {
   grocery: {
@@ -84,58 +163,67 @@ function buildDeliveredMessage(data = {}) {
 }
 
 async function showDeliveredNotification(payload = {}) {
+  const isCustomPush = Boolean(payload.title && payload.body && !payload.departmentId && !payload.orderId);
   const msg = buildDeliveredMessage(payload);
-  const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const isFocused = wins.some((w) => w.visibilityState === 'visible' && w.focused);
 
+  const title = payload.title || msg.title;
   const opts = {
     body: payload.body || msg.body,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
-    tag: 'order-delivered-' + (payload.orderId || Date.now()),
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: payload.tag || ('order-delivered-' + (payload.orderId || Date.now())),
     renotify: true,
-    dir: msg.dir,
-    lang: msg.lang,
+    dir: isCustomPush ? (payload.dir || 'auto') : msg.dir,
+    lang: isCustomPush ? (payload.lang || 'ckb') : msg.lang,
     silent: false,
     requireInteraction: !isFocused,
     vibrate: [200, 100, 200, 100, 300],
     data: {
-      url: payload.url || '/?tab=orders&delivered=' + (payload.orderId || '')
+      url: payload.url || (payload.orderId ? '/?tab=orders&delivered=' + payload.orderId : '/')
     },
-    actions: [{ action: 'view', title: msg.actionLabel }]
+    ...(isCustomPush ? {} : { actions: [{ action: 'view', title: msg.actionLabel }] })
   };
 
-  await self.registration.showNotification(payload.title || msg.title, opts);
+  await self.registration.showNotification(title, opts);
 }
 
-self.addEventListener('push', (e) => {
-  e.waitUntil((async () => {
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
     let data = {};
-    if (e.data) {
-      try { data = e.data.json(); } catch (_) { data = { body: e.data.text() }; }
+    if (event.data) {
+      try {
+        data = event.data.json();
+      } catch (_) {
+        data = { title: 'Supermarket', body: event.data.text(), url: '/' };
+      }
     }
     await showDeliveredNotification(data);
   })());
 });
 
-self.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'ORDER_DELIVERED') {
-    e.waitUntil(showDeliveredNotification(e.data.payload));
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
+  if (event.data.type === 'ORDER_DELIVERED' || event.data.type === 'SHOW_NOTIFICATION') {
+    event.waitUntil(showDeliveredNotification(event.data.payload || {}));
   }
 });
 
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
-  const targetUrl = (e.notification.data && e.notification.data.url) || '/?tab=orders';
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
-  e.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
-      const existing = ws.find((w) => w.url.startsWith(self.location.origin));
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      const existing = windowClients.find((w) => w.url.startsWith(self.location.origin));
       if (existing) {
-        existing.postMessage({ type: 'OPEN_ORDER_DELIVERED', url: targetUrl });
+        if (targetUrl.includes('orders')) {
+          existing.postMessage({ type: 'OPEN_ORDER_DELIVERED', url: targetUrl });
+        }
         return existing.focus();
       }
-      return clients.openWindow(targetUrl);
+      return self.clients.openWindow(targetUrl);
     })
   );
 });

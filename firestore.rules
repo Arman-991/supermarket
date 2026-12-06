@@ -290,7 +290,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'fullName', 'phoneDisplay', 'phoneNormalized', 'addressText',
           'buildingNotes', 'gps', 'language', 'cart', 'favoriteIds',
-          'onesignalExternalId', 'onesignalSubscriptionId', 'pushPlatform',
+          'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'pushPlatform',
           'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -324,6 +324,7 @@ service cloud.firestore {
         )) &&
         (!('onesignalExternalId' in data) || (data.onesignalExternalId is string && data.onesignalExternalId.size() <= 128)) &&
         (!('onesignalSubscriptionId' in data) || (data.onesignalSubscriptionId == null || (data.onesignalSubscriptionId is string && data.onesignalSubscriptionId.size() <= 128))) &&
+        (!('fcmToken' in data) || (data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 512))) &&
         (!('pushPlatform' in data) || (data.pushPlatform is string && data.pushPlatform.size() <= 40)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -340,7 +341,7 @@ service cloud.firestore {
           'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
           'addressText', 'buildingNotes', 'gps', 'googleMapsUrl', 'items',
           'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
-          'departmentId', 'createdAt', 'updatedAt'
+          'departmentId', 'customerFcmToken', 'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.size() >= 5 && data.orderNumber.size() <= 20 &&
         data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
@@ -380,6 +381,7 @@ service cloud.firestore {
         data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
         data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Delivered', 'Cancelled', 'Fake'] &&
         (!('departmentId' in data) || isValidOrderDepartmentId(data.departmentId)) &&
+        (!('customerFcmToken' in data) || (data.customerFcmToken is string && data.customerFcmToken.size() <= 512)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -552,7 +554,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'phoneDisplay', 'phoneNormalized', 'addressText',
               'buildingNotes', 'gps', 'language', 'cart', 'favoriteIds',
-              'onesignalExternalId', 'onesignalSubscriptionId', 'pushPlatform',
+              'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'pushPlatform',
               'updatedAt'
             ])
           ) || (

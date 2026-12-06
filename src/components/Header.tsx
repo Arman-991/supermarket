@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BellRing,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCartContext } from '../context/CartContext';
+import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import { formatIqd, formatOrderTimestamp } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
@@ -47,6 +49,8 @@ interface HeaderProps {
   onSelectDeals?: () => void;
   onSelectOrders?: () => void;
   onSelectProfile?: () => void;
+  browserAlertStatus?: BrowserAlertStatus;
+  onToggleBrowserAlerts?: () => Promise<void>;
 }
 
 const LANGUAGE_OPTIONS: Array<{
@@ -81,6 +85,8 @@ export function Header({
   onSelectDeals,
   onSelectOrders,
   onSelectProfile,
+  browserAlertStatus,
+  onToggleBrowserAlerts,
 }: HeaderProps) {
   const { itemCount: cartCount, summary } = useCartContext();
   const [logoFailed, setLogoFailed] = useState(false);
@@ -156,7 +162,7 @@ export function Header({
   return (
     <header
       data-testid="mobile-app-header"
-      className="sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/95 backdrop-blur-md"
+      className="safe-area-top sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/95 backdrop-blur-md"
     >
       <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center justify-between gap-2 px-3 sm:px-6 md:h-16 md:gap-4 lg:gap-6 lg:px-8">
         {/* START SIDE: Compact 4-Dot Hub Button + Brand Logo */}
@@ -409,6 +415,42 @@ export function Header({
                     </button>
                   )}
                 </div>
+
+                {onToggleBrowserAlerts &&
+                  browserAlertStatus &&
+                  browserAlertStatus !== 'unsupported' &&
+                  browserAlertStatus !== 'ios-install-required' && (
+                    <div className="border-b border-emerald-100 bg-emerald-50/70 px-4 py-2.5">
+                      {browserAlertStatus === 'off' ? (
+                        <button
+                          type="button"
+                          data-testid="header-enable-notifications-btn"
+                          onClick={() => void onToggleBrowserAlerts()}
+                          className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-xs transition-transform hover:bg-emerald-700 active:scale-[0.98]"
+                        >
+                          <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{t.retention.enableAlertsLabel}</span>
+                        </button>
+                      ) : browserAlertStatus === 'enabled' ? (
+                        <div
+                          data-testid="header-notifications-enabled-status"
+                          className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <BellRing className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                            <span>{t.retention.alertsEnabledLabel}</span>
+                          </span>
+                        </div>
+                      ) : (
+                        <p
+                          data-testid="header-notifications-denied-hint"
+                          className="text-[11px] leading-snug text-slate-600"
+                        >
+                          {t.retention.alertsBlockedHint}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                 <div className="max-h-[65vh] overflow-y-auto">
                   {notifications.length === 0 ? (

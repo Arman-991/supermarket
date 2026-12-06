@@ -34,7 +34,10 @@ import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { QuickShoppingListPage } from './pages/QuickShoppingListPage';
 import { syncMedianPushWithUser } from './lib/medianPush';
-import { fetchAdminRecord } from './services/firestoreService';
+import {
+  fetchAdminRecord,
+  saveUserFcmToken,
+} from './services/firestoreService';
 import {
   buildDepartmentDeliveredMessage,
   filterByDepartment,
@@ -42,6 +45,11 @@ import {
   mergeDepartmentConfigs,
   parseInitialDepartmentFromUrl,
 } from './utils/departmentsLogic';
+import {
+  getCachedNativeFcmToken,
+  initNativePushNotifications,
+  registerNativeBackButtonHandler,
+} from './utils/nativeApp';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
 import type {
   AppView,
@@ -62,6 +70,7 @@ import {
   computeLifetimeSavings,
   evaluateOrdersForCartClear,
   findUnseenDeliveredOrder,
+  formatOrderAlertText,
 } from './utils/supermarketLogic';
 
 const ACK_ALERTS_STORAGE_KEY = 'bazar_fresh_ack_order_alerts_v1';
@@ -241,6 +250,9 @@ function CustomerAppShell({
   );
   const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
   const [deptSearchQuery, setDeptSearchQuery] = useState('');
+  const [nativeFcmToken, setNativeFcmToken] = useState<string | null>(() =>
+    getCachedNativeFcmToken()
+  );
 
   useEffect(() => {
     setDeptSearchQuery('');
@@ -363,6 +375,86 @@ function CustomerAppShell({
     void syncMedianPushWithUser(uid, hasProfile).catch(() => undefined);
   }, [authProfile.user?.uid, authProfile.profile]);
 
+  // Capacitor native Android push notifications (safely no-ops in regular web browsers)
+  useEffect(() => {
+    return initNativePushNotifications((token) => {
+      setNativeFcmToken(token);
+    });
+  }, []);
+
+  const capacitorSyncedTokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    if (!uid || !authProfile.profile || !nativeFcmToken) return;
+    const syncKey = `${uid}:${nativeFcmToken}`;
+    if (capacitorSyncedTokenRef.current === syncKey) return;
+    capacitorSyncedTokenRef.current = syncKey;
+
+    void saveUserFcmToken(uid, nativeFcmToken).catch(() => undefined);
+  }, [authProfile.user?.uid, authProfile.profile, nativeFcmToken]);
+
+  // Capacitor native Android hardware Back button (safely no-ops in regular web browsers)
+  const nativeBackStateRef = useRef({
+    isCartOpen,
+    hasSelectedProduct: Boolean(selectedProduct),
+    hasThankYouModal: Boolean(thankYouModal),
+    activeDepartment,
+    activeView,
+    hasSelectedVisualCategory: Boolean(selectedVisualCategoryId),
+    quickListReturnView,
+  });
+  nativeBackStateRef.current = {
+    isCartOpen,
+    hasSelectedProduct: Boolean(selectedProduct),
+    hasThankYouModal: Boolean(thankYouModal),
+    activeDepartment,
+    activeView,
+    hasSelectedVisualCategory: Boolean(selectedVisualCategoryId),
+    quickListReturnView,
+  };
+
+  useEffect(() => {
+    return registerNativeBackButtonHandler(
+      () => {
+        const s = nativeBackStateRef.current;
+        const hasSecondaryDialog =
+          typeof document !== 'undefined' &&
+          !s.isCartOpen &&
+          !s.hasSelectedProduct &&
+          !s.hasThankYouModal &&
+          Boolean(document.querySelector('[role="dialog"]'));
+        return {
+          isCartOpen: s.isCartOpen,
+          hasSelectedProduct: s.hasSelectedProduct,
+          hasThankYouModal: s.hasThankYouModal,
+          hasOpenSecondaryDialog: hasSecondaryDialog,
+          activeDepartment: s.activeDepartment,
+          activeView: s.activeView,
+          hasSelectedVisualCategory: s.hasSelectedVisualCategory,
+        };
+      },
+      {
+        closeCart: () => {
+          setIsCartOpen(false);
+          setConfirmedOrder(null);
+        },
+        closeProductDetail: () => setSelectedProduct(null),
+        closeThankYouModal: () => setThankYouModal(null),
+        closeSecondaryDialog: () => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+            );
+          }
+        },
+        backFromQuickList: () =>
+          setActiveView(nativeBackStateRef.current.quickListReturnView),
+        clearVisualCategory: () => setSelectedVisualCategoryId(null),
+        returnToHub: () => setActiveDepartment(null),
+      }
+    );
+  }, []);
+
   // One-Tap Admin Shortcut verification: ONLY check admins/{uid} for authenticated non-anonymous users
   useEffect(() => {
     const user = authProfile.user;
@@ -438,6 +530,13 @@ function CustomerAppShell({
               status: order.status,
             };
           }
+          if (order.status === 'Confirmed') {
+            browserAlerts.sendBrowserNotification(
+              `${t.orders.statuses.Confirmed} — ${t.brandName}`,
+              formatOrderAlertText(t.orders.confirmedBanner, order.orderNumber),
+              `order-confirmed-${order.id}`
+            );
+          }
         }
       }
     } else {
@@ -473,7 +572,15 @@ function CustomerAppShell({
     prevOrderStatusesRef.current = new Map(
       ordersHook.orders.map((o) => [o.id, o.status])
     );
-  }, [cart.clearCart, ordersHook.loading, ordersHook.orders]);
+  }, [
+    browserAlerts.sendBrowserNotification,
+    cart.clearCart,
+    ordersHook.loading,
+    ordersHook.orders,
+    t.brandName,
+    t.orders.confirmedBanner,
+    t.orders.statuses.Confirmed,
+  ]);
 
   const markDeliveredPopupSeen = useCallback((orderId: string) => {
     if (!orderId) return;
@@ -689,8 +796,22 @@ function CustomerAppShell({
       persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [created.id]);
       cart.clearCart();
       setConfirmedOrder(created);
+      browserAlerts.sendBrowserNotification(
+        t.confirmation.title,
+        `${created.orderNumber} — ${t.confirmation.callNotice}`,
+        `order-placed-${created.id}`
+      );
     }
-  }, [activeDepartment, authProfile.profile, cart, catalog.settings, ordersHook]);
+  }, [
+    activeDepartment,
+    authProfile.profile,
+    browserAlerts,
+    cart,
+    catalog.settings,
+    ordersHook,
+    t.confirmation.callNotice,
+    t.confirmation.title,
+  ]);
 
   const handleOrderAgain = useCallback(
     (order: OrderRecord) => {
@@ -832,6 +953,8 @@ function CustomerAppShell({
           setActiveView('orders');
         }}
         onResetConfirmation={() => setConfirmedOrder(null)}
+        browserAlertStatus={browserAlerts.status}
+        onToggleBrowserAlerts={browserAlerts.toggleAlerts}
       />
 
       <DeliveredThankYouModal
@@ -889,6 +1012,8 @@ function CustomerAppShell({
           cartCount={cart.itemCount}
           cartSubtotal={cart.summary.subtotal}
           notifications={notifications}
+          browserAlertStatus={browserAlerts.status}
+          onToggleBrowserAlerts={browserAlerts.toggleAlerts}
           onChangeLanguage={setLanguage}
           onOpenCart={handleOpenCart}
           onSelectNotification={handleSelectNotification}
@@ -906,7 +1031,7 @@ function CustomerAppShell({
     return (
       <div
         data-testid="customer-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-[#141A15] md:pb-0"
+        className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
       >
         <Header
           t={t}
@@ -915,6 +1040,8 @@ function CustomerAppShell({
           departmentTitle={activeDeptTitle}
           logoUrl={catalog.settings.logoUrl}
           notifications={notifications}
+          browserAlertStatus={browserAlerts.status}
+          onToggleBrowserAlerts={browserAlerts.toggleAlerts}
           searchQuery={deptSearchQuery}
           onSearchChange={setDeptSearchQuery}
           searchPlaceholder={t.hub.departmentSearchPlaceholder}
@@ -968,7 +1095,7 @@ function CustomerAppShell({
   return (
     <div
       data-testid="customer-app-shell"
-      className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5rem+env(safe-area-inset-bottom))] text-[#141A15] md:pb-0"
+      className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
     >
       <Header
         t={t}
@@ -976,6 +1103,8 @@ function CustomerAppShell({
         storeName={catalog.settings.storeName}
         logoUrl={catalog.settings.logoUrl}
         notifications={notifications}
+        browserAlertStatus={browserAlerts.status}
+        onToggleBrowserAlerts={browserAlerts.toggleAlerts}
         searchQuery={catalog.searchQuery}
         onSearchChange={handleGroceryHeaderSearch}
         searchPlaceholder={t.storefront.searchPlaceholder}

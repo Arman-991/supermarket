@@ -236,6 +236,7 @@ export interface UserProfile {
   favoriteIds?: string[];
   onesignalExternalId?: string;
   onesignalSubscriptionId?: string | null;
+  fcmToken?: string | null;
   pushPlatform?: string;
   createdAt?: string | number | null;
   updatedAt?: string | number | null;
@@ -333,6 +334,7 @@ export interface OrderRecord {
   grandTotal: number;
   status: OrderStatus;
   departmentId?: OrderDepartmentId;
+  customerFcmToken?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }

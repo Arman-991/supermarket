@@ -426,6 +426,11 @@
           "type": "string",
           "maxLength": 128
         },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Capacitor native Android/iOS Firebase Cloud Messaging device token."
+        },
         "pushPlatform": {
           "type": "string",
           "maxLength": 40
@@ -520,6 +525,11 @@
         "departmentId": {
           "type": "string",
           "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics", "mixed"]
+        },
+        "customerFcmToken": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional Capacitor native FCM device token snapshotted on order placement."
         },
         "createdAt": {
           "type": "string",

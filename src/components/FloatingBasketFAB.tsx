@@ -46,7 +46,7 @@ export function FloatingBasketFAB({
       data-testid="floating-cart-fab"
       aria-label={`${t.nav.cart} (${itemCount})`}
       onClick={onOpenCart}
-      className="fixed bottom-[82px] end-4 z-50 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-700 text-white shadow-[0_10px_28px_rgba(22,163,74,0.42)] ring-4 ring-white transition-transform hover:scale-105 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 md:bottom-6 md:end-6"
+      className="safe-area-fab-bottom fixed end-4 z-50 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-700 text-white shadow-[0_10px_28px_rgba(22,163,74,0.42)] ring-4 ring-white transition-transform hover:scale-105 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 md:end-6"
     >
       <ShoppingBasket className="h-6 w-6 shrink-0" aria-hidden="true" />
       <span

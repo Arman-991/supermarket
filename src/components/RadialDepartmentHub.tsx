@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
+  BellRing,
   CheckCircle2,
   Clock,
   ShoppingBasket,
   Wallet,
 } from 'lucide-react';
+import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import { formatIqd, formatOrderTimestamp } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
@@ -33,6 +35,8 @@ interface RadialDepartmentHubProps {
   cartCount: number;
   cartSubtotal?: number;
   notifications: CustomerNotificationItem[];
+  browserAlertStatus?: BrowserAlertStatus;
+  onToggleBrowserAlerts?: () => Promise<void>;
   onChangeLanguage: (lang: Language) => void;
   onOpenCart: () => void;
   onSelectNotification: (item: CustomerNotificationItem) => void;
@@ -89,6 +93,8 @@ export function RadialDepartmentHub({
   cartCount,
   cartSubtotal = 0,
   notifications,
+  browserAlertStatus,
+  onToggleBrowserAlerts,
   onChangeLanguage,
   onOpenCart,
   onSelectNotification,
@@ -166,7 +172,7 @@ export function RadialDepartmentHub({
         />
 
         {/* TOP BAR: Responsive brand on desktop + Language Switcher + Notification Bell + Cart */}
-        <header className="relative z-30 flex min-h-[48px] items-center justify-between gap-3 pt-0.5">
+        <header className="safe-area-top relative z-30 mt-0.5 flex min-h-[48px] items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <button
               type="button"
@@ -252,6 +258,42 @@ export function RadialDepartmentHub({
                       </button>
                     )}
                   </div>
+
+                  {onToggleBrowserAlerts &&
+                    browserAlertStatus &&
+                    browserAlertStatus !== 'unsupported' &&
+                    browserAlertStatus !== 'ios-install-required' && (
+                      <div className="border-b border-emerald-100 bg-emerald-50/70 px-4 py-2.5">
+                        {browserAlertStatus === 'off' ? (
+                          <button
+                            type="button"
+                            data-testid="hub-enable-notifications-btn"
+                            onClick={() => void onToggleBrowserAlerts()}
+                            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-xs transition-transform hover:bg-emerald-700 active:scale-[0.98]"
+                          >
+                            <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>{t.retention.enableAlertsLabel}</span>
+                          </button>
+                        ) : browserAlertStatus === 'enabled' ? (
+                          <div
+                            data-testid="hub-notifications-enabled-status"
+                            className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <BellRing className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                              <span>{t.retention.alertsEnabledLabel}</span>
+                            </span>
+                          </div>
+                        ) : (
+                          <p
+                            data-testid="hub-notifications-denied-hint"
+                            className="text-[11px] leading-snug text-slate-600"
+                          >
+                            {t.retention.alertsBlockedHint}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                   <div className="max-h-[60vh] overflow-y-auto">
                     {notifications.length === 0 ? (
@@ -544,7 +586,7 @@ export function RadialDepartmentHub({
         </main>
 
         {/* MOBILE BOTTOM PRIMARY BUTTON: Enter Supermarket (hidden on lg+ where hero Start column displays it) */}
-        <footer className="relative z-20 pb-[env(safe-area-inset-bottom)] pt-2 lg:hidden">
+        <footer className="safe-area-bottom relative z-20 pt-2 lg:hidden">
           <button
             type="button"
             data-testid="hub-enter-supermarket-btn"

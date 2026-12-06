@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   AlertCircle,
+  BellRing,
   CheckCircle2,
   Loader2,
   MapPin,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import { useCartContext } from '../context/CartContext';
+import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import type { OrderSubmitErrorCode } from '../hooks/useOrders';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -45,6 +47,8 @@ interface CartDrawerProps {
   onPlaceOrder: () => Promise<void>;
   onViewOrders: () => void;
   onResetConfirmation: () => void;
+  browserAlertStatus?: BrowserAlertStatus;
+  onToggleBrowserAlerts?: () => Promise<void>;
 }
 
 export function CartDrawer({
@@ -65,6 +69,8 @@ export function CartDrawer({
   onPlaceOrder,
   onViewOrders,
   onResetConfirmation,
+  browserAlertStatus,
+  onToggleBrowserAlerts,
 }: CartDrawerProps) {
   const {
     items,
@@ -214,6 +220,18 @@ export function CartDrawer({
               </dl>
             </div>
 
+            {browserAlertStatus === 'off' && onToggleBrowserAlerts && (
+              <button
+                type="button"
+                data-testid="confirmation-enable-notifications-btn"
+                onClick={() => void onToggleBrowserAlerts()}
+                className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 transition-colors hover:bg-emerald-100 active:scale-[0.98]"
+              >
+                <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.retention.enableAlertsLabel}</span>
+              </button>
+            )}
+
             {/* Direct Green WhatsApp Link (No window.open) */}
             <a
               href={buildWhatsAppUrl(
@@ -223,7 +241,7 @@ export function CartDrawer({
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#1FA855] px-5 text-sm font-bold text-white transition-colors hover:bg-[#189148]"
+              className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#1FA855] px-5 text-sm font-bold text-white transition-colors hover:bg-[#189148]"
             >
               <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{t.confirmation.whatsappCta}</span>

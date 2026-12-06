@@ -22,7 +22,10 @@ function isNotificationSupported(): boolean {
 function readOptInFlag(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return window.localStorage.getItem(BROWSER_ALERTS_OPTIN_KEY) === '1';
+    const raw = window.localStorage.getItem(BROWSER_ALERTS_OPTIN_KEY);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+    return isNotificationSupported() && Notification.permission === 'granted';
   } catch {
     return false;
   }
