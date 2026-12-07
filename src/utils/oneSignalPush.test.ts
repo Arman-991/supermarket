@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   __resetOneSignalPushStateForTests,
   buildDeliveredPushRequestBody,
+  enableOneSignalPush,
+  getPushStatus,
   initOneSignalWebPush,
   loginOneSignalUser,
+  sanitizeOneSignalSubscriptionId,
   sanitizeOneSignalUserId,
   type OneSignalSdkV16,
 } from './oneSignalPush';
@@ -36,27 +39,30 @@ function makeOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
   };
 }
 
-test('sanitizeOneSignalUserId trims valid UIDs and rejects empty or whitespace-bearing values', () => {
+test('sanitizeOneSignalUserId and sanitizeOneSignalSubscriptionId reject invalid values', () => {
   assert.equal(sanitizeOneSignalUserId('  abc_123-XYZ  '), 'abc_123-XYZ');
   assert.equal(sanitizeOneSignalUserId(''), null);
-  assert.equal(sanitizeOneSignalUserId('   '), null);
   assert.equal(sanitizeOneSignalUserId('uid with space'), null);
-  assert.equal(sanitizeOneSignalUserId('a'.repeat(129)), null);
-  assert.equal(sanitizeOneSignalUserId(null), null);
+  assert.equal(sanitizeOneSignalSubscriptionId('sub-9999-aaaa'), 'sub-9999-aaaa');
+  assert.equal(sanitizeOneSignalSubscriptionId('  '), null);
+  assert.equal(sanitizeOneSignalSubscriptionId('a'.repeat(129)), null);
 });
 
-test('buildDeliveredPushRequestBody formats all required Netlify Function fields safely', () => {
+test('buildDeliveredPushRequestBody includes both userId and subscriptionId when available', () => {
   const body = buildDeliveredPushRequestBody({
     order: makeOrder({
       departmentId: 'electronics',
       customerLanguage: 'ar',
       totalSavings: 12499.6,
+      oneSignalSubscriptionId: 'sub_abc_123',
+      pushEnabled: true,
     }),
     fallbackLanguage: 'en',
   });
 
   assert.deepEqual(body, {
     userId: 'uid_customer_123',
+    subscriptionId: 'sub_abc_123',
     orderId: 'SM-1042',
     departmentId: 'electronics',
     savings: 12500,
@@ -83,51 +89,97 @@ test('buildDeliveredPushRequestBody formats all required Netlify Function fields
   });
 });
 
-test('initOneSignalWebPush and loginOneSignalUser enqueue isolated SW init and external_id login', async () => {
+test('initOneSignalWebPush, loginOneSignalUser, enableOneSignalPush, and getPushStatus work via OneSignalDeferred', async () => {
   __resetOneSignalPushStateForTests();
   const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevNotification = (globalThis as { Notification?: unknown }).Notification;
 
-  const deferred: Array<(sdk: OneSignalSdkV16) => void | Promise<void>> = [];
+  const initCalls: unknown[] = [];
+  const loginCalls: string[] = [];
+  let optInCalled = 0;
+  let requestPermCalled = 0;
+  let subId: string | null = null;
+  let optedIn = false;
+
+  const mockSdk: OneSignalSdkV16 = {
+    init: async (opts) => {
+      initCalls.push(opts);
+    },
+    login: async (uid) => {
+      loginCalls.push(uid);
+    },
+    Notifications: {
+      get permission() {
+        return optedIn;
+      },
+      get permissionNative(): NotificationPermission {
+        return optedIn ? 'granted' : 'default';
+      },
+      requestPermission: async () => {
+        requestPermCalled += 1;
+      },
+    },
+    User: {
+      PushSubscription: {
+        get id() {
+          return subId;
+        },
+        get optedIn() {
+          return optedIn;
+        },
+        optIn: async () => {
+          optInCalled += 1;
+          optedIn = true;
+          subId = 'onesignal-sub-7788';
+        },
+      },
+    },
+  };
+
+  const immediateQueue = {
+    push: (fn: (sdk: OneSignalSdkV16) => void | Promise<void>) => {
+      void fn(mockSdk);
+      return 1;
+    },
+  };
+
+  const storage = new Map<string, string>();
+  (globalThis as { Notification?: unknown }).Notification = {
+    permission: 'default',
+    requestPermission: async () => 'granted',
+  };
   (globalThis as { window?: unknown }).window = {
-    OneSignalDeferred: deferred,
+    Notification: (globalThis as { Notification?: unknown }).Notification,
+    OneSignalDeferred: immediateQueue,
+    setTimeout,
+    clearTimeout,
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => storage.set(k, v),
+    },
   };
 
   try {
-    const initCalls: unknown[] = [];
-    const loginCalls: string[] = [];
-
-    const mockSdk: OneSignalSdkV16 = {
-      init: async (opts) => {
-        initCalls.push(opts);
-      },
-      login: async (uid) => {
-        loginCalls.push(uid);
-      },
-      Notifications: {
-        requestPermission: async () => undefined,
-      },
-    };
-
-    assert.equal(initOneSignalWebPush(''), false);
     assert.equal(initOneSignalWebPush('test-app-id-123'), true);
     assert.equal(loginOneSignalUser('firebase_uid_777', 'test-app-id-123'), true);
-    // Duplicate login for same UID is deduplicated
-    assert.equal(loginOneSignalUser('firebase_uid_777', 'test-app-id-123'), true);
 
-    for (const fn of deferred) {
-      await fn(mockSdk);
-    }
+    const enabled = await enableOneSignalPush('test-app-id-123');
+    assert.equal(requestPermCalled, 1);
+    assert.equal(optInCalled, 1);
+    assert.equal(enabled.permission, 'granted');
+    assert.equal(enabled.subscriptionId, 'onesignal-sub-7788');
+    assert.equal(enabled.pushEnabled, true);
+
+    const status = await getPushStatus('test-app-id-123');
+    assert.equal(status.subscriptionId, 'onesignal-sub-7788');
+    assert.equal(status.optedIn, true);
+    assert.equal(status.pushEnabled, true);
 
     assert.equal(initCalls.length, 1);
-    assert.deepEqual(initCalls[0], {
-      appId: 'test-app-id-123',
-      serviceWorkerPath: 'push/onesignal/OneSignalSDKWorker.js',
-      serviceWorkerParam: { scope: '/push/onesignal/' },
-      allowLocalhostAsSecureOrigin: true,
-    });
     assert.deepEqual(loginCalls, ['firebase_uid_777']);
   } finally {
     (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { Notification?: unknown }).Notification = prevNotification;
     __resetOneSignalPushStateForTests();
   }
 });

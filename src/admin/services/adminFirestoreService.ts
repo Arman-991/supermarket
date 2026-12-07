@@ -50,6 +50,7 @@ import {
 } from '../../utils/departmentsLogic';
 import { sanitizePushSubscription } from '../../utils/webPushSubscription';
 import { sanitizeWebPushToken } from '../../utils/fcmWebPush';
+import { sanitizeOneSignalSubscriptionId } from '../../utils/oneSignalPush';
 import {
   cartOverlapsOrder,
   findMissingDefaultCategories,
@@ -146,6 +147,12 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     ...(sanitizePushSubscription(d.pushSubscription)
       ? { pushSubscription: sanitizePushSubscription(d.pushSubscription) }
       : {}),
+    pushEnabled: Boolean(
+      d.pushEnabled || sanitizeOneSignalSubscriptionId(d.oneSignalSubscriptionId)
+    ),
+    oneSignalSubscriptionId: sanitizeOneSignalSubscriptionId(
+      d.oneSignalSubscriptionId
+    ),
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };

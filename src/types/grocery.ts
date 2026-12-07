@@ -236,6 +236,8 @@ export interface UserProfile {
   favoriteIds?: string[];
   onesignalExternalId?: string;
   onesignalSubscriptionId?: string | null;
+  oneSignalSubscriptionId?: string | null;
+  pushEnabled?: boolean;
   fcmToken?: string | null;
   webPushToken?: string | null;
   pushPlatform?: string;
@@ -348,6 +350,8 @@ export interface OrderRecord {
   customerFcmToken?: string;
   customerPushToken?: string;
   pushSubscription?: WebPushSubscriptionJSON | null;
+  pushEnabled?: boolean;
+  oneSignalSubscriptionId?: string | null;
   createdAtMs: number;
   updatedAtMs: number;
 }

@@ -35,10 +35,12 @@ import { ProfilePage } from './pages/ProfilePage';
 import { QuickShoppingListPage } from './pages/QuickShoppingListPage';
 import { syncMedianPushWithUser } from './lib/medianPush';
 import {
+  attachOneSignalPushToActiveOrders,
   attachPushSubscriptionToActiveOrders,
   attachWebPushTokenToActiveOrders,
   fetchAdminRecord,
   saveUserFcmToken,
+  saveUserOneSignalPushState,
   saveUserWebPushToken,
 } from './services/firestoreService';
 import {
@@ -423,15 +425,81 @@ function CustomerAppShell({
     void saveUserWebPushToken(uid, token).catch(() => undefined);
   }, [authProfile.user?.uid, authProfile.profile, browserAlerts.webPushToken]);
 
-  // Attach browser Web Push subscription & FCM token to the customer's latest active orders
+  const syncedOneSignalUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    const pushEnabled = browserAlerts.pushEnabled;
+    const oneSignalSubId = browserAlerts.oneSignalSubscriptionId;
+    if (!uid || !authProfile.profile || (!pushEnabled && !oneSignalSubId)) {
+      return;
+    }
+    const syncKey = `${uid}:${pushEnabled ? '1' : '0'}:${oneSignalSubId || ''}`;
+    if (syncedOneSignalUserRef.current === syncKey) return;
+    syncedOneSignalUserRef.current = syncKey;
+
+    void saveUserOneSignalPushState(uid, {
+      pushEnabled,
+      oneSignalSubscriptionId: oneSignalSubId,
+    }).catch(() => undefined);
+  }, [
+    authProfile.user?.uid,
+    authProfile.profile,
+    browserAlerts.pushEnabled,
+    browserAlerts.oneSignalSubscriptionId,
+  ]);
+
+  // Attach browser Web Push subscription, FCM token & OneSignal subscription ID to the customer's latest active orders
   // (e.g. if they enable notifications right after placing an order)
   const syncedOrderPushKeysRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const uid = authProfile.user?.uid;
     const sub = browserAlerts.pushSubscription;
     const fcmToken = browserAlerts.webPushToken;
-    if (!uid || (!sub && !fcmToken) || ordersHook.loading || ordersHook.orders.length === 0) {
+    const oneSignalEnabled = browserAlerts.pushEnabled;
+    const oneSignalSubId = browserAlerts.oneSignalSubscriptionId;
+    if (
+      !uid ||
+      (!sub && !fcmToken && !oneSignalEnabled && !oneSignalSubId) ||
+      ordersHook.loading ||
+      ordersHook.orders.length === 0
+    ) {
       return;
+    }
+
+    if (oneSignalEnabled || oneSignalSubId) {
+      const osCandidates = ordersHook.orders.filter((order) => {
+        if (order.userId !== uid) return false;
+        if (
+          order.status !== 'New' &&
+          order.status !== 'Called' &&
+          order.status !== 'Confirmed' &&
+          order.status !== 'Bought'
+        ) {
+          return false;
+        }
+        const needsUpdate =
+          Boolean(order.pushEnabled) !== Boolean(oneSignalEnabled || oneSignalSubId) ||
+          (Boolean(oneSignalSubId) && order.oneSignalSubscriptionId !== oneSignalSubId);
+        if (!needsUpdate) return false;
+        const syncKey = `os:${order.id}:${oneSignalEnabled ? '1' : '0'}:${oneSignalSubId || ''}`;
+        return !syncedOrderPushKeysRef.current.has(syncKey);
+      });
+
+      if (osCandidates.length > 0) {
+        for (const order of osCandidates.slice(0, 5)) {
+          syncedOrderPushKeysRef.current.add(
+            `os:${order.id}:${oneSignalEnabled ? '1' : '0'}:${oneSignalSubId || ''}`
+          );
+        }
+        void attachOneSignalPushToActiveOrders(
+          uid,
+          {
+            pushEnabled: oneSignalEnabled,
+            oneSignalSubscriptionId: oneSignalSubId,
+          },
+          osCandidates
+        ).catch(() => undefined);
+      }
     }
 
     if (sub) {
@@ -491,6 +559,8 @@ function CustomerAppShell({
     }
   }, [
     authProfile.user?.uid,
+    browserAlerts.oneSignalSubscriptionId,
+    browserAlerts.pushEnabled,
     browserAlerts.pushSubscription,
     browserAlerts.webPushToken,
     ordersHook.loading,
@@ -889,8 +959,12 @@ function CustomerAppShell({
 
   const handlePlaceOrder = useCallback(async () => {
     ordersHook.clearSubmitError();
-    const { pushSubscription, webPushToken } =
-      await browserAlerts.ensureSubscriptionOnOrderSubmit();
+    const {
+      pushSubscription,
+      webPushToken,
+      oneSignalSubscriptionId,
+      pushEnabled,
+    } = await browserAlerts.ensureSubscriptionOnOrderSubmit();
     const created = await ordersHook.placeOrder({
       profile: authProfile.profile,
       lines: cart.lines,
@@ -898,6 +972,8 @@ function CustomerAppShell({
       departmentId: activeDepartment ?? 'grocery',
       pushSubscription,
       customerPushToken: webPushToken,
+      pushEnabled,
+      oneSignalSubscriptionId,
     });
     if (created) {
       clearedOrderIdsRef.current.add(created.id);

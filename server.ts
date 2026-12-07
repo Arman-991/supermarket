@@ -8,6 +8,7 @@ import {
   buildOneSignalNotificationPayload,
   extractOneSignalErrorMessage,
 } from './src/utils/oneSignalPayload.ts';
+import { handler as sendDeliveredPushHandler } from './netlify/functions/send-delivered-push.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -355,6 +356,32 @@ async function startServer() {
     }
   });
 
+  // Mirror Netlify Function locally / on Cloud Run preview so /.netlify/functions/send-delivered-push never 404s
+  app.all('/.netlify/functions/send-delivered-push', async (req: Request, res: Response) => {
+    try {
+      const fnResult = await sendDeliveredPushHandler({
+        httpMethod: req.method,
+        headers: req.headers,
+        body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}),
+      });
+      const respHeaders = fnResult.headers || {};
+      for (const [key, val] of Object.entries(respHeaders)) {
+        if (typeof val === 'string') {
+          res.setHeader(key, val);
+        }
+      }
+      res.status(fnResult.statusCode || 200).send(fnResult.body || '');
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Internal error executing send-delivered-push function.',
+      });
+    }
+  });
+
   const distDir = path.resolve(__dirname, 'dist');
   const useViteDev =
     process.env.NODE_ENV === 'development' ||
@@ -395,6 +422,10 @@ async function startServer() {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Service-Worker-Allowed', '/');
+          } else if (normalized.includes('/push/onesignal/')) {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Service-Worker-Allowed', '/push/onesignal/');
           } else if (normalized.endsWith('/manifest.json')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
           }

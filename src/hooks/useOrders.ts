@@ -61,6 +61,8 @@ export function useOrders(uid: string | null, authReady: boolean) {
       departmentId?: OrderDepartmentId;
       pushSubscription?: WebPushSubscriptionJSON | null;
       customerPushToken?: string | null;
+      pushEnabled?: boolean;
+      oneSignalSubscriptionId?: string | null;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
       if (!params.profile) {
@@ -81,6 +83,8 @@ export function useOrders(uid: string | null, authReady: boolean) {
           departmentId: params.departmentId,
           pushSubscription: params.pushSubscription,
           customerPushToken: params.customerPushToken,
+          pushEnabled: params.pushEnabled,
+          oneSignalSubscriptionId: params.oneSignalSubscriptionId,
         });
         return order;
       } catch (err) {

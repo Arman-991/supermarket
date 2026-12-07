@@ -426,6 +426,15 @@
           "type": "string",
           "maxLength": 128
         },
+        "oneSignalSubscriptionId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "OneSignal Web Push SDK v16 PushSubscription ID."
+        },
+        "pushEnabled": {
+          "type": "boolean",
+          "description": "Whether the customer has active OneSignal Web Push enabled."
+        },
         "fcmToken": {
           "type": "string",
           "maxLength": 512,
@@ -549,6 +558,15 @@
         "pushSubscription": {
           "type": "object",
           "description": "Optional Web Push PushSubscriptionJSON object (endpoint + keys.p256dh + keys.auth) for background notifications."
+        },
+        "pushEnabled": {
+          "type": "boolean",
+          "description": "Whether the customer had active OneSignal Web Push enabled for this order."
+        },
+        "oneSignalSubscriptionId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Customer OneSignal Web Push subscription ID snapshotted at checkout or opt-in."
         },
         "createdAt": {
           "type": "string",

@@ -20,6 +20,13 @@
     Service-Worker-Allowed = "/"
 
 [[headers]]
+  for = "/push/onesignal/*"
+  [headers.values]
+    Content-Type = "application/javascript; charset=utf-8"
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Service-Worker-Allowed = "/push/onesignal/"
+
+[[headers]]
   for = "/manifest.json"
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
@@ -33,6 +40,11 @@
 [[redirects]]
   from = "/.well-known/*"
   to = "/.well-known/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/push/onesignal/*"
+  to = "/push/onesignal/:splat"
   status = 200
 
 [[redirects]]

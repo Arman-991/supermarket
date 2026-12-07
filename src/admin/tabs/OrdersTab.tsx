@@ -723,6 +723,8 @@ export function OrdersTab({
                   <span
                     data-testid="order-webpush-badge"
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      selectedOrder.pushEnabled ||
+                      selectedOrder.oneSignalSubscriptionId ||
                       selectedOrder.customerPushToken ||
                       selectedOrder.customerFcmToken ||
                       selectedOrder.pushSubscription
@@ -732,7 +734,9 @@ export function OrdersTab({
                   >
                     <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>
-                      {selectedOrder.customerPushToken ||
+                      {selectedOrder.pushEnabled ||
+                      selectedOrder.oneSignalSubscriptionId ||
+                      selectedOrder.customerPushToken ||
                       selectedOrder.customerFcmToken ||
                       selectedOrder.pushSubscription
                         ? t.orders.webPushReadyBadge

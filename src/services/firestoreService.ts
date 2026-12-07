@@ -72,6 +72,10 @@ import {
   sanitizeWebPushToken,
 } from '../utils/fcmWebPush';
 import {
+  getCachedOneSignalSubscriptionId,
+  sanitizeOneSignalSubscriptionId,
+} from '../utils/oneSignalPush';
+import {
   DEPARTMENT_IDS,
   detectOrderDepartmentFromCart,
   resolveDepartmentId,
@@ -844,6 +848,10 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
         typeof d.onesignalSubscriptionId === 'string'
           ? d.onesignalSubscriptionId
           : null,
+      oneSignalSubscriptionId: sanitizeOneSignalSubscriptionId(
+        d.oneSignalSubscriptionId ?? d.onesignalSubscriptionId
+      ),
+      pushEnabled: Boolean(d.pushEnabled),
       fcmToken: typeof d.fcmToken === 'string' ? d.fcmToken : null,
       pushPlatform:
         typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
@@ -1010,6 +1018,36 @@ export async function saveUserWebPushToken(
   }
 }
 
+export async function saveUserOneSignalPushState(
+  uid: string | null | undefined,
+  state: {
+    pushEnabled: boolean;
+    oneSignalSubscriptionId?: string | null;
+  }
+): Promise<boolean> {
+  const cleanUid = uid?.trim() || '';
+  if (!cleanUid || !auth.currentUser) return false;
+
+  const cleanSubId = sanitizeOneSignalSubscriptionId(
+    state.oneSignalSubscriptionId
+  );
+  const enabled = Boolean(state.pushEnabled || cleanSubId);
+
+  try {
+    await updateDoc(doc(db, 'users', cleanUid), {
+      pushEnabled: enabled,
+      oneSignalSubscriptionId: cleanSubId,
+      onesignalSubscriptionId: cleanSubId,
+      onesignalExternalId: cleanUid,
+      pushPlatform: 'onesignal-web',
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncCartToUserDoc(
   uid: string | null,
   cart: CartItem[],
@@ -1114,6 +1152,8 @@ export async function placeCashOnDeliveryOrder(params: {
   departmentId?: OrderDepartmentId;
   pushSubscription?: WebPushSubscriptionJSON | null;
   customerPushToken?: string | null;
+  pushEnabled?: boolean;
+  oneSignalSubscriptionId?: string | null;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
   const resolvedDept: OrderDepartmentId =
@@ -1269,6 +1309,14 @@ export async function placeCashOnDeliveryOrder(params: {
   const pushSubscription =
     sanitizePushSubscription(params.pushSubscription) ??
     getSavedPushSubscription();
+  const resolvedOneSignalSubId =
+    sanitizeOneSignalSubscriptionId(params.oneSignalSubscriptionId) ??
+    sanitizeOneSignalSubscriptionId(profile.oneSignalSubscriptionId) ??
+    sanitizeOneSignalSubscriptionId(profile.onesignalSubscriptionId) ??
+    getCachedOneSignalSubscriptionId();
+  const resolvedPushEnabled = Boolean(
+    resolvedOneSignalSubId || params.pushEnabled
+  );
   const customerLanguage: Language =
     profile.language === 'ku' || profile.language === 'ar' || profile.language === 'en'
       ? profile.language
@@ -1294,6 +1342,8 @@ export async function placeCashOnDeliveryOrder(params: {
       status: 'New',
       departmentId: resolvedDept,
       customerLanguage,
+      pushEnabled: resolvedPushEnabled,
+      oneSignalSubscriptionId: resolvedOneSignalSubId || null,
       ...(customerFcmToken ? { customerFcmToken } : {}),
       ...(customerPushToken ? { customerPushToken } : {}),
       ...(pushSubscription ? { pushSubscription } : {}),
@@ -1346,6 +1396,8 @@ export async function placeCashOnDeliveryOrder(params: {
     status: 'New',
     departmentId: resolvedDept,
     customerLanguage,
+    pushEnabled: resolvedPushEnabled,
+    oneSignalSubscriptionId: resolvedOneSignalSubId || null,
     ...(customerFcmToken ? { customerFcmToken } : {}),
     ...(customerPushToken ? { customerPushToken } : {}),
     ...(pushSubscription ? { pushSubscription } : {}),
@@ -1437,6 +1489,56 @@ export async function attachWebPushTokenToActiveOrders(
   return updatedCount;
 }
 
+/**
+ * Backfills OneSignal push status + subscription ID onto recent active orders
+ * whenever the customer enables notifications after placing an order.
+ */
+export async function attachOneSignalPushToActiveOrders(
+  uid: string | null | undefined,
+  state: {
+    pushEnabled: boolean;
+    oneSignalSubscriptionId?: string | null;
+  },
+  orders: OrderRecord[]
+): Promise<number> {
+  const cleanUid = uid?.trim() || '';
+  if (!cleanUid || !auth.currentUser) return 0;
+
+  const cleanSubId = sanitizeOneSignalSubscriptionId(
+    state.oneSignalSubscriptionId
+  );
+  const enabled = Boolean(state.pushEnabled || cleanSubId);
+  if (!enabled && !cleanSubId) return 0;
+
+  const activeTargets = orders
+    .filter(
+      (order) =>
+        order.userId === cleanUid &&
+        (order.status === 'New' ||
+          order.status === 'Called' ||
+          order.status === 'Confirmed' ||
+          order.status === 'Bought') &&
+        (Boolean(order.pushEnabled) !== enabled ||
+          (cleanSubId && order.oneSignalSubscriptionId !== cleanSubId))
+    )
+    .slice(0, 5);
+
+  let updatedCount = 0;
+  for (const order of activeTargets) {
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        pushEnabled: enabled,
+        oneSignalSubscriptionId: cleanSubId,
+        updatedAt: serverTimestamp(),
+      });
+      updatedCount += 1;
+    } catch {
+      // Non-fatal: continue updating remaining active orders
+    }
+  }
+  return updatedCount;
+}
+
 // --- Real-Time Customer Orders Subscription ---
 
 function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
@@ -1444,6 +1546,9 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
   const mappedFcmToken = sanitizeFcmToken(d.customerFcmToken);
   const mappedWebPushToken = sanitizeWebPushToken(d.customerPushToken);
   const mappedPushSub = sanitizePushSubscription(d.pushSubscription);
+  const mappedOneSignalSubId = sanitizeOneSignalSubscriptionId(
+    d.oneSignalSubscriptionId
+  );
   const mappedLanguage: Language | undefined =
     d.customerLanguage === 'ku' ||
     d.customerLanguage === 'ar' ||
@@ -1472,6 +1577,8 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     status: d.status || 'New',
     departmentId: resolveOrderDepartmentId(d.departmentId),
     ...(mappedLanguage ? { customerLanguage: mappedLanguage } : {}),
+    pushEnabled: Boolean(d.pushEnabled || mappedOneSignalSubId),
+    oneSignalSubscriptionId: mappedOneSignalSubId,
     ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),
     ...(mappedWebPushToken ? { customerPushToken: mappedWebPushToken } : {}),
     ...(mappedPushSub ? { pushSubscription: mappedPushSub } : {}),

@@ -1,5 +1,13 @@
 import type { Language, OrderDepartmentId, OrderRecord } from '../types/grocery';
 
+export interface OneSignalPushSubscriptionApi {
+  id?: string | null;
+  optedIn?: boolean | null;
+  optIn: () => Promise<void>;
+  optOut?: () => Promise<void>;
+  addEventListener?: (event: 'change', listener: () => void) => void;
+}
+
 export interface OneSignalSdkV16 {
   init: (options: {
     appId: string;
@@ -14,6 +22,9 @@ export interface OneSignalSdkV16 {
     permissionNative?: NotificationPermission;
     requestPermission: () => Promise<void>;
   };
+  User?: {
+    PushSubscription?: OneSignalPushSubscriptionApi;
+  };
 }
 
 type OneSignalDeferredCallback = (OneSignal: OneSignalSdkV16) => void | Promise<void>;
@@ -24,8 +35,16 @@ declare global {
   }
 }
 
+export interface OneSignalPushStatus {
+  permission: NotificationPermission;
+  optedIn: boolean;
+  subscriptionId: string | null;
+  pushEnabled: boolean;
+}
+
 export interface DeliveredPushRequestBody {
   userId: string;
+  subscriptionId?: string;
   orderId: string;
   departmentId: OrderDepartmentId;
   savings: number;
@@ -35,11 +54,15 @@ export interface DeliveredPushRequestBody {
 export interface DeliveredPushSendResult {
   ok: boolean;
   status: 'sent' | 'not_configured' | 'no_user' | 'error';
+  httpStatus?: number;
   id?: string;
   error?: string;
+  onesignal?: unknown;
 }
 
 const DELIVERED_PUSH_ENDPOINT = '/.netlify/functions/send-delivered-push';
+const SUBSCRIPTION_ID_STORAGE_KEY = 'snap_market_onesignal_sub_id_v1';
+
 const ALLOWED_DEPARTMENTS = new Set<OrderDepartmentId>([
   'grocery',
   'food-restaurants',
@@ -72,12 +95,75 @@ export function sanitizeOneSignalUserId(raw: unknown): string | null {
   return trimmed;
 }
 
+export function sanitizeOneSignalSubscriptionId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 128 || /[\r\n\t\s]/.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function getCachedOneSignalSubscriptionId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sanitizeOneSignalSubscriptionId(
+      window.localStorage.getItem(SUBSCRIPTION_ID_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function cacheOneSignalSubscriptionId(id: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = sanitizeOneSignalSubscriptionId(id);
+    if (clean) {
+      window.localStorage.setItem(SUBSCRIPTION_ID_STORAGE_KEY, clean);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function getBrowserPermission(): NotificationPermission {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return 'denied';
+  }
+  return Notification.permission;
+}
+
+function readSdkSubscriptionSnapshot(OneSignal: OneSignalSdkV16): OneSignalPushStatus {
+  const pushSub = OneSignal.User?.PushSubscription;
+  const subscriptionId = sanitizeOneSignalSubscriptionId(pushSub?.id);
+  if (subscriptionId) {
+    cacheOneSignalSubscriptionId(subscriptionId);
+  }
+  const nativePerm =
+    OneSignal.Notifications?.permissionNative ||
+    (OneSignal.Notifications?.permission ? 'granted' : getBrowserPermission());
+  const optedIn = Boolean(pushSub?.optedIn) || nativePerm === 'granted';
+  const pushEnabled = Boolean(subscriptionId) && (Boolean(pushSub?.optedIn) || nativePerm === 'granted');
+
+  return {
+    permission: nativePerm,
+    optedIn,
+    subscriptionId: subscriptionId || (nativePerm === 'granted' ? getCachedOneSignalSubscriptionId() : null),
+    pushEnabled: pushEnabled || (nativePerm === 'granted' && Boolean(getCachedOneSignalSubscriptionId())),
+  };
+}
+
 export function buildDeliveredPushRequestBody(params: {
   order: OrderRecord & { shortId?: string; lang?: Language };
   fallbackLanguage: Language;
 }): DeliveredPushRequestBody | null {
   const userId = sanitizeOneSignalUserId(params.order.userId);
-  if (!userId) return null;
+  const subscriptionId = sanitizeOneSignalSubscriptionId(
+    params.order.oneSignalSubscriptionId
+  );
+
+  if (!userId && !subscriptionId) return null;
 
   const rawOrderId =
     params.order.shortId ||
@@ -102,7 +188,8 @@ export function buildDeliveredPushRequestBody(params: {
     Number.isFinite(savingsNum) && savingsNum >= 0 ? Math.round(savingsNum) : 0;
 
   return {
-    userId,
+    userId: userId || '',
+    ...(subscriptionId ? { subscriptionId } : {}),
     orderId,
     departmentId,
     savings,
@@ -130,6 +217,7 @@ export function initOneSignalWebPush(overrideAppId?: string): boolean {
         serviceWorkerParam: { scope: '/push/onesignal/' },
         allowLocalhostAsSecureOrigin: true,
       });
+      readSdkSubscriptionSnapshot(OneSignal);
     } catch {
       // Non-fatal: app stays functional if OneSignal SDK cannot initialize on unsupported browsers
     }
@@ -158,6 +246,7 @@ export function loginOneSignalUser(
   window.OneSignalDeferred.push(async (OneSignal) => {
     try {
       await OneSignal.login(cleanUid);
+      readSdkSubscriptionSnapshot(OneSignal);
     } catch {
       // Non-fatal: keep customer flow uninterrupted
     }
@@ -166,74 +255,208 @@ export function loginOneSignalUser(
 }
 
 /**
- * Prompts for browser notification permission via OneSignal SDK v16 when configured
- * (falling back cleanly to standard `Notification.requestPermission()` if offline
- * or if `VITE_ONESIGNAL_APP_ID` is not yet configured).
+ * Reads `OneSignal.User.PushSubscription.id` and `OneSignal.User.PushSubscription.optedIn`
+ * together with `Notification.permission === 'granted'`.
  */
-export async function requestOneSignalPermission(
+export async function getPushStatus(
   overrideAppId?: string
-): Promise<NotificationPermission> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'denied';
-  }
+): Promise<OneSignalPushStatus> {
+  const browserPerm = getBrowserPermission();
+  const cachedSubId = getCachedOneSignalSubscriptionId();
 
-  if (Notification.permission === 'denied') {
-    return 'denied';
+  if (typeof window === 'undefined') {
+    return {
+      permission: 'denied',
+      optedIn: false,
+      subscriptionId: null,
+      pushEnabled: false,
+    };
   }
 
   const ready = initOneSignalWebPush(overrideAppId);
   if (!ready) {
-    if (Notification.permission === 'granted') return 'granted';
-    try {
-      return await Notification.requestPermission();
-    } catch {
-      return Notification.permission;
-    }
+    return {
+      permission: browserPerm,
+      optedIn: browserPerm === 'granted',
+      subscriptionId: browserPerm === 'granted' ? cachedSubId : null,
+      pushEnabled: browserPerm === 'granted' && Boolean(cachedSubId),
+    };
   }
 
-  return new Promise<NotificationPermission>((resolve) => {
+  return new Promise<OneSignalPushStatus>((resolve) => {
     let settled = false;
-    const finish = (perm: NotificationPermission) => {
+    const finish = (status: OneSignalPushStatus) => {
       if (settled) return;
       settled = true;
-      resolve(perm);
+      resolve(status);
     };
 
-    // Guard against blocked/offline OneSignal CDN script so the UI button never hangs
+    const timer = window.setTimeout(() => {
+      const perm = getBrowserPermission();
+      const subId = perm === 'granted' ? getCachedOneSignalSubscriptionId() : null;
+      finish({
+        permission: perm,
+        optedIn: perm === 'granted',
+        subscriptionId: subId,
+        pushEnabled: perm === 'granted' && Boolean(subId),
+      });
+    }, 2500);
+
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push((OneSignal) => {
+      window.clearTimeout(timer);
+      finish(readSdkSubscriptionSnapshot(OneSignal));
+    });
+  });
+}
+
+/**
+ * Subscribes to OneSignal PushSubscription changes so newly issued subscription IDs
+ * are immediately captured and synced to Firestore.
+ */
+export function subscribeOneSignalPushChange(
+  onChange: (status: OneSignalPushStatus) => void,
+  overrideAppId?: string
+): void {
+  if (typeof window === 'undefined') return;
+  const ready = initOneSignalWebPush(overrideAppId);
+  if (!ready) return;
+
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push((OneSignal) => {
+    try {
+      onChange(readSdkSubscriptionSnapshot(OneSignal));
+      OneSignal.User?.PushSubscription?.addEventListener?.('change', () => {
+        onChange(readSdkSubscriptionSnapshot(OneSignal));
+      });
+    } catch {
+      // ignore unsupported listener APIs
+    }
+  });
+}
+
+/**
+ * Requests browser notification permission AND explicitly opts the device into
+ * OneSignal PushSubscription (`OneSignal.Notifications.requestPermission()` +
+ * `OneSignal.User.PushSubscription.optIn()`), returning the resulting status and ID.
+ */
+export async function enableOneSignalPush(
+  overrideAppId?: string
+): Promise<OneSignalPushStatus> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return {
+      permission: 'denied',
+      optedIn: false,
+      subscriptionId: null,
+      pushEnabled: false,
+    };
+  }
+
+  if (Notification.permission === 'denied') {
+    return {
+      permission: 'denied',
+      optedIn: false,
+      subscriptionId: null,
+      pushEnabled: false,
+    };
+  }
+
+  const ready = initOneSignalWebPush(overrideAppId);
+  if (!ready) {
+    let perm: NotificationPermission = Notification.permission;
+    if (perm === 'default') {
+      try {
+        perm = await Notification.requestPermission();
+      } catch {
+        perm = Notification.permission;
+      }
+    }
+    const cached = perm === 'granted' ? getCachedOneSignalSubscriptionId() : null;
+    return {
+      permission: perm,
+      optedIn: perm === 'granted',
+      subscriptionId: cached,
+      pushEnabled: perm === 'granted' && Boolean(cached),
+    };
+  }
+
+  return new Promise<OneSignalPushStatus>((resolve) => {
+    let settled = false;
+    const finish = (status: OneSignalPushStatus) => {
+      if (settled) return;
+      settled = true;
+      resolve(status);
+    };
+
     const fallbackTimer = window.setTimeout(() => {
       if (settled) return;
-      if (Notification.permission === 'granted') {
-        finish('granted');
-        return;
-      }
-      void Notification.requestPermission()
-        .then((perm) => finish(perm))
-        .catch(() => finish(Notification.permission));
-    }, 3500);
+      const runFallback = async () => {
+        let perm = getBrowserPermission();
+        if (perm === 'default') {
+          try {
+            perm = await Notification.requestPermission();
+          } catch {
+            perm = getBrowserPermission();
+          }
+        }
+        const subId = perm === 'granted' ? getCachedOneSignalSubscriptionId() : null;
+        finish({
+          permission: perm,
+          optedIn: perm === 'granted',
+          subscriptionId: subId,
+          pushEnabled: perm === 'granted' && Boolean(subId),
+        });
+      };
+      void runFallback();
+    }, 4500);
 
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(async (OneSignal) => {
       try {
         await OneSignal.Notifications.requestPermission();
+        if (OneSignal.User?.PushSubscription?.optIn) {
+          await OneSignal.User.PushSubscription.optIn();
+        }
+
+        // Wait briefly for OneSignal to assign a subscription ID if permission was just granted
+        let snap = readSdkSubscriptionSnapshot(OneSignal);
+        if (snap.permission === 'granted' && !snap.subscriptionId) {
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            await new Promise((r) => window.setTimeout(r, 250));
+            snap = readSdkSubscriptionSnapshot(OneSignal);
+            if (snap.subscriptionId) break;
+          }
+        }
+
         window.clearTimeout(fallbackTimer);
-        finish(
-          OneSignal.Notifications.permissionNative ||
-            (OneSignal.Notifications.permission ? 'granted' : Notification.permission)
-        );
+        finish(snap);
       } catch {
         window.clearTimeout(fallbackTimer);
-        try {
-          const perm =
-            Notification.permission === 'default'
-              ? await Notification.requestPermission()
-              : Notification.permission;
-          finish(perm);
-        } catch {
-          finish(Notification.permission);
+        let perm = getBrowserPermission();
+        if (perm === 'default') {
+          try {
+            perm = await Notification.requestPermission();
+          } catch {
+            perm = getBrowserPermission();
+          }
         }
+        const subId = perm === 'granted' ? getCachedOneSignalSubscriptionId() : null;
+        finish({
+          permission: perm,
+          optedIn: perm === 'granted',
+          subscriptionId: subId,
+          pushEnabled: perm === 'granted' && Boolean(subId),
+        });
       }
     });
   });
+}
+
+export async function requestOneSignalPermission(
+  overrideAppId?: string
+): Promise<NotificationPermission> {
+  const status = await enableOneSignalPush(overrideAppId);
+  return status.permission;
 }
 
 /**
@@ -245,9 +468,9 @@ export function __resetOneSignalPushStateForTests(): void {
 }
 
 /**
- * Calls the zero-dependency Netlify Function `/.netlify/functions/send-delivered-push`
- * when an Admin clicks "Mark as Delivered" so OneSignal delivers a closed-app push
- * notification to the customer's device via their Firebase UID (`external_id`).
+ * Calls the exact Netlify Function `/.netlify/functions/send-delivered-push`
+ * when an Admin clicks "Mark as Delivered", passing both `userId` and `subscriptionId`
+ * and surfacing the real OneSignal status/error if rejected.
  */
 export async function sendAdminOrderDeliveredOneSignalPush(params: {
   order: OrderRecord & { shortId?: string; lang?: Language };
@@ -258,7 +481,7 @@ export async function sendAdminOrderDeliveredOneSignalPush(params: {
     return {
       ok: false,
       status: 'no_user',
-      error: 'Order does not have a valid customer userId.',
+      error: 'Order does not have a valid customer userId or OneSignal subscriptionId.',
     };
   }
 
@@ -273,26 +496,34 @@ export async function sendAdminOrderDeliveredOneSignalPush(params: {
 
     const data = (await response.json().catch(() => ({}))) as {
       ok?: boolean;
+      httpStatus?: number;
       id?: string;
       error?: string;
+      onesignal?: unknown;
     };
 
     if (!response.ok || !data.ok) {
-      const msg = data.error || `Push endpoint returned HTTP ${response.status}`;
+      const msg =
+        data.error ||
+        `Push endpoint returned HTTP ${data.httpStatus ?? response.status}`;
       const isNotConfigured =
         response.status === 500 &&
         /not configured|ONESIGNAL/i.test(msg);
       return {
         ok: false,
         status: isNotConfigured ? 'not_configured' : 'error',
+        httpStatus: data.httpStatus ?? response.status,
         error: msg,
+        onesignal: data.onesignal,
       };
     }
 
     return {
       ok: true,
       status: 'sent',
+      httpStatus: data.httpStatus ?? response.status,
       id: data.id,
+      onesignal: data.onesignal,
     };
   } catch (err) {
     return {

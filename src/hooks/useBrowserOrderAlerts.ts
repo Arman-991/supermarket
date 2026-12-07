@@ -10,7 +10,12 @@ import {
   ensureWebPushSubscription,
   getSavedPushSubscription,
 } from '../utils/webPushSubscription';
-import { requestOneSignalPermission } from '../utils/oneSignalPush';
+import {
+  enableOneSignalPush,
+  getCachedOneSignalSubscriptionId,
+  getPushStatus,
+  subscribeOneSignalPushChange,
+} from '../utils/oneSignalPush';
 
 const BROWSER_ALERTS_OPTIN_KEY = 'bazar_fresh_browser_alerts_optin_v1';
 
@@ -62,6 +67,16 @@ export function useBrowserOrderAlerts() {
   );
   const [pushSubscription, setPushSubscription] =
     useState<WebPushSubscriptionJSON | null>(() => getSavedPushSubscription());
+  const [oneSignalSubscriptionId, setOneSignalSubscriptionId] = useState<
+    string | null
+  >(() => getCachedOneSignalSubscriptionId());
+  const [pushEnabled, setPushEnabled] = useState<boolean>(() =>
+    Boolean(
+      getCachedOneSignalSubscriptionId() &&
+        isNotificationSupported() &&
+        Notification.permission === 'granted'
+    )
+  );
   const [webPushToken] = useState<string | null>(null);
   const startupSubscribeAttemptedRef = useRef(false);
 
@@ -77,19 +92,43 @@ export function useBrowserOrderAlerts() {
     };
   }, [optedIn]);
 
-  // Automatically ensure optional legacy Web Push subscription on startup if permission is already granted
+  // Listen to OneSignal PushSubscription updates and check current push status on startup
   useEffect(() => {
-    if (startupSubscribeAttemptedRef.current) return;
-    if (!isNotificationSupported() || Notification.permission !== 'granted') {
-      return;
+    let active = true;
+    subscribeOneSignalPushChange((next) => {
+      if (!active) return;
+      if (next.subscriptionId) {
+        setOneSignalSubscriptionId(next.subscriptionId);
+      }
+      setPushEnabled(next.pushEnabled || Boolean(next.subscriptionId && next.optedIn));
+      if (next.permission === 'granted' && next.optedIn) {
+        writeOptInFlag(true);
+        setOptedIn(true);
+        setStatus('enabled');
+      }
+    });
+
+    if (startupSubscribeAttemptedRef.current) {
+      return () => {
+        active = false;
+      };
     }
     startupSubscribeAttemptedRef.current = true;
-    let active = true;
 
-    void ensureWebPushSubscription({ requestPermission: false }).then((sub) => {
+    void getPushStatus().then((snap) => {
       if (!active) return;
-      if (sub) setPushSubscription(sub);
+      if (snap.subscriptionId) {
+        setOneSignalSubscriptionId(snap.subscriptionId);
+      }
+      setPushEnabled(snap.pushEnabled);
     });
+
+    if (isNotificationSupported() && Notification.permission === 'granted') {
+      void ensureWebPushSubscription({ requestPermission: false }).then((sub) => {
+        if (!active) return;
+        if (sub) setPushSubscription(sub);
+      });
+    }
 
     return () => {
       active = false;
@@ -115,32 +154,27 @@ export function useBrowserOrderAlerts() {
       return;
     }
 
-    if (Notification.permission === 'granted') {
-      writeOptInFlag(true);
-      setOptedIn(true);
-      setStatus('enabled');
-      void requestOneSignalPermission().catch(() => undefined);
-      const sub = await ensureWebPushSubscription({ requestPermission: false });
-      if (sub) setPushSubscription(sub);
-      return;
-    }
-
     if (Notification.permission === 'denied') {
       setStatus('denied');
       return;
     }
 
     try {
-      const result = await requestOneSignalPermission();
-      if (result === 'granted') {
+      const result = await enableOneSignalPush();
+      if (result.subscriptionId) {
+        setOneSignalSubscriptionId(result.subscriptionId);
+      }
+      if (result.permission === 'granted') {
         writeOptInFlag(true);
         setOptedIn(true);
         setStatus('enabled');
+        setPushEnabled(result.pushEnabled || Boolean(result.subscriptionId));
         const sub = await ensureWebPushSubscription({ requestPermission: false });
         if (sub) setPushSubscription(sub);
-      } else if (result === 'denied') {
+      } else if (result.permission === 'denied') {
         writeOptInFlag(false);
         setOptedIn(false);
+        setPushEnabled(false);
         setStatus('denied');
       } else {
         setStatus('off');
@@ -153,20 +187,37 @@ export function useBrowserOrderAlerts() {
   const ensureSubscriptionOnOrderSubmit = useCallback(async (): Promise<{
     pushSubscription: WebPushSubscriptionJSON | null;
     webPushToken: string | null;
+    oneSignalSubscriptionId: string | null;
+    pushEnabled: boolean;
   }> => {
+    const fallbackSubId =
+      oneSignalSubscriptionId ?? getCachedOneSignalSubscriptionId();
+
     if (isIosSafariNonStandalone() || !isNotificationSupported()) {
       return {
         pushSubscription: getSavedPushSubscription(),
         webPushToken: null,
+        oneSignalSubscriptionId: fallbackSubId,
+        pushEnabled: Boolean(fallbackSubId),
       };
     }
 
     try {
-      let perm = Notification.permission;
-      if (perm === 'default') {
-        perm = await requestOneSignalPermission();
+      const result =
+        Notification.permission === 'default'
+          ? await enableOneSignalPush()
+          : await getPushStatus();
+
+      const resolvedSubId =
+        result.subscriptionId ?? fallbackSubId ?? getCachedOneSignalSubscriptionId();
+      const resolvedPushEnabled = Boolean(resolvedSubId);
+
+      if (resolvedSubId) {
+        setOneSignalSubscriptionId(resolvedSubId);
       }
-      if (perm === 'granted') {
+      setPushEnabled(resolvedPushEnabled);
+
+      if (result.permission === 'granted') {
         writeOptInFlag(true);
         setOptedIn(true);
         setStatus('enabled');
@@ -175,8 +226,10 @@ export function useBrowserOrderAlerts() {
         return {
           pushSubscription: sub ?? pushSubscription ?? getSavedPushSubscription(),
           webPushToken: null,
+          oneSignalSubscriptionId: resolvedSubId,
+          pushEnabled: resolvedPushEnabled,
         };
-      } else if (perm === 'denied') {
+      } else if (result.permission === 'denied') {
         writeOptInFlag(false);
         setOptedIn(false);
         setStatus('denied');
@@ -188,8 +241,10 @@ export function useBrowserOrderAlerts() {
     return {
       pushSubscription: pushSubscription ?? getSavedPushSubscription(),
       webPushToken: null,
+      oneSignalSubscriptionId: fallbackSubId,
+      pushEnabled: Boolean(fallbackSubId),
     };
-  }, [pushSubscription]);
+  }, [oneSignalSubscriptionId, pushSubscription]);
 
   const sendBrowserNotification = useCallback(
     (title: string, body: string, tag?: string) => {
@@ -214,6 +269,8 @@ export function useBrowserOrderAlerts() {
     status,
     pushSubscription,
     webPushToken,
+    oneSignalSubscriptionId,
+    pushEnabled,
     toggleAlerts,
     ensureSubscriptionOnOrderSubmit,
     sendBrowserNotification,

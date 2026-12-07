@@ -1,9 +1,33 @@
-const JSON_HEADERS = {
-  'Content-Type': 'application/json; charset=utf-8',
-};
-
 const ONESIGNAL_API_URL = 'https://api.onesignal.com/notifications';
 const APP_BASE_URL = 'https://snapmarkettt.netlify.app';
+
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/snapmarkettt\.netlify\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.netlify\.app$/i,
+  /^https:\/\/[a-z0-9-]+\.run\.app$/i,
+  /^http:\/\/localhost(?::\d+)?$/i,
+  /^http:\/\/127\.0\.0\.1(?::\d+)?$/i,
+];
+
+function buildResponseHeaders(event) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
+  };
+
+  const reqHeaders = (event && event.headers) || {};
+  const origin = String(reqHeaders.origin || reqHeaders.Origin || '').trim();
+  if (
+    origin &&
+    ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin))
+  ) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+
+  return headers;
+}
 
 const DEPT_TEMPLATES = {
   grocery: {
@@ -106,6 +130,38 @@ const DEPT_TEMPLATES = {
   },
 };
 
+function sanitizeId(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 128 || /[\r\n\t\s]/.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
+function extractOneSignalError(status, data) {
+  if (!data || typeof data !== 'object') {
+    return status >= 400 ? `OneSignal API returned HTTP ${status}` : null;
+  }
+  if (Array.isArray(data.errors) && data.errors.length > 0) {
+    return data.errors
+      .map((entry) =>
+        typeof entry === 'string' ? entry : JSON.stringify(entry)
+      )
+      .join('; ');
+  }
+  if (data.errors && typeof data.errors === 'object') {
+    return JSON.stringify(data.errors);
+  }
+  if (typeof data.error === 'string' && data.error.trim()) {
+    return data.error.trim();
+  }
+  if (status >= 400) {
+    return `OneSignal API returned HTTP ${status}`;
+  }
+  return null;
+}
+
 export function buildDeliveredNotificationCopy({
   orderId,
   departmentId,
@@ -155,10 +211,21 @@ export function buildDeliveredNotificationCopy({
 }
 
 export async function handler(event) {
-  if (event.httpMethod !== 'POST') {
+  const headers = buildResponseHeaders(event);
+  const method = String((event && event.httpMethod) || '').toUpperCase();
+
+  if (method === 'OPTIONS') {
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({ ok: true }),
+    };
+  }
+
+  if (method !== 'POST') {
     return {
       statusCode: 405,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: false,
         error: 'Method Not Allowed. Use POST.',
@@ -168,11 +235,11 @@ export async function handler(event) {
 
   let body;
   try {
-    body = JSON.parse(event.body || '{}');
+    body = JSON.parse((event && event.body) || '{}');
   } catch {
     return {
       statusCode: 400,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: false,
         error: 'Invalid JSON request body.',
@@ -180,15 +247,16 @@ export async function handler(event) {
     };
   }
 
-  const userId =
-    typeof body.userId === 'string' ? body.userId.trim() : '';
-  if (!userId || userId.length > 128 || /[\r\n\t\s]/.test(userId)) {
+  const userId = sanitizeId(body.userId);
+  const subscriptionId = sanitizeId(body.subscriptionId);
+
+  if (!subscriptionId && !userId) {
     return {
       statusCode: 400,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: false,
-        error: 'A valid userId is required.',
+        error: 'A valid subscriptionId or userId is required.',
       }),
     };
   }
@@ -217,12 +285,12 @@ export async function handler(event) {
     process.env.ONESIGNAL_APP_ID ||
     ''
   ).trim();
-  const restApiKey = (process.env.ONESIGNAL_REST_API_KEY || '').trim();
+  const apiKey = (process.env.ONESIGNAL_REST_API_KEY || '').trim();
 
-  if (!appId || !restApiKey) {
+  if (!appId || !apiKey) {
     return {
       statusCode: 500,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: false,
         error:
@@ -240,59 +308,74 @@ export async function handler(event) {
 
   const targetUrl = `${APP_BASE_URL}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
 
+  const payload = {
+    app_id: appId,
+    ...(subscriptionId
+      ? { include_subscription_ids: [subscriptionId] }
+      : {
+          include_aliases: { external_id: [String(userId)] },
+          target_channel: 'push',
+        }),
+    headings: { en: title },
+    contents: { en: messageBody },
+    url: targetUrl,
+    chrome_web_icon: `${APP_BASE_URL}/icon-192.png`,
+    chrome_web_badge: `${APP_BASE_URL}/badge-96.png`,
+  };
+
   try {
     const response = await fetch(ONESIGNAL_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        Authorization: `Key ${restApiKey}`,
+        Authorization: `Key ${apiKey}`,
       },
-      body: JSON.stringify({
-        app_id: appId,
-        include_aliases: {
-          external_id: [String(userId)],
-        },
-        target_channel: 'push',
-        headings: { en: title },
-        contents: { en: messageBody },
-        url: targetUrl,
-        chrome_web_icon: `${APP_BASE_URL}/icon-192.png`,
-        chrome_web_badge: `${APP_BASE_URL}/badge-96.png`,
-      }),
+      body: JSON.stringify(payload),
     });
 
-    const data = await response.json().catch(() => ({}));
+    const rawText = await response.text();
+    let data = {};
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      data = { rawText: rawText.slice(0, 300) };
+    }
 
-    if (!response.ok) {
-      const apiError =
-        Array.isArray(data.errors) && data.errors.length > 0
-          ? String(data.errors[0])
-          : `OneSignal API returned HTTP ${response.status}`;
+    const osError = extractOneSignalError(response.status, data);
+    if (!response.ok || osError) {
       return {
-        statusCode: response.status >= 400 && response.status < 500 ? 400 : 502,
-        headers: JSON_HEADERS,
+        statusCode: response.ok ? 422 : response.status,
+        headers,
         body: JSON.stringify({
           ok: false,
-          error: apiError,
+          httpStatus: response.status,
+          error: osError || `OneSignal API returned HTTP ${response.status}`,
+          onesignal: data,
         }),
       };
     }
 
     return {
       statusCode: 200,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: true,
+        httpStatus: response.status,
         id: data.id || '',
+        targetingMode: subscriptionId ? 'subscription_id' : 'external_id',
+        onesignal: data,
       }),
     };
-  } catch {
+  } catch (err) {
+    const detail =
+      err instanceof Error ? err.message : 'Unable to reach OneSignal API';
     return {
       statusCode: 502,
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         ok: false,
-        error: 'Failed to connect to OneSignal notifications API.',
+        httpStatus: 502,
+        error: `Failed to connect to OneSignal notifications API: ${detail}`,
       }),
     };
   }
