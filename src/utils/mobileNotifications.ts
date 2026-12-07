@@ -5,6 +5,7 @@
  */
 
 const NOTIFICATION_ICON = '/pwa-192x192.png';
+const NOTIFICATION_BADGE = '/badge-96.png';
 
 export function isIosDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -112,9 +113,9 @@ export async function sendMobileNotification(
     const options: NotificationOptions & { vibrate?: number[] } = {
       body,
       icon: NOTIFICATION_ICON,
-      badge: NOTIFICATION_ICON,
-      tag,
-      vibrate: [150, 80, 150],
+      badge: NOTIFICATION_BADGE,
+      tag: tag || 'order-update',
+      vibrate: [250, 100, 250],
       data: { url },
     };
 
@@ -162,9 +163,9 @@ export async function sendOrderDeliveredSwNotification(
       const options: NotificationOptions & { vibrate?: number[] } = {
         body: fallback.body,
         icon: NOTIFICATION_ICON,
-        badge: NOTIFICATION_ICON,
-        tag: fallback.tag || `order-delivered-${payload.orderId || Date.now()}`,
-        vibrate: [200, 100, 200, 100, 300],
+        badge: NOTIFICATION_BADGE,
+        tag: fallback.tag || 'order-update',
+        vibrate: [250, 100, 250],
         data: {
           url:
             payload.url ||

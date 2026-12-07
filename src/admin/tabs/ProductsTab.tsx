@@ -285,7 +285,7 @@ export function ProductsTab({
     setCompressingImg(true);
     setFormError(null);
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 400, 45_000);
+      const dataUrl = await compressImageFileToDataUrl(file, 500, 35_000);
       setEditingProduct({ ...editingProduct, imageUrl: dataUrl });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Image compression failed');

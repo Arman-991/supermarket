@@ -57,11 +57,20 @@ import type {
   ResolvedCartLine,
   StoreSettings,
   UserProfile,
+  WebPushSubscriptionJSON,
 } from '../types/grocery';
 import {
   getCachedNativeFcmToken,
   sanitizeFcmToken,
 } from '../utils/nativeApp';
+import {
+  getSavedPushSubscription,
+  sanitizePushSubscription,
+} from '../utils/webPushSubscription';
+import {
+  getSavedFcmWebPushToken,
+  sanitizeWebPushToken,
+} from '../utils/fcmWebPush';
 import {
   DEPARTMENT_IDS,
   detectOrderDepartmentFromCart,
@@ -981,6 +990,26 @@ export async function saveUserFcmToken(
   }
 }
 
+export async function saveUserWebPushToken(
+  uid: string | null | undefined,
+  webPushToken: string
+): Promise<boolean> {
+  const cleanUid = uid?.trim() || '';
+  const cleanToken = sanitizeWebPushToken(webPushToken);
+  if (!cleanUid || !cleanToken || !auth.currentUser) return false;
+
+  try {
+    await updateDoc(doc(db, 'users', cleanUid), {
+      webPushToken: cleanToken,
+      pushPlatform: 'pwa-web-push',
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncCartToUserDoc(
   uid: string | null,
   cart: CartItem[],
@@ -1083,6 +1112,8 @@ export async function placeCashOnDeliveryOrder(params: {
   lines: ResolvedCartLine[];
   settings: StoreSettings;
   departmentId?: OrderDepartmentId;
+  pushSubscription?: WebPushSubscriptionJSON | null;
+  customerPushToken?: string | null;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
   const resolvedDept: OrderDepartmentId =
@@ -1231,6 +1262,17 @@ export async function placeCashOnDeliveryOrder(params: {
   const customerFcmToken = sanitizeFcmToken(
     profile.fcmToken ?? getCachedNativeFcmToken()
   );
+  const customerPushToken =
+    sanitizeWebPushToken(params.customerPushToken) ??
+    sanitizeWebPushToken(profile.webPushToken) ??
+    getSavedFcmWebPushToken();
+  const pushSubscription =
+    sanitizePushSubscription(params.pushSubscription) ??
+    getSavedPushSubscription();
+  const customerLanguage: Language =
+    profile.language === 'ku' || profile.language === 'ar' || profile.language === 'en'
+      ? profile.language
+      : 'ku';
 
   const orderPath = `orders/${orderId}`;
   try {
@@ -1251,7 +1293,10 @@ export async function placeCashOnDeliveryOrder(params: {
       grandTotal: summary.grandTotal,
       status: 'New',
       departmentId: resolvedDept,
+      customerLanguage,
       ...(customerFcmToken ? { customerFcmToken } : {}),
+      ...(customerPushToken ? { customerPushToken } : {}),
+      ...(pushSubscription ? { pushSubscription } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1300,10 +1345,96 @@ export async function placeCashOnDeliveryOrder(params: {
     grandTotal: summary.grandTotal,
     status: 'New',
     departmentId: resolvedDept,
+    customerLanguage,
     ...(customerFcmToken ? { customerFcmToken } : {}),
+    ...(customerPushToken ? { customerPushToken } : {}),
+    ...(pushSubscription ? { pushSubscription } : {}),
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
   };
+}
+
+/**
+ * Updates the customer's latest active orders with their Web Push subscription
+ * when they enable notifications right after placing an order.
+ */
+export async function attachPushSubscriptionToActiveOrders(
+  uid: string | null | undefined,
+  rawSubscription: WebPushSubscriptionJSON,
+  orders: OrderRecord[]
+): Promise<number> {
+  const cleanUid = uid?.trim() || '';
+  const cleanSub = sanitizePushSubscription(rawSubscription);
+  if (!cleanUid || !cleanSub || !auth.currentUser) return 0;
+
+  const activeTargets = orders
+    .filter(
+      (order) =>
+        order.userId === cleanUid &&
+        (order.status === 'New' ||
+          order.status === 'Called' ||
+          order.status === 'Confirmed' ||
+          order.status === 'Bought') &&
+        order.pushSubscription?.endpoint !== cleanSub.endpoint
+    )
+    .slice(0, 5);
+
+  let updatedCount = 0;
+  for (const order of activeTargets) {
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        pushSubscription: cleanSub,
+        updatedAt: serverTimestamp(),
+      });
+      updatedCount += 1;
+    } catch (err) {
+      console.warn(
+        `Could not attach push subscription to order ${order.orderNumber}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+  return updatedCount;
+}
+
+/**
+ * Backfills the customer's Firebase Cloud Messaging Web Push token onto active
+ * orders if they enable notifications right after placing an order.
+ */
+export async function attachWebPushTokenToActiveOrders(
+  uid: string | null | undefined,
+  rawToken: string,
+  orders: OrderRecord[]
+): Promise<number> {
+  const cleanUid = uid?.trim() || '';
+  const cleanToken = sanitizeWebPushToken(rawToken);
+  if (!cleanUid || !cleanToken || !auth.currentUser) return 0;
+
+  const activeTargets = orders
+    .filter(
+      (order) =>
+        order.userId === cleanUid &&
+        (order.status === 'New' ||
+          order.status === 'Called' ||
+          order.status === 'Confirmed' ||
+          order.status === 'Bought') &&
+        order.customerPushToken !== cleanToken
+    )
+    .slice(0, 5);
+
+  let updatedCount = 0;
+  for (const order of activeTargets) {
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        customerPushToken: cleanToken,
+        updatedAt: serverTimestamp(),
+      });
+      updatedCount += 1;
+    } catch {
+      // Non-fatal: continue updating remaining active orders
+    }
+  }
+  return updatedCount;
 }
 
 // --- Real-Time Customer Orders Subscription ---
@@ -1311,6 +1442,14 @@ export async function placeCashOnDeliveryOrder(params: {
 function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
   const d = docSnap.data();
   const mappedFcmToken = sanitizeFcmToken(d.customerFcmToken);
+  const mappedWebPushToken = sanitizeWebPushToken(d.customerPushToken);
+  const mappedPushSub = sanitizePushSubscription(d.pushSubscription);
+  const mappedLanguage: Language | undefined =
+    d.customerLanguage === 'ku' ||
+    d.customerLanguage === 'ar' ||
+    d.customerLanguage === 'en'
+      ? d.customerLanguage
+      : undefined;
   return {
     id: docSnap.id,
     orderNumber: String(d.orderNumber || docSnap.id),
@@ -1332,7 +1471,10 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     grandTotal: Number(d.grandTotal || 0),
     status: d.status || 'New',
     departmentId: resolveOrderDepartmentId(d.departmentId),
+    ...(mappedLanguage ? { customerLanguage: mappedLanguage } : {}),
     ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),
+    ...(mappedWebPushToken ? { customerPushToken: mappedWebPushToken } : {}),
+    ...(mappedPushSub ? { pushSubscription: mappedPushSub } : {}),
     createdAtMs: timestampToMs(d.createdAt),
     updatedAtMs: timestampToMs(d.updatedAt),
   };

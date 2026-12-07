@@ -290,7 +290,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'fullName', 'phoneDisplay', 'phoneNormalized', 'addressText',
           'buildingNotes', 'gps', 'language', 'cart', 'favoriteIds',
-          'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'pushPlatform',
+          'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'webPushToken', 'pushPlatform',
           'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -325,9 +325,28 @@ service cloud.firestore {
         (!('onesignalExternalId' in data) || (data.onesignalExternalId is string && data.onesignalExternalId.size() <= 128)) &&
         (!('onesignalSubscriptionId' in data) || (data.onesignalSubscriptionId == null || (data.onesignalSubscriptionId is string && data.onesignalSubscriptionId.size() <= 128))) &&
         (!('fcmToken' in data) || (data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 512))) &&
+        (!('webPushToken' in data) || (data.webPushToken == null || (data.webPushToken is string && data.webPushToken.size() <= 512))) &&
         (!('pushPlatform' in data) || (data.pushPlatform is string && data.pushPlatform.size() <= 40)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidPushSubscription(sub) {
+      return sub == null || (
+        sub is map &&
+        sub.keys().hasAll(['endpoint', 'keys']) &&
+        sub.keys().hasOnly(['endpoint', 'expirationTime', 'keys']) &&
+        sub.endpoint is string &&
+        sub.endpoint.size() >= 12 &&
+        sub.endpoint.size() <= 1000 &&
+        sub.endpoint.matches('^https://.*') &&
+        (!('expirationTime' in sub) || sub.expirationTime == null || sub.expirationTime is number) &&
+        sub.keys is map &&
+        sub.keys.keys().hasAll(['p256dh', 'auth']) &&
+        sub.keys.keys().hasOnly(['p256dh', 'auth']) &&
+        sub.keys.p256dh is string && sub.keys.p256dh.size() >= 1 && sub.keys.p256dh.size() <= 256 &&
+        sub.keys.auth is string && sub.keys.auth.size() >= 1 && sub.keys.auth.size() <= 128
+      );
     }
 
     function isValidOrder(data) {
@@ -341,7 +360,8 @@ service cloud.firestore {
           'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
           'addressText', 'buildingNotes', 'gps', 'googleMapsUrl', 'items',
           'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
-          'departmentId', 'customerFcmToken', 'createdAt', 'updatedAt'
+          'departmentId', 'customerLanguage', 'customerFcmToken', 'customerPushToken', 'pushSubscription',
+          'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.size() >= 5 && data.orderNumber.size() <= 20 &&
         data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
@@ -381,7 +401,10 @@ service cloud.firestore {
         data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
         data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Delivered', 'Cancelled', 'Fake'] &&
         (!('departmentId' in data) || isValidOrderDepartmentId(data.departmentId)) &&
+        (!('customerLanguage' in data) || data.customerLanguage in ['ku', 'ar', 'en']) &&
         (!('customerFcmToken' in data) || (data.customerFcmToken is string && data.customerFcmToken.size() <= 512)) &&
+        (!('customerPushToken' in data) || (data.customerPushToken is string && data.customerPushToken.size() <= 512)) &&
+        (!('pushSubscription' in data) || isValidPushSubscription(data.pushSubscription)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -554,7 +577,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'phoneDisplay', 'phoneNormalized', 'addressText',
               'buildingNotes', 'gps', 'language', 'cart', 'favoriteIds',
-              'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'pushPlatform',
+              'onesignalExternalId', 'onesignalSubscriptionId', 'fcmToken', 'webPushToken', 'pushPlatform',
               'updatedAt'
             ])
           ) || (
@@ -590,9 +613,18 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().orderNumber == existing().orderNumber &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        isAdmin() &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) || (
+            isSignedIn() &&
+            existing().userId == request.auth.uid &&
+            existing().status in ['New', 'Called', 'Confirmed', 'Bought'] &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pushSubscription', 'customerPushToken', 'updatedAt'])
+          )
+        );
       allow delete: if isValidId(orderId) && isOwner();
 
       // Internal staff/owner notes subcollection — customers NEVER allowed

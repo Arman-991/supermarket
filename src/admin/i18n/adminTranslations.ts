@@ -77,6 +77,12 @@ export interface AdminDictionary {
     pushSentToast: string;
     pushSkippedToast: string;
     pushFailedToast: string;
+    arriveItemsBtn: string;
+    webPushSentToast: string;
+    webPushNotEnabledToast: string;
+    webPushFailedToast: string;
+    webPushReadyBadge: string;
+    webPushOffBadge: string;
   };
   products: {
     title: string;
@@ -384,6 +390,12 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       pushSentToast: 'Mobile push sent to customer ({orderNumber}).',
       pushSkippedToast: 'Status updated (Mobile push skipped — not configured or disabled).',
       pushFailedToast: 'Status updated, but mobile push failed: {reason}',
+      arriveItemsBtn: 'Arrive Items & Send Push',
+      webPushSentToast: 'Notification sent to customer ({orderNumber}).',
+      webPushNotEnabledToast: 'Notification not sent: order.pushSubscription is missing (customer did not enable push notifications).',
+      webPushFailedToast: 'Notification failed: {reason}',
+      webPushReadyBadge: 'Push Enabled',
+      webPushOffBadge: 'No Push Enabled',
     },
     products: {
       title: 'Products Management',
@@ -689,6 +701,12 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       pushSentToast: 'ئاگادارکردنەوەی مۆبایل بۆ کڕیار نێردرا ({orderNumber}).',
       pushSkippedToast: 'دۆخ نوێکرایەوە (ئاگادارکردنەوەی مۆبایل ناچالاکە یان ڕێکنەخراوە).',
       pushFailedToast: 'دۆخ نوێکرایەوە، بەڵام ناردنی ئاگادارکردنەوە سەرکەوتوو نەبوو: {reason}',
+      arriveItemsBtn: 'گەیشتنی کاڵاکان و ناردنی ئاگادارکردنەوە',
+      webPushSentToast: 'داواکاری گەیشت و ئاگادارکردنەوەی پاشبنەما بۆ کڕیار نێردرا ({orderNumber}).',
+      webPushNotEnabledToast: 'داواکاری وەک گەیشتوو تۆمارکرا — کڕیار ئاگادارکردنەوەی پوشی چالاک نەکردووە.',
+      webPushFailedToast: 'داواکاری وەک گەیشتوو تۆمارکرا، بەڵام ناردنی ئاگادارکردنەوە سەرکەوتوو نەبوو: {reason}',
+      webPushReadyBadge: 'پوش چالاکە',
+      webPushOffBadge: 'پوشی چالاک نەکردووە',
     },
     products: {
       title: 'بەڕێوەبردنی بەرهەمەکان',
@@ -994,6 +1012,12 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       pushSentToast: 'تم إرسال إشعار الموبايل للعميل ({orderNumber}).',
       pushSkippedToast: 'تم تحديث الحالة (تم تخطي إشعار الموبايل — غير مفعّل أو غير مضبوط).',
       pushFailedToast: 'تم تحديث الحالة، لكن تعذر إرسال الإشعار: {reason}',
+      arriveItemsBtn: 'توصيل الطلب وإرسال إشعار',
+      webPushSentToast: 'تم توصيل الطلب وإرسال إشعار الخلفية للعميل ({orderNumber}).',
+      webPushNotEnabledToast: 'تم تحديث حالة الطلب إلى تم التوصيل — العميل لم يفعّل إشعارات الدفع.',
+      webPushFailedToast: 'تم توصيل الطلب، لكن تعذر إرسال إشعار الخلفية: {reason}',
+      webPushReadyBadge: 'الإشعارات مفعّلة',
+      webPushOffBadge: 'بدون اشتراك إشعارات',
     },
     products: {
       title: 'إدارة المنتجات',

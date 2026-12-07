@@ -431,6 +431,11 @@
           "maxLength": 512,
           "description": "Capacitor native Android/iOS Firebase Cloud Messaging device token."
         },
+        "webPushToken": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Firebase Cloud Messaging Web Push token for closed-app PWA notifications."
+        },
         "pushPlatform": {
           "type": "string",
           "maxLength": 40
@@ -526,10 +531,24 @@
           "type": "string",
           "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics", "mixed"]
         },
+        "customerLanguage": {
+          "type": "string",
+          "enum": ["ku", "ar", "en"],
+          "description": "Customer UI language at order placement for localized push notifications."
+        },
         "customerFcmToken": {
           "type": "string",
           "maxLength": 512,
           "description": "Optional Capacitor native FCM device token snapshotted on order placement."
+        },
+        "customerPushToken": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional Firebase Cloud Messaging Web Push token snapshotted on order placement."
+        },
+        "pushSubscription": {
+          "type": "object",
+          "description": "Optional Web Push PushSubscriptionJSON object (endpoint + keys.p256dh + keys.auth) for background notifications."
         },
         "createdAt": {
           "type": "string",

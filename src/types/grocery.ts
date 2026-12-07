@@ -237,6 +237,7 @@ export interface UserProfile {
   onesignalExternalId?: string;
   onesignalSubscriptionId?: string | null;
   fcmToken?: string | null;
+  webPushToken?: string | null;
   pushPlatform?: string;
   createdAt?: string | number | null;
   updatedAt?: string | number | null;
@@ -316,6 +317,15 @@ export interface OrderItemSnapshot {
   isFragile?: boolean;
 }
 
+export interface WebPushSubscriptionJSON {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
 export interface OrderRecord {
   id: string;
   orderNumber: string;
@@ -334,7 +344,10 @@ export interface OrderRecord {
   grandTotal: number;
   status: OrderStatus;
   departmentId?: OrderDepartmentId;
+  customerLanguage?: Language;
   customerFcmToken?: string;
+  customerPushToken?: string;
+  pushSubscription?: WebPushSubscriptionJSON | null;
   createdAtMs: number;
   updatedAtMs: number;
 }

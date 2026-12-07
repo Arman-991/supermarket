@@ -305,7 +305,7 @@ export function HomeEditorTab({
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
-                    const dataUrl = await compressImageFileToDataUrl(f, 400, 45_000);
+                    const dataUrl = await compressImageFileToDataUrl(f, 500, 35_000);
                     setBannerDraft({ ...bannerDraft, imageUrl: dataUrl });
                   }}
                 />

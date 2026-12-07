@@ -1,4 +1,6 @@
-/.well-known/*  /.well-known/:splat  200
-/sw.js          /sw.js               200
-/manifest.json  /manifest.json       200
-/*              /index.html          200
+/.netlify/functions/*  /.netlify/functions/:splat  200
+/.well-known/*         /.well-known/:splat         200
+/push/onesignal/*      /push/onesignal/:splat      200
+/sw.js                 /sw.js                      200
+/manifest.json         /manifest.json              200
+/*                     /index.html                 200

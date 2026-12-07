@@ -35,6 +35,8 @@ import {
   type AdminActor,
 } from '../services/adminFirestoreService';
 import { triggerOrderStatusPushAdmin } from '../../services/oneSignalPushService';
+import { sendAdminOrderArrivedWebPush } from '../../utils/webPushSubscription';
+import { sendAdminOrderDeliveredOneSignalPush } from '../../utils/oneSignalPush';
 
 interface OrdersTabProps {
   t: AdminDictionary;
@@ -212,7 +214,64 @@ export function OrdersTab({
       const orderSnapshot = selectedOrder;
       await updateOrderStatusAdmin(actor, orderSnapshot, nextStatus);
 
-      if (nextStatus === 'Confirmed' || nextStatus === 'Delivered') {
+      if (nextStatus === 'Delivered') {
+        const hasWebPushSub = Boolean(orderSnapshot.pushSubscription);
+
+        void (async () => {
+          const oneSignalResult = await sendAdminOrderDeliveredOneSignalPush({
+            order: orderSnapshot,
+            fallbackLanguage: language,
+          });
+
+          if (oneSignalResult.status === 'sent') {
+            setPushToast({
+              tone: 'success',
+              text: t.orders.webPushSentToast.replace(
+                '{orderNumber}',
+                orderSnapshot.orderNumber
+              ),
+            });
+            return;
+          }
+
+          if (hasWebPushSub) {
+            const webPushResult = await sendAdminOrderArrivedWebPush({
+              order: orderSnapshot,
+              fallbackLanguage: language,
+            });
+            if (webPushResult.status === 'sent') {
+              setPushToast({
+                tone: 'success',
+                text: t.orders.webPushSentToast.replace(
+                  '{orderNumber}',
+                  orderSnapshot.orderNumber
+                ),
+              });
+              return;
+            }
+          }
+
+          if (oneSignalResult.status === 'not_configured') {
+            setPushToast({
+              tone: 'info',
+              text: t.orders.pushSkippedToast,
+            });
+          } else if (oneSignalResult.status === 'no_user') {
+            setPushToast({
+              tone: 'info',
+              text: t.orders.webPushNotEnabledToast,
+            });
+          } else {
+            setPushToast({
+              tone: 'error',
+              text: t.orders.webPushFailedToast.replace(
+                '{reason}',
+                oneSignalResult.error || 'OneSignal push error'
+              ),
+            });
+          }
+        })();
+      } else if (nextStatus === 'Confirmed') {
         void triggerOrderStatusPushAdmin({
           order: orderSnapshot,
           nextStatus,
@@ -657,9 +716,49 @@ export function OrdersTab({
 
               {/* One-Tap Status Workflow */}
               <section className="space-y-2.5">
-                <h3 className="text-xs font-bold text-[#3F4841]">
-                  {t.orders.statusActions}
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#3F4841]">
+                    {t.orders.statusActions}
+                  </h3>
+                  <span
+                    data-testid="order-webpush-badge"
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      selectedOrder.customerPushToken ||
+                      selectedOrder.customerFcmToken ||
+                      selectedOrder.pushSubscription
+                        ? 'bg-[#EFF6F2] text-[#115532]'
+                        : 'bg-[#F3F5F2] text-[#616B63]'
+                    }`}
+                  >
+                    <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      {selectedOrder.customerPushToken ||
+                      selectedOrder.customerFcmToken ||
+                      selectedOrder.pushSubscription
+                        ? t.orders.webPushReadyBadge
+                        : t.orders.webPushOffBadge}
+                    </span>
+                  </span>
+                </div>
+
+                {selectedOrder.status !== 'Delivered' && (
+                  <button
+                    type="button"
+                    data-testid="admin-arrive-items-btn"
+                    disabled={updatingStatus}
+                    aria-busy={updatingStatus && pendingStatus === 'Delivered'}
+                    onClick={() => void handleStatusChange('Delivered')}
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#15663C] px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-[#105230] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {updatingStatus && pendingStatus === 'Delivered' ? (
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{t.orders.arriveItemsBtn}</span>
+                  </button>
+                )}
+
                 {actionError && (
                   <p className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs font-medium text-[#991B1B]">
                     {actionError}
@@ -668,6 +767,7 @@ export function OrdersTab({
                 {pushToast && (
                   <p
                     role="status"
+                    data-testid="admin-push-toast"
                     className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
                       pushToast.tone === 'success'
                         ? 'border-[#BCE0CA] bg-[#EFF6F2] text-[#115532]'

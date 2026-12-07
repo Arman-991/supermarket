@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
 import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
-import { PWAInstallButton } from '../components/PWAInstallButton';
+import { InstallAppPrompt } from '../components/InstallAppPrompt';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import {
   fetchMedianOneSignalInfo,
@@ -593,7 +593,7 @@ export function ProfilePage({
             </p>
           )}
         </div>
-        <PWAInstallButton t={t} />
+        <InstallAppPrompt language={language} variant="profile" />
       </section>
 
       {/* Subtle Version Footer (Secret 5-tap within 3s opens /admin inside Median APK) */}

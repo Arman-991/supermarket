@@ -1,12 +1,12 @@
 /**
- * Client-side canvas image compressor for Firebase Spark Plan (no Cloud Storage required).
- * Resizes images to fit within maxDim x maxDim and steps down quality until <= maxBytes (~45 KB).
+ * Client-side canvas image compressor for fast mobile loading and Spark Plan storage.
+ * Resizes images to max 500px width/height and steps down WebP/JPEG quality until <= 35 KB.
  */
 export async function compressImageFileToDataUrl(
   file: File,
-  maxDim = 360,
-  maxBytes = 30_000,
-  initialQuality = 0.72,
+  maxDim = 500,
+  maxBytes = 35_000,
+  initialQuality = 0.74,
   squareCrop = false
 ): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
@@ -83,13 +83,13 @@ export async function compressImageFileToDataUrl(
 }
 
 /**
- * Center-crops a camera/gallery photo to a crisp 1:1 square (max 400x400)
- * compressed under ~35 KB for fast Firestore Spark Plan storage.
+ * Center-crops a camera/gallery photo to a crisp 1:1 square (max 500x500)
+ * compressed to WebP/JPEG strictly under 35 KB for fast loading on slow mobile networks.
  */
 export async function compressSquareProductPhoto(
   file: File
 ): Promise<{ dataUrl: string; approxKb: number }> {
-  const dataUrl = await compressImageFileToDataUrl(file, 400, 35_000, 0.74, true);
+  const dataUrl = await compressImageFileToDataUrl(file, 500, 35_000, 0.74, true);
   const approxBytes = Math.ceil((dataUrl.length * 3) / 4);
   return {
     dataUrl,

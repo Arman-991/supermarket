@@ -27,6 +27,7 @@ import {
   createSecretTapTracker,
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
+import { InstallAppPrompt } from './InstallAppPrompt';
 
 interface RadialDepartmentHubProps {
   t: TranslationDictionary;
@@ -389,6 +390,11 @@ export function RadialDepartmentHub({
             </button>
           </div>
         </header>
+
+        {/* Direct-Install PWA Banner (hidden when already installed in standalone mode) */}
+        <div className="relative z-20">
+          <InstallAppPrompt language={language} variant="hub" />
+        </div>
 
         {/* RESPONSIVE HERO: Centered Phone Stage (< lg) -> Spacious 2-Column Split (lg+) */}
         <main className="relative z-10 my-auto grid flex-1 grid-cols-1 items-center gap-8 py-6 lg:min-h-[calc(100dvh-88px)] lg:grid-cols-12 lg:gap-10 lg:py-8">

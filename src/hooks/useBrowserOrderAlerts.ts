@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { WebPushSubscriptionJSON } from '../types/grocery';
 import {
   isIosSafariNonStandalone,
   sendMobileNotification,
   sendOrderDeliveredSwNotification,
   type OrderDeliveredSwPayload,
 } from '../utils/mobileNotifications';
+import {
+  ensureWebPushSubscription,
+  getSavedPushSubscription,
+} from '../utils/webPushSubscription';
+import { requestOneSignalPermission } from '../utils/oneSignalPush';
 
 const BROWSER_ALERTS_OPTIN_KEY = 'bazar_fresh_browser_alerts_optin_v1';
 
@@ -54,6 +60,10 @@ export function useBrowserOrderAlerts() {
   const [status, setStatus] = useState<BrowserAlertStatus>(() =>
     computeStatus(readOptInFlag())
   );
+  const [pushSubscription, setPushSubscription] =
+    useState<WebPushSubscriptionJSON | null>(() => getSavedPushSubscription());
+  const [webPushToken] = useState<string | null>(null);
+  const startupSubscribeAttemptedRef = useRef(false);
 
   // Sync status when returning to tab or toggling opt-in (never auto-prompts on load)
   useEffect(() => {
@@ -67,7 +77,26 @@ export function useBrowserOrderAlerts() {
     };
   }, [optedIn]);
 
-  // Must invoke Notification.requestPermission() directly inside user click gesture
+  // Automatically ensure optional legacy Web Push subscription on startup if permission is already granted
+  useEffect(() => {
+    if (startupSubscribeAttemptedRef.current) return;
+    if (!isNotificationSupported() || Notification.permission !== 'granted') {
+      return;
+    }
+    startupSubscribeAttemptedRef.current = true;
+    let active = true;
+
+    void ensureWebPushSubscription({ requestPermission: false }).then((sub) => {
+      if (!active) return;
+      if (sub) setPushSubscription(sub);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Invoked when the user taps "Enable Notifications" in the Notification Bell drawer or after placing an order
   const toggleAlerts = useCallback(async () => {
     if (isIosSafariNonStandalone()) {
       setStatus('ios-install-required');
@@ -90,6 +119,9 @@ export function useBrowserOrderAlerts() {
       writeOptInFlag(true);
       setOptedIn(true);
       setStatus('enabled');
+      void requestOneSignalPermission().catch(() => undefined);
+      const sub = await ensureWebPushSubscription({ requestPermission: false });
+      if (sub) setPushSubscription(sub);
       return;
     }
 
@@ -99,11 +131,13 @@ export function useBrowserOrderAlerts() {
     }
 
     try {
-      const result = await Notification.requestPermission();
+      const result = await requestOneSignalPermission();
       if (result === 'granted') {
         writeOptInFlag(true);
         setOptedIn(true);
         setStatus('enabled');
+        const sub = await ensureWebPushSubscription({ requestPermission: false });
+        if (sub) setPushSubscription(sub);
       } else if (result === 'denied') {
         writeOptInFlag(false);
         setOptedIn(false);
@@ -115,6 +149,47 @@ export function useBrowserOrderAlerts() {
       setStatus('off');
     }
   }, [status]);
+
+  const ensureSubscriptionOnOrderSubmit = useCallback(async (): Promise<{
+    pushSubscription: WebPushSubscriptionJSON | null;
+    webPushToken: string | null;
+  }> => {
+    if (isIosSafariNonStandalone() || !isNotificationSupported()) {
+      return {
+        pushSubscription: getSavedPushSubscription(),
+        webPushToken: null,
+      };
+    }
+
+    try {
+      let perm = Notification.permission;
+      if (perm === 'default') {
+        perm = await requestOneSignalPermission();
+      }
+      if (perm === 'granted') {
+        writeOptInFlag(true);
+        setOptedIn(true);
+        setStatus('enabled');
+        const sub = await ensureWebPushSubscription({ requestPermission: false });
+        if (sub) setPushSubscription(sub);
+        return {
+          pushSubscription: sub ?? pushSubscription ?? getSavedPushSubscription(),
+          webPushToken: null,
+        };
+      } else if (perm === 'denied') {
+        writeOptInFlag(false);
+        setOptedIn(false);
+        setStatus('denied');
+      }
+    } catch {
+      // Never block order placement if browser blocks permission prompt
+    }
+
+    return {
+      pushSubscription: pushSubscription ?? getSavedPushSubscription(),
+      webPushToken: null,
+    };
+  }, [pushSubscription]);
 
   const sendBrowserNotification = useCallback(
     (title: string, body: string, tag?: string) => {
@@ -137,7 +212,10 @@ export function useBrowserOrderAlerts() {
 
   return {
     status,
+    pushSubscription,
+    webPushToken,
     toggleAlerts,
+    ensureSubscriptionOnOrderSubmit,
     sendBrowserNotification,
     sendOrderDeliveredNotification,
   };

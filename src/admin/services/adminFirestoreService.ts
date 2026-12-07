@@ -48,6 +48,8 @@ import {
   resolveDepartmentId,
   resolveOrderDepartmentId,
 } from '../../utils/departmentsLogic';
+import { sanitizePushSubscription } from '../../utils/webPushSubscription';
+import { sanitizeWebPushToken } from '../../utils/fcmWebPush';
 import {
   cartOverlapsOrder,
   findMissingDefaultCategories,
@@ -130,6 +132,20 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     grandTotal: Number(d.grandTotal || 0),
     status: (d.status as OrderStatus) || 'New',
     departmentId: resolveOrderDepartmentId(d.departmentId),
+    ...(d.customerLanguage === 'ku' ||
+    d.customerLanguage === 'ar' ||
+    d.customerLanguage === 'en'
+      ? { customerLanguage: d.customerLanguage }
+      : {}),
+    ...(sanitizeWebPushToken(d.customerFcmToken)
+      ? { customerFcmToken: sanitizeWebPushToken(d.customerFcmToken) || undefined }
+      : {}),
+    ...(sanitizeWebPushToken(d.customerPushToken)
+      ? { customerPushToken: sanitizeWebPushToken(d.customerPushToken) || undefined }
+      : {}),
+    ...(sanitizePushSubscription(d.pushSubscription)
+      ? { pushSubscription: sanitizePushSubscription(d.pushSubscription) }
+      : {}),
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };

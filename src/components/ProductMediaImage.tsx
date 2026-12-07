@@ -5,6 +5,7 @@ import {
   resolveProductParentCategory,
 } from '../utils/productFallbackMedia';
 import { CategorySvgArt } from './CategorySvgArt';
+import { SmartImage } from './SmartImage';
 
 interface ProductMediaImageProps {
   product: Pick<Product, 'categoryId' | 'imageUrl'>;
@@ -18,10 +19,11 @@ interface ProductMediaImageProps {
 }
 
 /**
- * Renders a product's photo with graceful, zero-broken-icon fallback:
+ * Renders a product's photo via `<SmartImage>` with shimmer + smooth fade-in
+ * and graceful, zero-broken-icon fallback:
  * 1) Product's own `imageUrl` (if provided)
- * 2) Parent category's studio photo (`categories` or 15 default supermarket categories)
- * 3) Instant 0ms inline `<CategorySvgArt />` illustration underneath / on error
+ * 2) Parent category's studio photo (`categories` or default supermarket categories)
+ * 3) Instant 0ms inline `<CategorySvgArt />` illustration underneath / on offline error
  */
 export function ProductMediaImage({
   product,
@@ -62,29 +64,32 @@ export function ProductMediaImage({
         : '';
 
   return (
-    <div className={className}>
-      {/* Instant inline SVG underneath guarantees zero broken-image flash on slow/offline networks */}
-      <CategorySvgArt
-        category={parentCategory}
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      {activeSrc && (
-        <img
-          src={activeSrc}
-          alt={alt}
-          loading={loading}
-          decoding="async"
-          onError={() => {
-            setStage((prev) => {
-              if (prev === 0 && !svgOnlyFallback && categoryFallbackUrl && categoryFallbackUrl !== trimmedProductUrl) {
-                return 1;
-              }
-              return 2;
-            });
-          }}
-          className={`relative z-[1] ${imgClassName}`}
+    <SmartImage
+      src={activeSrc}
+      alt={alt}
+      aspectClassName=""
+      className={className}
+      imgClassName={imgClassName}
+      loading={loading}
+      fallback={
+        <CategorySvgArt
+          category={parentCategory}
+          className="h-full w-full object-cover"
         />
-      )}
-    </div>
+      }
+      onError={() => {
+        setStage((prev) => {
+          if (
+            prev === 0 &&
+            !svgOnlyFallback &&
+            categoryFallbackUrl &&
+            categoryFallbackUrl !== trimmedProductUrl
+          ) {
+            return 1;
+          }
+          return 2;
+        });
+      }}
+    />
   );
 }

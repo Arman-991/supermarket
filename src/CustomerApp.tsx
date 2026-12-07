@@ -35,8 +35,11 @@ import { ProfilePage } from './pages/ProfilePage';
 import { QuickShoppingListPage } from './pages/QuickShoppingListPage';
 import { syncMedianPushWithUser } from './lib/medianPush';
 import {
+  attachPushSubscriptionToActiveOrders,
+  attachWebPushTokenToActiveOrders,
   fetchAdminRecord,
   saveUserFcmToken,
+  saveUserWebPushToken,
 } from './services/firestoreService';
 import {
   buildDepartmentDeliveredMessage,
@@ -50,6 +53,10 @@ import {
   initNativePushNotifications,
   registerNativeBackButtonHandler,
 } from './utils/nativeApp';
+import {
+  initOneSignalWebPush,
+  loginOneSignalUser,
+} from './utils/oneSignalPush';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
 import type {
   AppView,
@@ -375,6 +382,17 @@ function CustomerAppShell({
     void syncMedianPushWithUser(uid, hasProfile).catch(() => undefined);
   }, [authProfile.user?.uid, authProfile.profile]);
 
+  // OneSignal Web SDK v16: initialize in isolated /push/onesignal/ scope & login with Firebase UID (including anonymous)
+  useEffect(() => {
+    initOneSignalWebPush();
+  }, []);
+
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    if (!uid) return;
+    loginOneSignalUser(uid);
+  }, [authProfile.user?.uid]);
+
   // Capacitor native Android push notifications (safely no-ops in regular web browsers)
   useEffect(() => {
     return initNativePushNotifications((token) => {
@@ -392,6 +410,92 @@ function CustomerAppShell({
 
     void saveUserFcmToken(uid, nativeFcmToken).catch(() => undefined);
   }, [authProfile.user?.uid, authProfile.profile, nativeFcmToken]);
+
+  const syncedWebPushUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    const token = browserAlerts.webPushToken;
+    if (!uid || !authProfile.profile || !token) return;
+    const syncKey = `${uid}:${token}`;
+    if (syncedWebPushUserRef.current === syncKey) return;
+    syncedWebPushUserRef.current = syncKey;
+
+    void saveUserWebPushToken(uid, token).catch(() => undefined);
+  }, [authProfile.user?.uid, authProfile.profile, browserAlerts.webPushToken]);
+
+  // Attach browser Web Push subscription & FCM token to the customer's latest active orders
+  // (e.g. if they enable notifications right after placing an order)
+  const syncedOrderPushKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    const sub = browserAlerts.pushSubscription;
+    const fcmToken = browserAlerts.webPushToken;
+    if (!uid || (!sub && !fcmToken) || ordersHook.loading || ordersHook.orders.length === 0) {
+      return;
+    }
+
+    if (sub) {
+      const subCandidates = ordersHook.orders.filter((order) => {
+        if (order.userId !== uid) return false;
+        if (
+          order.status !== 'New' &&
+          order.status !== 'Called' &&
+          order.status !== 'Confirmed' &&
+          order.status !== 'Bought'
+        ) {
+          return false;
+        }
+        if (order.pushSubscription?.endpoint === sub.endpoint) return false;
+        const syncKey = `sub:${order.id}:${sub.endpoint}`;
+        return !syncedOrderPushKeysRef.current.has(syncKey);
+      });
+
+      if (subCandidates.length > 0) {
+        for (const order of subCandidates.slice(0, 5)) {
+          syncedOrderPushKeysRef.current.add(`sub:${order.id}:${sub.endpoint}`);
+        }
+        void attachPushSubscriptionToActiveOrders(
+          uid,
+          sub,
+          subCandidates
+        ).catch(() => undefined);
+      }
+    }
+
+    if (fcmToken) {
+      const tokenCandidates = ordersHook.orders.filter((order) => {
+        if (order.userId !== uid) return false;
+        if (
+          order.status !== 'New' &&
+          order.status !== 'Called' &&
+          order.status !== 'Confirmed' &&
+          order.status !== 'Bought'
+        ) {
+          return false;
+        }
+        if (order.customerPushToken === fcmToken) return false;
+        const syncKey = `fcm:${order.id}:${fcmToken}`;
+        return !syncedOrderPushKeysRef.current.has(syncKey);
+      });
+
+      if (tokenCandidates.length > 0) {
+        for (const order of tokenCandidates.slice(0, 5)) {
+          syncedOrderPushKeysRef.current.add(`fcm:${order.id}:${fcmToken}`);
+        }
+        void attachWebPushTokenToActiveOrders(
+          uid,
+          fcmToken,
+          tokenCandidates
+        ).catch(() => undefined);
+      }
+    }
+  }, [
+    authProfile.user?.uid,
+    browserAlerts.pushSubscription,
+    browserAlerts.webPushToken,
+    ordersHook.loading,
+    ordersHook.orders,
+  ]);
 
   // Capacitor native Android hardware Back button (safely no-ops in regular web browsers)
   const nativeBackStateRef = useRef({
@@ -785,11 +889,15 @@ function CustomerAppShell({
 
   const handlePlaceOrder = useCallback(async () => {
     ordersHook.clearSubmitError();
+    const { pushSubscription, webPushToken } =
+      await browserAlerts.ensureSubscriptionOnOrderSubmit();
     const created = await ordersHook.placeOrder({
       profile: authProfile.profile,
       lines: cart.lines,
       settings: catalog.settings,
       departmentId: activeDepartment ?? 'grocery',
+      pushSubscription,
+      customerPushToken: webPushToken,
     });
     if (created) {
       clearedOrderIdsRef.current.add(created.id);
