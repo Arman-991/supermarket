@@ -6,10 +6,9 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "fullscreen"],
   "orientation": "portrait",
-  "theme_color": "#10B981",
   "background_color": "#FFFFFF",
+  "theme_color": "#10B981",
   "categories": ["shopping", "food"],
   "prefer_related_applications": false,
   "icons": [
@@ -23,13 +22,7 @@
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/pwa-maskable-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any maskable"
     }
   ],
   "screenshots": [

@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'snap-shell-v3';
-const IMAGE_CACHE = 'snap-images-v3';
+const SHELL_CACHE = 'snap-shell-v4';
+const IMAGE_CACHE = 'snap-images-v4';
 const MAX_CACHED_IMAGES = 120;
 
 const CORE_SHELL_ASSETS = [
@@ -7,6 +7,7 @@ const CORE_SHELL_ASSETS = [
   '/index.html',
   '/manifest.json',
   '/icon-192.png',
+  '/icon-512.png',
   '/badge-96.png',
 ];
 
@@ -151,6 +152,26 @@ self.addEventListener('fetch', (event) => {
       url.pathname.startsWith('/push/onesignal/') ||
       url.pathname === '/sw.js')
   ) {
+    return;
+  }
+
+  // Keep manifest.json fresh on network (with offline cache fallback) so WebAPK icon/manifest updates propagate immediately
+  if (url.origin === self.location.origin && url.pathname === '/manifest.json') {
+    event.respondWith(
+      fetch(request)
+        .then(async (resp) => {
+          if (resp && resp.ok) {
+            const cache = await caches.open(SHELL_CACHE);
+            await cache.put(request, resp.clone()).catch(() => undefined);
+          }
+          return resp;
+        })
+        .catch(async () => {
+          const cache = await caches.open(SHELL_CACHE);
+          const cached = await cache.match(request);
+          return cached || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/manifest+json' } });
+        })
+    );
     return;
   }
 

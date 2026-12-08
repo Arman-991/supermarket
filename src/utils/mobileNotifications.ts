@@ -4,7 +4,7 @@
  * (never `new Notification(...)`) so Android browsers and TWA/APKs work reliably.
  */
 
-const NOTIFICATION_ICON = '/pwa-192x192.png';
+const NOTIFICATION_ICON = '/icon-192.png';
 const NOTIFICATION_BADGE = '/badge-96.png';
 
 export function isIosDevice(): boolean {

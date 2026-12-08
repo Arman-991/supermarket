@@ -428,6 +428,7 @@ async function startServer() {
             res.setHeader('Service-Worker-Allowed', '/push/onesignal/');
           } else if (normalized.endsWith('/manifest.json')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           }
         },
       })
