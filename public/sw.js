@@ -143,13 +143,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Never intercept API, Netlify functions, well-known assetlinks, OneSignal SW scope, or root SW script
+  // Never intercept API, Netlify functions, well-known assetlinks, OneSignal SW scope, or root SW scripts
   if (
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/.netlify/functions/') ||
       url.pathname.startsWith('/.well-known/') ||
       url.pathname.startsWith('/push/onesignal/') ||
+      url.pathname === '/OneSignalSDKWorker.js' ||
       url.pathname === '/sw.js')
   ) {
     return;
@@ -396,6 +397,7 @@ async function showDeliveredNotification(rawPayload = {}) {
       url: targetUrl,
       orderId: payload.orderId || '',
       departmentId: payload.departmentId || '',
+      snapLocal: true,
     },
     ...(isCustomPush
       ? {}
@@ -405,33 +407,37 @@ async function showDeliveredNotification(rawPayload = {}) {
   await self.registration.showNotification(title, opts);
 }
 
-self.addEventListener('push', (event) => {
-  event.waitUntil(
-    (async () => {
-      let data = {
-        title: 'Snap Market',
-        body: 'Your items have arrived!',
-        url: '/',
-      };
-      if (event.data) {
-        try {
-          const parsed = event.data.json();
-          if (parsed && typeof parsed === 'object') {
-            data = parsed;
+// When loaded via /OneSignalSDKWorker.js, OneSignalSDK.sw.js owns incoming Web Push events.
+// Only attach our fallback push listener if OneSignal SW did not load.
+if (!self.__ONESIGNAL_SW_LOADED__) {
+  self.addEventListener('push', (event) => {
+    event.waitUntil(
+      (async () => {
+        let data = {
+          title: 'Snap Market',
+          body: 'Your items have arrived!',
+          url: '/',
+        };
+        if (event.data) {
+          try {
+            const parsed = event.data.json();
+            if (parsed && typeof parsed === 'object') {
+              data = parsed;
+            }
+          } catch {
+            const text = event.data.text();
+            data = {
+              title: 'Snap Market',
+              body: text || 'Your items have arrived!',
+              url: '/',
+            };
           }
-        } catch {
-          const text = event.data.text();
-          data = {
-            title: 'Snap Market',
-            body: text || 'Your items have arrived!',
-            url: '/',
-          };
         }
-      }
-      await showDeliveredNotification(data);
-    })()
-  );
-});
+        await showDeliveredNotification(data);
+      })()
+    );
+  });
+}
 
 self.addEventListener('message', (event) => {
   if (!event.data) return;
@@ -444,9 +450,14 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
+  const data = (event.notification && event.notification.data) || {};
+  // Let OneSignal handle clicks on OneSignal-originated pushes when OneSignal SW is active
+  if (self.__ONESIGNAL_SW_LOADED__ && !data.snapLocal) {
+    return;
+  }
+
   event.notification.close();
-  const targetUrl =
-    (event.notification.data && event.notification.data.url) || '/';
+  const targetUrl = data.url || '/';
 
   event.waitUntil(
     self.clients

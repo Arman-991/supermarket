@@ -44,7 +44,7 @@ export function registerAppServiceWorker(): void {
   const register = () => {
     try {
       void navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        .register('/OneSignalSDKWorker.js', { scope: '/' })
         .catch(() => {
           // Non-fatal: app works smoothly even if SW registration is blocked in private tabs
         });
@@ -69,7 +69,7 @@ async function getReadyServiceWorkerRegistration(): Promise<ServiceWorkerRegistr
     const existing = await navigator.serviceWorker.getRegistration('/');
     if (!existing) {
       await navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        .register('/OneSignalSDKWorker.js', { scope: '/' })
         .catch(() => undefined);
     }
 
@@ -116,7 +116,7 @@ export async function sendMobileNotification(
       badge: NOTIFICATION_BADGE,
       tag: tag || 'order-update',
       vibrate: [250, 100, 250],
-      data: { url },
+      data: { url, snapLocal: true },
     };
 
     await reg.showNotification(title, options);
@@ -172,6 +172,7 @@ export async function sendOrderDeliveredSwNotification(
             (payload.orderId
               ? `/?tab=orders&delivered=${encodeURIComponent(payload.orderId)}`
               : '/'),
+          snapLocal: true,
         },
       };
       await reg.showNotification(fallback.title, options);

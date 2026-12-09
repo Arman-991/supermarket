@@ -11,8 +11,8 @@ export interface OneSignalPushSubscriptionApi {
 export interface OneSignalSdkV16 {
   init: (options: {
     appId: string;
-    serviceWorkerPath: string;
-    serviceWorkerParam: { scope: string };
+    serviceWorkerPath?: string;
+    serviceWorkerParam?: { scope: string };
     allowLocalhostAsSecureOrigin?: boolean;
   }) => Promise<void>;
   login: (externalId: string) => Promise<void>;
@@ -243,9 +243,6 @@ export function initOneSignalWebPush(overrideAppId?: string): boolean {
     try {
       await OneSignal.init({
         appId,
-        serviceWorkerPath: 'push/onesignal/OneSignalSDKWorker.js',
-        serviceWorkerParam: { scope: '/push/onesignal/' },
-        allowLocalhostAsSecureOrigin: true,
       });
       readSdkSubscriptionSnapshot(OneSignal);
     } catch {

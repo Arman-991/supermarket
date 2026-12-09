@@ -36,9 +36,6 @@
       OneSignalDeferred.push(async function(OneSignal) {
         await OneSignal.init({
           appId: "808d45e0-d4ca-4f4f-833a-de863fedc127",
-          serviceWorkerPath: "push/onesignal/OneSignalSDKWorker.js",
-          serviceWorkerParam: { scope: "/push/onesignal/" },
-          allowLocalhostAsSecureOrigin: true,
         });
       });
     </script>
