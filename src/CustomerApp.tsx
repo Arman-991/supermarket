@@ -60,6 +60,10 @@ import {
   loginOneSignalUser,
 } from './utils/oneSignalPush';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
+import {
+  getDepartmentThemeColor,
+  syncDocumentThemeColor,
+} from './utils/themeColor';
 import type {
   AppView,
   CustomerNotificationItem,
@@ -265,6 +269,7 @@ function CustomerAppShell({
 
   useEffect(() => {
     setDeptSearchQuery('');
+    syncDocumentThemeColor(getDepartmentThemeColor(activeDepartment));
   }, [activeDepartment]);
 
   const prevOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null);
@@ -1220,6 +1225,7 @@ function CustomerAppShell({
         <Header
           t={t}
           language={language}
+          departmentId={activeDepartment}
           storeName={catalog.settings.storeName}
           departmentTitle={activeDeptTitle}
           logoUrl={catalog.settings.logoUrl}
@@ -1284,6 +1290,7 @@ function CustomerAppShell({
       <Header
         t={t}
         language={language}
+        departmentId="grocery"
         storeName={catalog.settings.storeName}
         logoUrl={catalog.settings.logoUrl}
         notifications={notifications}

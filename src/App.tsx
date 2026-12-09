@@ -2,6 +2,10 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { CustomerApp } from './CustomerApp';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
 import { APP_NAVIGATE_EVENT } from './utils/secretAdminUnlock';
+import {
+  DEFAULT_THEME_COLOR,
+  syncDocumentThemeColor,
+} from './utils/themeColor';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
@@ -23,6 +27,12 @@ export default function App() {
       window.removeEventListener(APP_NAVIGATE_EVENT, syncRoute);
     };
   }, []);
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      syncDocumentThemeColor(DEFAULT_THEME_COLOR);
+    }
+  }, [isAdminRoute]);
 
   if (isAdminRoute) {
     return (

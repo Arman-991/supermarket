@@ -18,6 +18,7 @@ import type { TranslationDictionary } from '../i18n/translations';
 import type {
   AppView,
   CustomerNotificationItem,
+  DepartmentId,
   Language,
 } from '../types/grocery';
 import { buildDepartmentDeliveredMessage } from '../utils/departmentsLogic';
@@ -26,10 +27,12 @@ import {
   createSecretTapTracker,
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
+import { getDepartmentHeaderGradientClass } from '../utils/themeColor';
 
 interface HeaderProps {
   t: TranslationDictionary;
   language: Language;
+  departmentId?: DepartmentId | null;
   storeName: string;
   logoUrl?: string;
   notifications: CustomerNotificationItem[];
@@ -66,6 +69,7 @@ const LANGUAGE_OPTIONS: Array<{
 export function Header({
   t,
   language,
+  departmentId = 'grocery',
   storeName,
   logoUrl,
   notifications,
@@ -158,15 +162,17 @@ export function Header({
 
   const isOrdersActive = activeView === 'orders';
   const isProfileActive = activeView === 'profile';
+  const headerGradientClass = getDepartmentHeaderGradientClass(departmentId);
 
   return (
     <header
       data-testid="mobile-app-header"
-      className="safe-area-top sticky top-0 z-40 w-full border-b border-gray-200/80 bg-white/95 backdrop-blur-md"
+      data-department-theme={departmentId || 'grocery'}
+      className={`safe-area-top sticky top-0 z-40 w-full border-b border-white/15 text-white shadow-sm ${headerGradientClass}`}
     >
       <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center justify-between gap-2 px-3 sm:px-6 md:h-16 md:gap-4 lg:gap-6 lg:px-8">
         {/* START SIDE: Compact 4-Dot Hub Button + Brand Logo */}
-        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 md:flex-initial">
           {onOpenHub && (
             <button
               type="button"
@@ -174,7 +180,7 @@ export function Header({
               aria-label={t.hub.backToHubAria}
               title={t.hub.hubButtonLabel}
               onClick={onOpenHub}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-200/80 bg-emerald-50 text-emerald-700 transition-transform duration-100 hover:bg-emerald-100 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white transition-transform duration-100 hover:bg-white/25 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <LayoutGrid className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
@@ -184,18 +190,18 @@ export function Header({
             type="button"
             data-testid="header-brand-logo"
             onClick={handleLogoTap}
-            className="flex min-h-[40px] min-w-0 items-center gap-2 text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600"
+            className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 overflow-hidden text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex-initial"
           >
             {logoUrl && !logoFailed ? (
               <img
                 src={logoUrl}
                 alt={brandLabel}
                 onError={() => setLogoFailed(true)}
-                className="h-8 w-8 shrink-0 rounded-xl border border-gray-200 object-cover md:h-9 md:w-9"
+                className="h-8 w-8 shrink-0 rounded-xl border border-white/30 bg-white object-cover md:h-9 md:w-9"
               />
             ) : (
               <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary)] font-display text-sm font-extrabold text-[var(--brand-primary-fg)] shadow-xs md:h-9 md:w-9 md:text-base"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/20 font-display text-sm font-extrabold text-white shadow-xs md:h-9 md:w-9 md:text-base"
                 aria-hidden="true"
               >
                 S
@@ -203,7 +209,7 @@ export function Header({
             )}
             <span
               data-testid={departmentTitle ? 'header-department-title' : undefined}
-              className="truncate font-display text-[15px] font-extrabold tracking-tight text-[#141A15] md:text-base"
+              className="truncate font-display text-[15px] font-extrabold tracking-tight text-white md:text-base"
             >
               {departmentTitle || brandLabel}
             </span>
@@ -214,7 +220,7 @@ export function Header({
         {onSearchChange && (
           <div className="relative hidden flex-1 md:block md:max-w-md lg:max-w-xl">
             <Search
-              className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+              className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
             <input
@@ -224,7 +230,7 @@ export function Header({
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={resolvedSearchPlaceholder}
               aria-label={resolvedSearchPlaceholder}
-              className="h-10 w-full rounded-full border border-gray-200 bg-[#F8FAFC] ps-10 pe-10 text-sm text-[#141A15] transition-colors placeholder:text-gray-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-full border border-white/25 bg-white/95 ps-10 pe-10 text-sm text-[#141A15] shadow-xs transition-colors placeholder:text-slate-400 focus:border-white focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -250,7 +256,7 @@ export function Header({
               type="button"
               data-testid="desktop-nav-departments"
               onClick={onOpenHub}
-              className="whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-emerald-50 hover:text-emerald-700 xl:px-3 xl:text-sm"
+              className="whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold text-white/90 transition-colors hover:bg-white/15 hover:text-white xl:px-3 xl:text-sm"
             >
               {t.hub.hubButtonLabel}
             </button>
@@ -262,8 +268,8 @@ export function Header({
               onClick={onSelectDeals}
               className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold transition-colors xl:px-3 xl:text-sm ${
                 isDealsActive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-gray-100 hover:text-[#141A15]'
+                  ? 'bg-white/20 text-white'
+                  : 'text-white/90 hover:bg-white/15 hover:text-white'
               }`}
             >
               {t.nav.deals}
@@ -276,14 +282,14 @@ export function Header({
               onClick={onSelectOrders}
               className={`relative whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold transition-colors xl:px-3 xl:text-sm ${
                 isOrdersActive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-gray-100 hover:text-[#141A15]'
+                  ? 'bg-white/20 text-white'
+                  : 'text-white/90 hover:bg-white/15 hover:text-white'
               }`}
             >
               <span>{t.nav.orders}</span>
               {hasActiveOrder && (
                 <span
-                  className="absolute end-1 top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white"
+                  className="absolute end-1 top-1.5 h-2 w-2 rounded-full bg-amber-300 ring-2 ring-white/40"
                   aria-hidden="true"
                 />
               )}
@@ -296,8 +302,8 @@ export function Header({
               onClick={onSelectProfile}
               className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold transition-colors xl:px-3 xl:text-sm ${
                 isProfileActive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-gray-100 hover:text-[#141A15]'
+                  ? 'bg-white/20 text-white'
+                  : 'text-white/90 hover:bg-white/15 hover:text-white'
               }`}
             >
               {t.nav.profile}
@@ -319,15 +325,15 @@ export function Header({
                 setBellOpen(false);
                 setLangOpen((prev) => !prev);
               }}
-              className="flex h-9 items-center gap-1 rounded-full bg-gray-100 px-2.5 text-xs font-bold text-gray-800 transition-transform duration-100 hover:bg-gray-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 md:h-10 md:px-3"
+              className="flex h-9 items-center gap-1 rounded-full border border-white/20 bg-white/15 px-2.5 text-xs font-bold text-white transition-transform duration-100 hover:bg-white/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:h-10 md:px-3"
             >
               <Globe
-                className="h-3.5 w-3.5 shrink-0 text-gray-600"
+                className="h-3.5 w-3.5 shrink-0 text-white/90"
                 aria-hidden="true"
               />
               <span className="whitespace-nowrap">{currentLangShort}</span>
               <ChevronDown
-                className={`h-3 w-3 shrink-0 text-gray-500 transition-transform duration-150 ${
+                className={`h-3 w-3 shrink-0 text-white/80 transition-transform duration-150 ${
                   langOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
@@ -338,7 +344,7 @@ export function Header({
               <div
                 role="menu"
                 data-testid="header-lang-menu"
-                className="absolute end-0 top-11 z-50 w-40 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl md:top-12"
+                className="absolute end-0 top-11 z-50 w-40 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1.5 text-[#141A15] shadow-xl md:top-12"
               >
                 {LANGUAGE_OPTIONS.map((opt) => {
                   const active = language === opt.code;
@@ -384,13 +390,13 @@ export function Header({
                 setLangOpen(false);
                 setBellOpen((prev) => !prev);
               }}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-700 transition-transform duration-100 hover:bg-gray-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 md:h-10 md:w-10"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white transition-transform duration-100 hover:bg-white/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:h-10 md:w-10"
             >
               <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
               {unreadCount > 0 && (
                 <span
                   data-testid="notification-unread-dot"
-                  className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white"
+                  className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
                   aria-hidden="true"
                 />
               )}
@@ -399,7 +405,7 @@ export function Header({
             {bellOpen && (
               <div
                 data-testid="notification-bell-popover"
-                className="fixed left-1/2 top-15 z-50 w-[calc(100vw-24px)] max-w-[440px] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl md:absolute md:end-0 md:left-auto md:top-12 md:w-96 md:translate-x-0"
+                className="fixed left-1/2 top-[calc(3.75rem+env(safe-area-inset-top,0px))] z-50 w-[calc(100vw-24px)] max-w-[440px] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white text-[#141A15] shadow-xl md:absolute md:end-0 md:left-auto md:top-12 md:w-96 md:translate-x-0"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
                   <h3 className="font-display text-sm font-bold text-[#141A15]">
@@ -523,16 +529,16 @@ export function Header({
             )}
           </div>
 
-          {/* Crisp Green Cart Pill Button (shows live item count + desktop IQD subtotal) */}
+          {/* Crisp High-Contrast Cart Pill Button (shows live item count + desktop IQD subtotal) */}
           <button
             id={TOP_HEADER_BASKET_ID}
             type="button"
             data-testid="header-cart-btn"
             aria-label={`${t.nav.cart} (${cartCount})`}
             onClick={onOpenCart}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-green-600 px-3 text-xs font-bold text-white shadow-sm transition-transform duration-100 hover:bg-green-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 md:h-10 md:px-4"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-slate-900 shadow-sm transition-transform duration-100 hover:bg-white/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:h-10 md:px-4"
           >
-            <ShoppingBag className="h-3.5 w-3.5 shrink-0 md:h-4 md:w-4" aria-hidden="true" />
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-700 md:h-4 md:w-4" aria-hidden="true" />
             <span className="hidden whitespace-nowrap min-[440px]:inline">
               {t.nav.cart}
             </span>
@@ -545,7 +551,7 @@ export function Header({
             {summary.subtotal > 0 && (
               <span
                 data-testid="header-cart-subtotal"
-                className="hidden whitespace-nowrap border-s border-white/30 ps-1.5 font-extrabold tabular-nums md:inline"
+                className="hidden whitespace-nowrap border-s border-slate-200 ps-1.5 font-extrabold text-emerald-800 tabular-nums md:inline"
               >
                 {formatIqd(summary.subtotal, language)}
               </span>

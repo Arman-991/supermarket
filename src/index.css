@@ -22,8 +22,9 @@ body {
   background-color: #F8FAFC;
 }
 
-/* Safe-area insets for native Android/iOS (Capacitor) while remaining 0px on standard web */
+/* Safe-area insets for iOS black-translucent PWA & native Android/iOS (Capacitor) */
 .safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
   padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
 }
 

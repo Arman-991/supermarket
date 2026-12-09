@@ -159,33 +159,25 @@ export function RadialDepartmentHub({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-gradient-to-b from-[#F4F8F6] via-white to-[#ECFDF5]">
-      <div
-        data-testid="radial-department-hub"
-        className={`hub-stage-shell relative mx-auto flex min-h-[100dvh] w-full max-w-[1280px] flex-col justify-between overflow-x-clip px-4 py-4 sm:px-6 lg:px-8 ${
-          exiting ? 'hub-stage-exit' : ''
-        }`}
+    <div className="flex min-h-[100dvh] w-full flex-col bg-gradient-to-b from-[#F4F8F6] via-white to-[#ECFDF5]">
+      {/* FULL-BLEED EMERALD TOP BAR: seamlessly blends under Android #059669 & iOS black-translucent status bars */}
+      <header
+        data-testid="hub-top-header"
+        className="safe-area-top sticky top-0 z-30 w-full border-b border-white/15 bg-gradient-to-b from-[#059669] to-[#047857] text-white shadow-sm"
       >
-        {/* Soft ambient emerald glow behind stage */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-3xl lg:left-[66%] lg:h-[460px] lg:w-[460px]"
-        />
-
-        {/* TOP BAR: Responsive brand on desktop + Language Switcher + Notification Bell + Cart */}
-        <header className="safe-area-top relative z-30 mt-0.5 flex min-h-[48px] items-center justify-between gap-3">
+        <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={handleCenterLogoTap}
-              className="hidden items-center gap-2.5 lg:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              className="hidden items-center gap-2.5 lg:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-green-700 text-white shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white shadow-xs">
                 <ShoppingBasket className="h-5 w-5" aria-hidden="true" />
               </span>
               <span
                 dir="ltr"
-                className="font-display text-lg font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap"
+                className="font-display text-lg font-extrabold tracking-tight text-white whitespace-nowrap"
               >
                 snap market
               </span>
@@ -195,7 +187,7 @@ export function RadialDepartmentHub({
               role="group"
               aria-label={t.profile.languageSection}
               data-testid="hub-lang-switcher"
-              className="inline-flex items-center rounded-full border border-emerald-900/10 bg-white/90 p-1 shadow-xs backdrop-blur-sm"
+              className="inline-flex items-center rounded-full border border-white/20 bg-white/15 p-1 backdrop-blur-sm"
             >
               {LANGUAGE_PILLS.map((opt) => {
                 const active = language === opt.code;
@@ -208,8 +200,8 @@ export function RadialDepartmentHub({
                     onClick={() => onChangeLanguage(opt.code)}
                     className={`min-h-[34px] rounded-full px-2.5 text-xs font-bold whitespace-nowrap transition-colors active:scale-95 sm:px-3 ${
                       active
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-emerald-800 shadow-xs'
+                        : 'text-white/90 hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -228,13 +220,13 @@ export function RadialDepartmentHub({
                 aria-label={t.retention.notificationsBellAria}
                 aria-expanded={bellOpen}
                 onClick={() => setBellOpen((prev) => !prev)}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-gray-100 bg-white text-slate-700 shadow-xs transition-transform duration-150 hover:bg-gray-50 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white transition-transform duration-150 hover:bg-white/25 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
                 {unreadCount > 0 && (
                   <span
                     data-testid="hub-notification-unread-dot"
-                    className="absolute end-2 top-2 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white"
+                    className="absolute end-2 top-2 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
                     aria-hidden="true"
                   />
                 )}
@@ -243,7 +235,7 @@ export function RadialDepartmentHub({
               {bellOpen && (
                 <div
                   data-testid="hub-notification-popover"
-                  className="fixed left-1/2 top-16 z-50 w-[calc(100vw-24px)] max-w-[448px] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl md:absolute md:end-0 md:left-auto md:top-12 md:w-96 md:translate-x-0"
+                  className="fixed left-1/2 top-[calc(3.75rem+env(safe-area-inset-top,0px))] z-50 w-[calc(100vw-24px)] max-w-[448px] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white text-[#141A15] shadow-xl md:absolute md:end-0 md:left-auto md:top-12 md:w-96 md:translate-x-0"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
                     <h3 className="font-display text-sm font-bold text-[#141A15]">
@@ -361,21 +353,21 @@ export function RadialDepartmentHub({
               )}
             </div>
 
-            {/* Emerald Cart Button (compact circle on mobile, count + subtotal pill on desktop) */}
+            {/* Crisp White Cart Button (compact circle on mobile, count + subtotal pill on desktop) */}
             <button
               id={TOP_HEADER_BASKET_ID}
               type="button"
               data-testid="hub-cart-btn"
               aria-label={`${t.nav.cart} (${cartCount})`}
               onClick={onOpenCart}
-              className="relative flex h-10 min-w-[40px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-2.5 text-white shadow-[0_6px_18px_rgba(16,185,129,0.34)] transition-transform duration-150 hover:bg-emerald-700 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 lg:px-4"
+              className="relative flex h-10 min-w-[40px] items-center justify-center gap-2 rounded-full bg-white px-2.5 text-emerald-800 shadow-sm transition-transform duration-150 hover:bg-white/95 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:px-4"
             >
               <ShoppingBasket className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
               <span className="hidden text-xs font-bold whitespace-nowrap lg:inline">
                 {t.nav.cart}
               </span>
               {cartSubtotal > 0 && (
-                <span className="hidden text-xs font-semibold text-emerald-100 tabular-nums whitespace-nowrap lg:inline">
+                <span className="hidden text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap lg:inline">
                   · {formatIqd(cartSubtotal, language)}
                 </span>
               )}
@@ -389,7 +381,20 @@ export function RadialDepartmentHub({
               )}
             </button>
           </div>
-        </header>
+        </div>
+      </header>
+
+      <div
+        data-testid="radial-department-hub"
+        className={`hub-stage-shell relative mx-auto flex flex-1 w-full max-w-[1280px] flex-col justify-between overflow-x-clip px-4 py-4 sm:px-6 lg:px-8 ${
+          exiting ? 'hub-stage-exit' : ''
+        }`}
+      >
+        {/* Soft ambient emerald glow behind stage */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-3xl lg:left-[66%] lg:h-[460px] lg:w-[460px]"
+        />
 
         {/* Direct-Install PWA Banner (hidden when already installed in standalone mode) */}
         <div className="relative z-20">
