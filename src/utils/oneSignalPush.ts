@@ -73,6 +73,8 @@ const ALLOWED_DEPARTMENTS = new Set<OrderDepartmentId>([
   'mixed',
 ]);
 
+export const OFFICIAL_ONESIGNAL_APP_ID = '808d45e0-d4ca-4f4f-833a-de863fedc127';
+
 let initializedAppId: string | null = null;
 let lastLoggedInUid: string | null = null;
 
@@ -80,9 +82,23 @@ export function getOneSignalAppId(): string {
   try {
     const env = (import.meta as { env?: Record<string, string | undefined> }).env;
     const raw = env?.VITE_ONESIGNAL_APP_ID;
-    return typeof raw === 'string' ? raw.trim() : '';
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
+    return OFFICIAL_ONESIGNAL_APP_ID;
   } catch {
-    return '';
+    return OFFICIAL_ONESIGNAL_APP_ID;
+  }
+}
+
+export function hasInlineHtmlOneSignalInit(): boolean {
+  if (typeof document === 'undefined' || !document.scripts) return false;
+  try {
+    return Array.from(document.scripts).some((script) =>
+      Boolean(script.textContent && script.textContent.includes('OneSignal.init('))
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -198,8 +214,8 @@ export function buildDeliveredPushRequestBody(params: {
 }
 
 /**
- * Initializes OneSignal Web SDK v16 in an isolated `/push/onesignal/` scope
- * so its service worker never collides with the root PWA photo-caching `/sw.js`.
+ * Ensures OneSignal Web SDK v16 is ready in its isolated `/push/onesignal/` scope
+ * without double-initializing when `index.html` already queued `OneSignal.init(...)`.
  */
 export function initOneSignalWebPush(overrideAppId?: string): boolean {
   if (typeof window === 'undefined') return false;
@@ -209,6 +225,20 @@ export function initOneSignalWebPush(overrideAppId?: string): boolean {
 
   initializedAppId = appId;
   window.OneSignalDeferred = window.OneSignalDeferred || [];
+
+  // index.html already calls OneSignal.init() with the official appId & isolated scope.
+  // Avoid calling OneSignal.init() a second time; only sync the subscription snapshot.
+  if (!overrideAppId && hasInlineHtmlOneSignalInit()) {
+    window.OneSignalDeferred.push((OneSignal) => {
+      try {
+        readSdkSubscriptionSnapshot(OneSignal);
+      } catch {
+        // Non-fatal
+      }
+    });
+    return true;
+  }
+
   window.OneSignalDeferred.push(async (OneSignal) => {
     try {
       await OneSignal.init({

@@ -183,3 +183,82 @@ test('initOneSignalWebPush, loginOneSignalUser, enableOneSignalPush, and getPush
     __resetOneSignalPushStateForTests();
   }
 });
+
+test('initOneSignalWebPush skips duplicate OneSignal.init when index.html already initialized SDK', async () => {
+  __resetOneSignalPushStateForTests();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const prevNotification = (globalThis as { Notification?: unknown }).Notification;
+
+  let initCount = 0;
+  const loginCalls: string[] = [];
+
+  const mockSdk: OneSignalSdkV16 = {
+    init: async () => {
+      initCount += 1;
+    },
+    login: async (uid) => {
+      loginCalls.push(uid);
+    },
+    Notifications: {
+      permission: true,
+      permissionNative: 'granted',
+      requestPermission: async () => {},
+    },
+    User: {
+      PushSubscription: {
+        id: 'sub-inline-init-001',
+        optedIn: true,
+        optIn: async () => {},
+      },
+    },
+  };
+
+  const immediateQueue = {
+    push: (fn: (sdk: OneSignalSdkV16) => void | Promise<void>) => {
+      void fn(mockSdk);
+      return 1;
+    },
+  };
+
+  const storage = new Map<string, string>();
+  (globalThis as { Notification?: unknown }).Notification = {
+    permission: 'granted',
+    requestPermission: async () => 'granted',
+  };
+  (globalThis as { document?: unknown }).document = {
+    scripts: [
+      {
+        textContent:
+          'window.OneSignalDeferred = window.OneSignalDeferred || []; OneSignalDeferred.push(async function(OneSignal) { await OneSignal.init({ appId: "808d45e0-d4ca-4f4f-833a-de863fedc127" }); });',
+      },
+    ],
+  };
+  (globalThis as { window?: unknown }).window = {
+    Notification: (globalThis as { Notification?: unknown }).Notification,
+    OneSignalDeferred: immediateQueue,
+    setTimeout,
+    clearTimeout,
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => storage.set(k, v),
+    },
+  };
+
+  try {
+    assert.equal(initOneSignalWebPush(), true);
+    assert.equal(loginOneSignalUser('uid_inline_test'), true);
+    const status = await getPushStatus();
+
+    assert.equal(initCount, 0);
+    assert.deepEqual(loginCalls, ['uid_inline_test']);
+    assert.equal(status.subscriptionId, 'sub-inline-init-001');
+    assert.equal(status.pushEnabled, true);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+    (globalThis as { document?: unknown }).document = prevDocument;
+    (globalThis as { Notification?: unknown }).Notification = prevNotification;
+    __resetOneSignalPushStateForTests();
+  }
+});
+

@@ -283,7 +283,7 @@ export async function handler(event) {
   const appId = (
     process.env.VITE_ONESIGNAL_APP_ID ||
     process.env.ONESIGNAL_APP_ID ||
-    ''
+    '808d45e0-d4ca-4f4f-833a-de863fedc127'
   ).trim();
   const apiKey = (process.env.ONESIGNAL_REST_API_KEY || '').trim();
 

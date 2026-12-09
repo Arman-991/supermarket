@@ -31,6 +31,17 @@
       rel="stylesheet"
     />
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+    <script>
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        await OneSignal.init({
+          appId: "808d45e0-d4ca-4f4f-833a-de863fedc127",
+          serviceWorkerPath: "push/onesignal/OneSignalSDKWorker.js",
+          serviceWorkerParam: { scope: "/push/onesignal/" },
+          allowLocalhostAsSecureOrigin: true,
+        });
+      });
+    </script>
   </head>
   <body class="bg-[#F6F7F5] text-[#141A15] antialiased selection:bg-[#15663C]/15 selection:text-[#105230]">
     <div id="root"></div>
