@@ -139,6 +139,16 @@ function sanitizeId(raw) {
   return trimmed;
 }
 
+export function cleanOneSignalApiKey(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim()
+    .replace(/^(Key|Basic|Bearer)\s+/i, '')
+    .replace(/[\r\n]+/g, '')
+    .trim();
+}
+
 function extractOneSignalError(status, data) {
   if (!data || typeof data !== 'object') {
     return status >= 400 ? `OneSignal API returned HTTP ${status}` : null;
@@ -284,17 +294,21 @@ export async function handler(event) {
     process.env.VITE_ONESIGNAL_APP_ID ||
     process.env.ONESIGNAL_APP_ID ||
     '808d45e0-d4ca-4f4f-833a-de863fedc127'
-  ).trim();
-  const apiKey = (process.env.ONESIGNAL_REST_API_KEY || '').trim();
+  )
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '');
 
-  if (!appId || !apiKey) {
+  const rawKey = cleanOneSignalApiKey(
+    process.env.ONESIGNAL_REST_API_KEY || process.env.ONESIGNAL_API_KEY || ''
+  );
+
+  if (!rawKey) {
     return {
       statusCode: 500,
       headers,
       body: JSON.stringify({
         ok: false,
-        error:
-          'OneSignal credentials (VITE_ONESIGNAL_APP_ID / ONESIGNAL_REST_API_KEY) are not configured on Netlify.',
+        error: 'Missing ONESIGNAL_REST_API_KEY in Netlify environment variables',
       }),
     };
   }
@@ -306,21 +320,30 @@ export async function handler(event) {
     lang,
   });
 
-  const targetUrl = `${APP_BASE_URL}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
+  const reqHeaders = (event && event.headers) || {};
+  const requestOrigin = String(reqHeaders.origin || reqHeaders.Origin || '').trim();
+  const safeBaseUrl =
+    requestOrigin &&
+    /^https:\/\//i.test(requestOrigin) &&
+    ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(requestOrigin))
+      ? requestOrigin
+      : APP_BASE_URL;
+
+  const targetUrl = `${safeBaseUrl}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
 
   const payload = {
     app_id: appId,
+    target_channel: 'push',
     ...(subscriptionId
-      ? { include_subscription_ids: [subscriptionId] }
+      ? { include_subscription_ids: [String(subscriptionId)] }
       : {
           include_aliases: { external_id: [String(userId)] },
-          target_channel: 'push',
         }),
     headings: { en: title },
     contents: { en: messageBody },
     url: targetUrl,
-    chrome_web_icon: `${APP_BASE_URL}/icon-192.png`,
-    chrome_web_badge: `${APP_BASE_URL}/badge-96.png`,
+    chrome_web_icon: `${safeBaseUrl}/icon-192.png`,
+    chrome_web_badge: `${safeBaseUrl}/badge-96.png`,
   };
 
   try {
@@ -328,7 +351,8 @@ export async function handler(event) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        Authorization: `Key ${apiKey}`,
+        Accept: 'application/json',
+        Authorization: `Key ${rawKey}`,
       },
       body: JSON.stringify(payload),
     });
@@ -344,7 +368,7 @@ export async function handler(event) {
     const osError = extractOneSignalError(response.status, data);
     if (!response.ok || osError) {
       return {
-        statusCode: response.ok ? 422 : response.status,
+        statusCode: !response.ok ? response.status : 422,
         headers,
         body: JSON.stringify({
           ok: false,

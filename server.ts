@@ -8,7 +8,10 @@ import {
   buildOneSignalNotificationPayload,
   extractOneSignalErrorMessage,
 } from './src/utils/oneSignalPayload.ts';
-import { handler as sendDeliveredPushHandler } from './netlify/functions/send-delivered-push.mjs';
+import {
+  cleanOneSignalApiKey,
+  handler as sendDeliveredPushHandler,
+} from './netlify/functions/send-delivered-push.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -225,8 +228,14 @@ async function startServer() {
 
   // 1. Health check so Admin Settings can confirm the Node push backend is online
   app.get('/api/push-health', (_req: Request, res: Response) => {
-    const hasEnvAppId = Boolean(process.env.ONESIGNAL_APP_ID?.trim());
-    const hasEnvApiKey = Boolean(process.env.ONESIGNAL_REST_API_KEY?.trim());
+    const hasEnvAppId = Boolean(
+      (process.env.VITE_ONESIGNAL_APP_ID || process.env.ONESIGNAL_APP_ID || '').trim()
+    );
+    const hasEnvApiKey = Boolean(
+      cleanOneSignalApiKey(
+        process.env.ONESIGNAL_REST_API_KEY || process.env.ONESIGNAL_API_KEY || ''
+      )
+    );
     res.json({
       ok: true,
       backend: 'express',
@@ -251,11 +260,16 @@ async function startServer() {
     const rawAppId =
       typeof body.appId === 'string' && body.appId.trim()
         ? body.appId.trim()
-        : (process.env.ONESIGNAL_APP_ID || '').trim();
-    const rawApiKey =
+        : (
+            process.env.VITE_ONESIGNAL_APP_ID ||
+            process.env.ONESIGNAL_APP_ID ||
+            '808d45e0-d4ca-4f4f-833a-de863fedc127'
+          ).trim();
+    const rawApiKey = cleanOneSignalApiKey(
       typeof body.apiKey === 'string' && body.apiKey.trim()
-        ? body.apiKey.trim()
-        : (process.env.ONESIGNAL_REST_API_KEY || '').trim();
+        ? body.apiKey
+        : process.env.ONESIGNAL_REST_API_KEY || process.env.ONESIGNAL_API_KEY || ''
+    );
 
     if (!rawAppId || rawAppId.length > 128 || !rawApiKey || rawApiKey.length > 256) {
       res.status(400).json({
@@ -311,6 +325,7 @@ async function startServer() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
+          Accept: 'application/json',
           Authorization: `Key ${rawApiKey}`,
         },
         body: JSON.stringify(payload),
@@ -418,7 +433,10 @@ async function startServer() {
           if (normalized.includes('/.well-known/')) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=300');
-          } else if (normalized.endsWith('/sw.js')) {
+          } else if (
+            normalized.endsWith('/sw.js') ||
+            normalized.endsWith('/OneSignalSDKWorker.js')
+          ) {
             res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Service-Worker-Allowed', '/');
@@ -437,6 +455,7 @@ async function startServer() {
       if (
         req.path.startsWith('/.well-known/') ||
         req.path === '/sw.js' ||
+        req.path === '/OneSignalSDKWorker.js' ||
         req.path === '/manifest.json'
       ) {
         res.status(404).end();
