@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../../config/appConfig';
 import type { AdminTabId, Language } from '../../types/grocery';
 
 export interface AdminDictionary {
@@ -304,7 +305,7 @@ export interface AdminDictionary {
 
 export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
   en: {
-    panelTitle: 'Bazar Fresh Admin',
+    panelTitle: `${APP_CONFIG.brandName} Admin`,
     ownerRole: 'Owner',
     staffRole: 'Staff',
     signOut: 'Sign out',
@@ -615,7 +616,7 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
     },
   },
   ku: {
-    panelTitle: 'پانێڵی بەڕێوەبردنی بازاڕ فرێش',
+    panelTitle: `پانێڵی بەڕێوەبردنی ${APP_CONFIG.brandName}`,
     ownerRole: 'خاوەن',
     staffRole: 'ستاف',
     signOut: 'چوونەدەرەوە',
@@ -926,7 +927,7 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
     },
   },
   ar: {
-    panelTitle: 'لوحة تحكم بازار فريش',
+    panelTitle: `لوحة تحكم ${APP_CONFIG.brandName}`,
     ownerRole: 'المالك',
     staffRole: 'موظف',
     signOut: 'تسجيل الخروج',

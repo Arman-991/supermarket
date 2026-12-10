@@ -1,5 +1,9 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { CustomerApp } from './CustomerApp';
+import {
+  SplashScreen,
+  shouldShowSplashOnLaunch,
+} from './components/SplashScreen';
+import { APP_CONFIG } from './config/appConfig';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
 import { APP_NAVIGATE_EVENT } from './utils/secretAdminUnlock';
 import {
@@ -7,6 +11,9 @@ import {
   syncDocumentThemeColor,
 } from './utils/themeColor';
 
+const CustomerApp = lazy(() =>
+  import('./CustomerApp').then((m) => ({ default: m.CustomerApp }))
+);
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function isAdminPath(): boolean {
@@ -17,9 +24,16 @@ function isAdminPath(): boolean {
 
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminPath);
+  const [showSplash, setShowSplash] = useState<boolean>(
+    () => !isAdminPath() && shouldShowSplashOnLaunch()
+  );
 
   useEffect(() => {
-    const syncRoute = () => setIsAdminRoute(isAdminPath());
+    const syncRoute = () => {
+      const admin = isAdminPath();
+      setIsAdminRoute(admin);
+      if (admin) setShowSplash(false);
+    };
     window.addEventListener('popstate', syncRoute);
     window.addEventListener(APP_NAVIGATE_EVENT, syncRoute);
     return () => {
@@ -50,7 +64,20 @@ export default function App() {
 
   return (
     <FlyToBasketProvider>
-      <CustomerApp />
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      <Suspense
+        fallback={
+          <div className="flex min-h-dvh flex-col items-center justify-center bg-[#073F28] p-6">
+            <img
+              src={APP_CONFIG.logoUrl}
+              alt={APP_CONFIG.brandName}
+              className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/20"
+            />
+          </div>
+        }
+      >
+        <CustomerApp />
+      </Suspense>
     </FlyToBasketProvider>
   );
 }

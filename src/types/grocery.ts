@@ -167,11 +167,21 @@ export interface Product {
   size: string;
   ourPrice: number;
   marketPrice: number;
+  referencePrice?: number;
+  verifiedAt?: string | null;
   marketPriceNote?: string;
   marketPriceUpdatedAt?: string | null;
   imageUrl: string;
   section: ProductSection;
   inStock?: boolean;
+  stock?: number;
+  inventoryTracked?: boolean;
+  costPrice?: number;
+  cashbackBoostIqd?: number;
+  cityId?: string;
+  zoneId?: string;
+  unitWeightGrams?: number;
+  unitVolumeMl?: number;
   showInDeals?: boolean;
   showInPopular?: boolean;
   isNew?: boolean;
@@ -223,6 +233,13 @@ export interface CartItem {
   kitchenNote?: string;
 }
 
+export interface SavedWeeklyList {
+  id: string;
+  name: string;
+  productIds: string[];
+  updatedAtMs: number;
+}
+
 export interface UserProfile {
   uid: string;
   fullName: string;
@@ -234,6 +251,17 @@ export interface UserProfile {
   language: Language;
   cart: CartItem[];
   favoriteIds?: string[];
+  cityId?: string;
+  zoneId?: string;
+  walletBalance?: number;
+  pendingCashback?: number;
+  walletExpiresAtMs?: number | null;
+  salaryDay?: number | null;
+  referralCode?: string;
+  referredBy?: string | null;
+  referredByCode?: string | null;
+  whatsappOptIn?: boolean;
+  savedLists?: SavedWeeklyList[];
   onesignalExternalId?: string;
   onesignalSubscriptionId?: string | null;
   oneSignalSubscriptionId?: string | null;
@@ -295,6 +323,12 @@ export interface LiveCartSummary {
   minimumOrder: number;
   meetsMinimumOrder: boolean;
   remainingForMinimum: number;
+  freeDeliveryUnlocked?: boolean;
+  bonusCashBankUnlocked?: boolean;
+  estimatedCashbackEarned?: number;
+  maxWalletRedeemable?: number;
+  walletApplied?: number;
+  codPayable?: number;
 }
 
 export interface OrderItemSnapshot {
@@ -306,6 +340,8 @@ export interface OrderItemSnapshot {
   quantity: number;
   ourPrice: number;
   marketPrice: number;
+  costPrice?: number;
+  cashbackBoostIqd?: number;
   lineTotal: number;
   restaurantName?: string;
   brand?: string;
@@ -346,6 +382,19 @@ export interface OrderRecord {
   grandTotal: number;
   status: OrderStatus;
   departmentId?: OrderDepartmentId;
+  cityId?: string;
+  zoneId?: string;
+  deliverySlot?: string;
+  landmarkNote?: string;
+  whatsappOptIn?: boolean;
+  driverName?: string;
+  driverPhone?: string;
+  walletUsed?: number;
+  cashbackEarned?: number;
+  cashbackCredited?: boolean;
+  walletRefunded?: boolean;
+  codTotal?: number;
+  grossMarginIqd?: number;
   customerLanguage?: Language;
   customerFcmToken?: string;
   customerPushToken?: string;
@@ -354,6 +403,156 @@ export interface OrderRecord {
   oneSignalSubscriptionId?: string | null;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface RewardRulesConfig {
+  enabled: boolean;
+  cashbackPercent: number;
+  baseCashbackRate: number;
+  minOrderToEarn: number;
+  minOrderToRedeem: number;
+  minOrderIqd: number;
+  defaultDeliveryFeeIqd: number;
+  maxRedeemPercent: number;
+  expiryDays: number;
+  cashbackExpiryDays: number;
+  maxRewardShareOfMargin: number;
+  streakTargetOrders: number;
+  streakWindowDays: number;
+  streakRewardIqd: number;
+  streakBonusIqd: number;
+  referralRewardIqd: number;
+  referralBonusIqd: number;
+  freeDeliveryThresholdIqd: number;
+  bonusCashBankThresholdIqd: number;
+  bonusTierThresholdIqd: number;
+  bonusCashBankRewardIqd: number;
+  bonusTierCashbackIqd: number;
+  surpriseMinOrderIqd: number;
+  surpriseExpiryDays: number;
+  updatedAtMs?: number;
+}
+
+export interface CashBankLedgerEntry {
+  id: string;
+  userId: string;
+  orderId?: string;
+  orderNumber?: string;
+  type:
+    | 'earn'
+    | 'redeem'
+    | 'refund'
+    | 'streak'
+    | 'streak_bonus'
+    | 'scratch'
+    | 'scratch_card'
+    | 'referral'
+    | 'referral_bonus'
+    | 'expire';
+  amountIqd: number;
+  balanceAfterIqd?: number;
+  note?: string;
+  expiresAtMs?: number | null;
+  createdAtMs: number;
+}
+
+export interface SavingsLedgerEntry {
+  id: string;
+  userId: string;
+  orderId: string;
+  orderNumber: string;
+  verifiedSavingsIqd?: number;
+  savingsIqd: number;
+  cashBankEarnedIqd?: number;
+  cashbackIqd: number;
+  createdAtMs: number;
+}
+
+export interface StreakRecord {
+  userId: string;
+  completedOrders: number;
+  completedOrdersInWindow?: number;
+  targetOrders?: number;
+  windowStartMs: number;
+  windowStartedAtMs?: number;
+  windowEndsAtMs?: number;
+  lastOrderId?: string;
+  lastDeliveredOrderId?: string;
+  rewardUnlockedCount?: number;
+  updatedAtMs: number;
+}
+
+export interface SurpriseScratchCard {
+  id: string;
+  userId: string;
+  orderId: string;
+  orderNumber?: string;
+  type: 'cashback' | 'free_delivery';
+  rewardType?: 'cashbank' | 'free_delivery';
+  amountIqd: number;
+  rewardAmountIqd?: number;
+  minOrderIqd: number;
+  labelKu: string;
+  labelAr: string;
+  labelEn: string;
+  revealed: boolean;
+  claimed: boolean;
+  expiresAtMs: number;
+  createdAtMs: number;
+}
+
+export interface ReferralRecord {
+  id: string;
+  referrerUid?: string;
+  referredUid?: string;
+  refereeUid?: string;
+  referrerCode?: string;
+  referralCode?: string;
+  rewardIqd?: number;
+  bonusIqd?: number;
+  status: 'pending' | 'released' | 'credited';
+  orderId?: string;
+  createdAtMs: number;
+  releasedAtMs?: number | null;
+}
+
+export interface CityConfig {
+  id: string;
+  nameKu: string;
+  nameAr: string;
+  nameEn: string;
+  currency: string;
+  isActive: boolean;
+  defaultDeliveryFee?: number;
+  defaultDeliveryFeeIqd: number;
+  defaultMinimumOrder?: number;
+  operatingHours?: DeliveryHoursText;
+}
+
+export interface ZoneConfig {
+  id: string;
+  cityId: string;
+  nameKu: string;
+  nameAr: string;
+  nameEn: string;
+  deliveryFee?: number;
+  deliveryFeeIqd: number;
+  minimumOrder?: number;
+  etaMinutes: number;
+  isActive: boolean;
+}
+
+export type DeliverySlotOption = string;
+
+export interface DeliverySlotPreset {
+  id: string;
+  kind: 'express' | 'scheduled';
+  labelKu: string;
+  labelAr: string;
+  labelEn: string;
+  etaTextKu: string;
+  etaTextAr: string;
+  etaTextEn: string;
 }
 
 export interface OrderAdminNote {

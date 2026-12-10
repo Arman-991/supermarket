@@ -8,6 +8,7 @@ import {
   ShoppingBasket,
   Wallet,
 } from 'lucide-react';
+import { APP_CONFIG } from '../config/appConfig';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import { formatIqd, formatOrderTimestamp } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -172,14 +173,16 @@ export function RadialDepartmentHub({
               onClick={handleCenterLogoTap}
               className="hidden items-center gap-2.5 lg:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white shadow-xs">
-                <ShoppingBasket className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <img
+                src={APP_CONFIG.logoUrl}
+                alt={APP_CONFIG.brandName}
+                className="h-9 w-9 rounded-xl border border-white/30 bg-[#09946A] object-cover shadow-xs"
+              />
               <span
                 dir="ltr"
                 className="font-display text-lg font-extrabold tracking-tight text-white whitespace-nowrap"
               >
-                snap market
+                {APP_CONFIG.brandName}
               </span>
             </button>
 
@@ -353,14 +356,14 @@ export function RadialDepartmentHub({
               )}
             </div>
 
-            {/* Crisp White Cart Button (compact circle on mobile, count + subtotal pill on desktop) */}
+            {/* Desktop-Only White Cart Button (mobile uses single Floating Basket FAB) */}
             <button
               id={TOP_HEADER_BASKET_ID}
               type="button"
               data-testid="hub-cart-btn"
               aria-label={`${t.nav.cart} (${cartCount})`}
               onClick={onOpenCart}
-              className="relative flex h-10 min-w-[40px] items-center justify-center gap-2 rounded-full bg-white px-2.5 text-emerald-800 shadow-sm transition-transform duration-150 hover:bg-white/95 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:px-4"
+              className="relative hidden h-10 min-w-[40px] items-center justify-center gap-2 rounded-full bg-white px-4 text-emerald-800 shadow-sm transition-transform duration-150 hover:bg-white/95 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex"
             >
               <ShoppingBasket className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
               <span className="hidden text-xs font-bold whitespace-nowrap lg:inline">
@@ -390,7 +393,17 @@ export function RadialDepartmentHub({
           exiting ? 'hub-stage-exit' : ''
         }`}
       >
-        {/* Soft ambient emerald glow behind stage */}
+        {/* Subtle local WebP backdrop + soft ambient emerald glow */}
+        <img
+          src="/backgrounds/bg-hub.webp"
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+        />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/10 blur-3xl lg:left-[66%] lg:h-[460px] lg:w-[460px]"
@@ -493,24 +506,19 @@ export function RadialDepartmentHub({
                 className="pointer-events-none absolute h-[332px] w-[332px] rounded-full border border-emerald-500/10 sm:h-[358px] sm:w-[358px] lg:h-[428px] lg:w-[428px] xl:h-[464px] xl:w-[464px]"
               />
 
-              {/* CENTER LOGO: Glowing Emerald Circle (Secret 5-Tap/Click Admin Unlock preserved) */}
+              {/* CENTER LOGO: Branded Snap Market Medallion (Secret 5-Tap/Click Admin Unlock preserved) */}
               <button
                 type="button"
                 data-testid="hub-center-logo"
-                aria-label="snap market"
+                aria-label={APP_CONFIG.brandName}
                 onClick={handleCenterLogoTap}
-                className="animate-hub-logo-spring relative z-10 flex h-[116px] w-[116px] cursor-pointer flex-col items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-green-700 text-white shadow-[0_14px_36px_rgba(22,163,74,0.38)] ring-8 ring-emerald-500/10 transition-transform duration-150 hover:scale-[1.03] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 lg:h-[136px] lg:w-[136px]"
+                className="animate-hub-logo-spring relative z-10 flex h-[116px] w-[116px] cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#09946A] shadow-[0_14px_36px_rgba(9,148,106,0.42)] ring-4 ring-white transition-transform duration-150 hover:scale-[1.04] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 lg:h-[136px] lg:w-[136px]"
               >
-                <ShoppingBasket
-                  className="h-8 w-8 stroke-[2.2] drop-shadow-xs lg:h-10 lg:w-10"
-                  aria-hidden="true"
+                <img
+                  src={APP_CONFIG.logoUrl}
+                  alt={APP_CONFIG.brandName}
+                  className="h-full w-full object-cover"
                 />
-                <span
-                  dir="ltr"
-                  className="mt-1.5 font-display text-[13px] font-extrabold leading-none tracking-tight lg:text-[15px]"
-                >
-                  snap market
-                </span>
               </button>
 
               {/* 6 SYMMETRICAL CIRCULAR DEPARTMENTS */}

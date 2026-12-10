@@ -5,29 +5,43 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Globe,
   LayoutGrid,
   Loader2,
   Power,
   Save,
   Send,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import type {
+  CityConfig,
   DepartmentId,
   DepartmentOverride,
   Language,
   OneSignalPushConfig,
   OrderDepartmentId,
+  RewardRulesConfig,
   StoreSettings,
   UserProfile,
+  ZoneConfig,
 } from '../../types/grocery';
 import {
   DEFAULT_DEPARTMENTS_META,
   buildDepartmentDeliveredMessage,
   getDepartmentLabel,
 } from '../../utils/departmentsLogic';
+import {
+  DEFAULT_CITIES,
+  DEFAULT_REWARD_RULES,
+  DEFAULT_ZONES,
+} from '../../utils/rewardEngine';
 import { sendOrderDeliveredSwNotification } from '../../utils/mobileNotifications';
-import { fetchDepartmentsSettings } from '../../services/firestoreService';
+import {
+  fetchCitiesAndZones,
+  fetchDepartmentsSettings,
+  fetchRewardRules,
+} from '../../services/firestoreService';
 import { normalizeIraqiPhone } from '../../utils/supermarketLogic';
 import { resolveTargetUidFromInput } from '../../utils/oneSignalPushLogic';
 import {
@@ -40,8 +54,11 @@ import {
 } from '../../services/oneSignalPushService';
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
+  saveCityConfigAdmin,
   saveDepartmentsSettingsAdmin,
+  saveRewardRulesAdmin,
   saveStoreSettingsAdmin,
+  saveZoneConfigAdmin,
   type AdminActor,
 } from '../services/adminFirestoreService';
 
@@ -94,6 +111,15 @@ export function SettingsTab({
   const [deptSavingId, setDeptSavingId] = useState<DepartmentId | null>(null);
   const [deptSavedNotice, setDeptSavedNotice] = useState(false);
 
+  // Cash Bank Reward Rules & Multi-City Zones state
+  const [rewardRules, setRewardRules] = useState<RewardRulesConfig>(DEFAULT_REWARD_RULES);
+  const [savingRewards, setSavingRewards] = useState(false);
+  const [rewardsSavedNotice, setRewardsSavedNotice] = useState(false);
+  const [cities, setCities] = useState<CityConfig[]>(DEFAULT_CITIES);
+  const [zones, setZones] = useState<ZoneConfig[]>(DEFAULT_ZONES);
+  const [savingGeoId, setSavingGeoId] = useState<string | null>(null);
+  const [geoSavedNotice, setGeoSavedNotice] = useState(false);
+
   useEffect(() => {
     setDraft(settings);
   }, [settings]);
@@ -115,6 +141,20 @@ export function SettingsTab({
         if (active && doc?.departments) {
           setDeptOverrides(doc.departments);
         }
+      })
+      .catch(() => undefined);
+
+    fetchRewardRules()
+      .then((rules) => {
+        if (active && rules) setRewardRules(rules);
+      })
+      .catch(() => undefined);
+
+    fetchCitiesAndZones()
+      .then(({ cities: loadedCities, zones: loadedZones }) => {
+        if (!active) return;
+        if (loadedCities.length > 0) setCities(loadedCities);
+        if (loadedZones.length > 0) setZones(loadedZones);
       })
       .catch(() => undefined);
 
@@ -201,6 +241,63 @@ export function SettingsTab({
       );
     } finally {
       setDeptSavingId(null);
+    }
+  };
+
+  const handleSaveRewardRules = async () => {
+    setSavingRewards(true);
+    setRewardsSavedNotice(false);
+    setErrorText(null);
+    try {
+      const normalized: RewardRulesConfig = {
+        ...rewardRules,
+        baseCashbackRate: Math.max(0, Math.min(0.2, rewardRules.cashbackPercent / 100)),
+        minOrderIqd: rewardRules.minOrderToEarn,
+        minOrderToRedeem: rewardRules.minOrderToEarn,
+        bonusTierThresholdIqd: rewardRules.bonusCashBankThresholdIqd,
+        bonusTierCashbackIqd: rewardRules.bonusCashBankRewardIqd,
+        streakBonusIqd: rewardRules.streakRewardIqd,
+        referralBonusIqd: rewardRules.referralRewardIqd,
+        cashbackExpiryDays: rewardRules.expiryDays,
+      };
+      await saveRewardRulesAdmin(actor, normalized);
+      setRewardRules(normalized);
+      setRewardsSavedNotice(true);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Failed to save reward rules');
+    } finally {
+      setSavingRewards(false);
+    }
+  };
+
+  const handleToggleCityActive = async (city: CityConfig) => {
+    const nextCity: CityConfig = { ...city, isActive: !city.isActive };
+    setCities((prev) => prev.map((c) => (c.id === city.id ? nextCity : c)));
+    setSavingGeoId(city.id);
+    setGeoSavedNotice(false);
+    try {
+      await saveCityConfigAdmin(actor, nextCity);
+      setGeoSavedNotice(true);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Failed to update city');
+    } finally {
+      setSavingGeoId(null);
+    }
+  };
+
+  const handleSaveZone = async (zone: ZoneConfig) => {
+    setSavingGeoId(zone.id);
+    setGeoSavedNotice(false);
+    try {
+      await saveZoneConfigAdmin(actor, {
+        ...zone,
+        deliveryFee: zone.deliveryFeeIqd,
+      });
+      setGeoSavedNotice(true);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Failed to update zone');
+    } finally {
+      setSavingGeoId(null);
     }
   };
 
@@ -1045,6 +1142,312 @@ export function SettingsTab({
               </span>
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* Cash Bank & Reward Rules Editor (settings/rewardRules) */}
+      <section
+        data-testid="reward-rules-settings-card"
+        className="space-y-4 rounded-xl border border-[#E4E7E2] bg-white p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#B9E2CB] bg-[#EBF7F0] text-[#15663C]">
+              <Wallet className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-[#141A15]">
+                Cash Bank &amp; Reward Rules
+              </h3>
+              <p className="mt-0.5 text-xs text-[#5B665D]">
+                Configure spendable Cash Bank cashback, 3-tier cart goals, 3-order streaks, referrals, and the 25% gross-margin guardrail.
+              </p>
+            </div>
+          </div>
+          {rewardsSavedNotice && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#15663C]">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t.common.saved}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Base Cashback (%)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={15}
+              step={0.5}
+              value={rewardRules.cashbackPercent}
+              onChange={(e) =>
+                setRewardRules({ ...rewardRules, cashbackPercent: Number(e.target.value) })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Min Order to Earn / Redeem (IQD)
+            </label>
+            <input
+              type="number"
+              min={1000}
+              step={1000}
+              value={rewardRules.minOrderToEarn}
+              onChange={(e) =>
+                setRewardRules({ ...rewardRules, minOrderToEarn: Number(e.target.value) })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Max Wallet Redeem (% of subtotal)
+            </label>
+            <input
+              type="number"
+              min={5}
+              max={50}
+              step={5}
+              value={rewardRules.maxRedeemPercent}
+              onChange={(e) =>
+                setRewardRules({ ...rewardRules, maxRedeemPercent: Number(e.target.value) })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Tier 2 Free Delivery Threshold (IQD)
+            </label>
+            <input
+              type="number"
+              min={5000}
+              step={1000}
+              value={rewardRules.freeDeliveryThresholdIqd}
+              onChange={(e) =>
+                setRewardRules({
+                  ...rewardRules,
+                  freeDeliveryThresholdIqd: Number(e.target.value),
+                })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Tier 3 Bonus Threshold (IQD)
+            </label>
+            <input
+              type="number"
+              min={10000}
+              step={1000}
+              value={rewardRules.bonusCashBankThresholdIqd}
+              onChange={(e) =>
+                setRewardRules({
+                  ...rewardRules,
+                  bonusCashBankThresholdIqd: Number(e.target.value),
+                })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Tier 3 Bonus Reward (IQD)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={250}
+              value={rewardRules.bonusCashBankRewardIqd}
+              onChange={(e) =>
+                setRewardRules({
+                  ...rewardRules,
+                  bonusCashBankRewardIqd: Number(e.target.value),
+                })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              3-Order Streak Bonus (IQD / {rewardRules.streakWindowDays}d)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={250}
+              value={rewardRules.streakRewardIqd}
+              onChange={(e) =>
+                setRewardRules({ ...rewardRules, streakRewardIqd: Number(e.target.value) })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Referral Bonus (IQD each)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={250}
+              value={rewardRules.referralRewardIqd}
+              onChange={(e) =>
+                setRewardRules({ ...rewardRules, referralRewardIqd: Number(e.target.value) })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3C463E]">
+              Max Reward Share of Margin (%)
+            </label>
+            <input
+              type="number"
+              min={5}
+              max={50}
+              step={1}
+              value={Math.round(rewardRules.maxRewardShareOfMargin * 100)}
+              onChange={(e) =>
+                setRewardRules({
+                  ...rewardRules,
+                  maxRewardShareOfMargin: Math.max(0.05, Math.min(0.5, Number(e.target.value) / 100)),
+                })
+              }
+              className="min-h-[44px] w-full rounded-lg border border-[#D4DAD2] px-3 text-sm tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={savingRewards}
+            onClick={() => void handleSaveRewardRules()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#15663C] px-5 text-sm font-semibold text-white hover:bg-[#115331] disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" />
+            <span>{savingRewards ? t.common.saving : t.common.save}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Multi-City & Delivery Zones Management */}
+      <section
+        data-testid="cities-zones-settings-card"
+        className="space-y-4 rounded-xl border border-[#E4E7E2] bg-white p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#B9E2CB] bg-[#EBF7F0] text-[#15663C]">
+              <Globe className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-[#141A15]">
+                Cities &amp; Delivery Zones
+              </h3>
+              <p className="mt-0.5 text-xs text-[#5B665D]">
+                Launch new cities across Iraq and tune per-zone delivery fees &amp; ETA promises.
+              </p>
+            </div>
+          </div>
+          {geoSavedNotice && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#15663C]">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t.common.saved}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {cities.map((city) => (
+            <div
+              key={city.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] px-3.5 py-2.5"
+            >
+              <div>
+                <p className="text-sm font-semibold text-[#141A15]">
+                  {city.nameEn} · {city.nameKu}
+                </p>
+                <p className="text-[11px] text-[#5B665D]">{city.currency}</p>
+              </div>
+              <button
+                type="button"
+                disabled={savingGeoId === city.id}
+                onClick={() => void handleToggleCityActive(city)}
+                className={`min-h-[38px] rounded-lg px-3 text-xs font-bold ${
+                  city.isActive
+                    ? 'bg-[#15663C] text-white'
+                    : 'border border-[#D4DAD2] bg-white text-[#5B665D]'
+                }`}
+              >
+                {city.isActive ? 'Active' : 'Coming Soon'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-2 border-t border-[#ECEFE9] pt-3">
+          {zones.map((zone) => (
+            <div
+              key={zone.id}
+              className="grid grid-cols-1 items-center gap-2 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] p-3 sm:grid-cols-[1fr_110px_90px_auto]"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#141A15]">
+                  {zone.nameEn} ({zone.nameKu})
+                </p>
+                <p className="text-[11px] text-[#5B665D]">{zone.cityId}</p>
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={250}
+                aria-label={`${zone.nameEn} delivery fee`}
+                value={zone.deliveryFeeIqd}
+                onChange={(e) => {
+                  const nextFee = Math.max(0, Number(e.target.value));
+                  setZones((prev) =>
+                    prev.map((z) =>
+                      z.id === zone.id
+                        ? { ...z, deliveryFeeIqd: nextFee, deliveryFee: nextFee }
+                        : z
+                    )
+                  );
+                }}
+                className="min-h-[40px] rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-semibold tabular-nums"
+              />
+              <input
+                type="number"
+                min={10}
+                max={180}
+                step={5}
+                aria-label={`${zone.nameEn} ETA minutes`}
+                value={zone.etaMinutes}
+                onChange={(e) => {
+                  const nextEta = Math.max(10, Number(e.target.value));
+                  setZones((prev) =>
+                    prev.map((z) => (z.id === zone.id ? { ...z, etaMinutes: nextEta } : z))
+                  );
+                }}
+                className="min-h-[40px] rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-semibold tabular-nums"
+              />
+              <button
+                type="button"
+                disabled={savingGeoId === zone.id}
+                onClick={() => void handleSaveZone(zone)}
+                className="min-h-[40px] rounded-lg border border-[#15663C] bg-white px-3 text-xs font-bold text-[#15663C] hover:bg-[#EFF6F2]"
+              >
+                {savingGeoId === zone.id ? '…' : t.common.save}
+              </button>
+            </div>
+          ))}
         </div>
       </section>
     </div>

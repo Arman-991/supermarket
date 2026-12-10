@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../config/appConfig';
 import type { Banner, Category, Product, StoreSettings } from '../types/grocery';
 import { DEFAULT_15_CATEGORIES } from './defaultCategories';
 
@@ -12,7 +13,7 @@ const IMG_HONEY = '/src/assets/images/prod_wildflower_honey_1795087970611.jpg';
 const IMG_TEA = '/src/assets/images/prod_cardamom_tea_1795087971403.jpg';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
-  storeName: 'Bazar Fresh',
+  storeName: APP_CONFIG.brandName,
   whatsappPhone: '9647507442404',
   deliveryFee: 2500,
   minimumOrder: 10000,
@@ -25,7 +26,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   maxOrdersPerHour: 3,
   themeColor: '#15663C',
   primaryColor: '#15663C',
-  logoUrl: '',
+  logoUrl: APP_CONFIG.logoUrl,
   homeSections: [
     { id: 'deals', visible: true, sortOrder: 1 },
     { id: 'popular', visible: true, sortOrder: 2 },

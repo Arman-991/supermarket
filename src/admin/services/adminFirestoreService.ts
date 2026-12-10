@@ -31,7 +31,9 @@ import type {
   Banner,
   BlockedPhoneRecord,
   Category,
+  CityConfig,
   CmsTranslationsDoc,
+  DeliverySlotOption,
   DepartmentId,
   DepartmentOverride,
   DepartmentsSettingsDoc,
@@ -40,8 +42,11 @@ import type {
   OrderRecord,
   OrderStatus,
   Product,
+  RewardRulesConfig,
   StoreSettings,
+  SurpriseScratchCard,
   UserProfile,
+  ZoneConfig,
 } from '../../types/grocery';
 import { DEFAULT_15_CATEGORIES } from '../../data/defaultCategories';
 import {
@@ -153,6 +158,19 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     oneSignalSubscriptionId: sanitizeOneSignalSubscriptionId(
       d.oneSignalSubscriptionId
     ),
+    ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId } : {}),
+    ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId } : {}),
+    ...(typeof d.deliverySlot === 'string' ? { deliverySlot: d.deliverySlot as DeliverySlotOption } : {}),
+    ...(typeof d.landmarkNote === 'string' && d.landmarkNote.trim() ? { landmarkNote: d.landmarkNote } : {}),
+    ...(typeof d.whatsappOptIn === 'boolean' ? { whatsappOptIn: d.whatsappOptIn } : {}),
+    ...(typeof d.walletUsed === 'number' ? { walletUsed: Math.max(0, Math.round(d.walletUsed)) } : {}),
+    ...(typeof d.cashbackEarned === 'number' ? { cashbackEarned: Math.max(0, Math.round(d.cashbackEarned)) } : {}),
+    ...(typeof d.codTotal === 'number' ? { codTotal: Math.max(0, Math.round(d.codTotal)) } : {}),
+    ...(typeof d.grossMarginIqd === 'number' ? { grossMarginIqd: Math.max(0, Math.round(d.grossMarginIqd)) } : {}),
+    ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
+    ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
+    ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
+    ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };
@@ -268,6 +286,13 @@ function mapProduct(snap: QueryDocumentSnapshot<DocumentData>): Product {
       : {}),
     ...(d.isFragile === true ? { isFragile: true } : {}),
     ...(colorSwatches && colorSwatches.length > 0 ? { colorSwatches } : {}),
+    ...(typeof d.stock === 'number' && Number.isFinite(d.stock) ? { stock: Math.max(0, Math.floor(d.stock)) } : {}),
+    ...(typeof d.costPrice === 'number' && Number.isFinite(d.costPrice) ? { costPrice: Math.max(0, d.costPrice) } : {}),
+    ...(typeof d.referencePrice === 'number' && Number.isFinite(d.referencePrice) ? { referencePrice: Math.max(0, d.referencePrice) } : {}),
+    ...(typeof d.verifiedAt === 'string' && d.verifiedAt.trim() ? { verifiedAt: d.verifiedAt.trim().slice(0, 40) } : {}),
+    ...(typeof d.cashbackBoostIqd === 'number' && Number.isFinite(d.cashbackBoostIqd) ? { cashbackBoostIqd: Math.max(0, Math.round(d.cashbackBoostIqd)) } : {}),
+    ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId.trim().slice(0, 40) } : {}),
+    ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId.trim().slice(0, 40) } : {}),
     createdAt: d.createdAt ? tsToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? tsToMs(d.updatedAt) : null,
   };
@@ -498,6 +523,27 @@ function buildProductWritePayload(product: Product, includeCreatedAt: boolean) {
   }
   if (Array.isArray(product.colorSwatches) && product.colorSwatches.length > 0) {
     base.colorSwatches = product.colorSwatches.slice(0, 10);
+  }
+  if (typeof product.stock === 'number' && Number.isFinite(product.stock)) {
+    base.stock = Math.max(0, Math.floor(product.stock));
+  }
+  if (typeof product.costPrice === 'number' && Number.isFinite(product.costPrice)) {
+    base.costPrice = Math.max(0, Math.round(product.costPrice));
+  }
+  if (typeof product.referencePrice === 'number' && Number.isFinite(product.referencePrice)) {
+    base.referencePrice = Math.max(0, Math.round(product.referencePrice));
+  }
+  if (typeof product.verifiedAt === 'string' && product.verifiedAt.trim()) {
+    base.verifiedAt = product.verifiedAt.trim().slice(0, 40);
+  }
+  if (typeof product.cashbackBoostIqd === 'number' && Number.isFinite(product.cashbackBoostIqd)) {
+    base.cashbackBoostIqd = Math.max(0, Math.round(product.cashbackBoostIqd));
+  }
+  if (typeof product.cityId === 'string' && product.cityId.trim()) {
+    base.cityId = product.cityId.trim().slice(0, 40);
+  }
+  if (typeof product.zoneId === 'string' && product.zoneId.trim()) {
+    base.zoneId = product.zoneId.trim().slice(0, 40);
   }
 
   if (includeCreatedAt) {
@@ -1289,3 +1335,372 @@ export async function deleteAdminUserRecord(
     handleFirestoreError(error, OperationType.DELETE, `admins/${target.uid}`);
   }
 }
+
+// --- Reward Rules, Multi-City Zones, Driver Dispatch & Cash Bank Settlement ---
+
+export async function saveRewardRulesAdmin(
+  actor: AdminActor,
+  rules: RewardRulesConfig
+): Promise<void> {
+  const path = 'settings/rewardRules';
+  try {
+    await setDoc(doc(db, 'settings', 'rewardRules'), {
+      ...rules,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'UPDATE_REWARD_RULES',
+      'settings',
+      'rewardRules',
+      `Updated reward rules (base ${(rules.baseCashbackRate * 100).toFixed(1)}%, free delivery ${rules.freeDeliveryThresholdIqd} IQD, bonus ${rules.bonusTierCashbackIqd} IQD)`,
+      { ...rules }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveCityConfigAdmin(
+  actor: AdminActor,
+  city: CityConfig
+): Promise<void> {
+  const cleanId = city.id.trim().slice(0, 40);
+  try {
+    await setDoc(doc(db, 'cities', cleanId), {
+      ...city,
+      id: cleanId,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'UPSERT_CITY',
+      'cities',
+      cleanId,
+      `Saved city ${city.nameEn} (active=${city.isActive})`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `cities/${cleanId}`);
+  }
+}
+
+export async function saveZoneConfigAdmin(
+  actor: AdminActor,
+  zone: ZoneConfig
+): Promise<void> {
+  const cleanId = zone.id.trim().slice(0, 40);
+  try {
+    await setDoc(doc(db, 'zones', cleanId), {
+      ...zone,
+      id: cleanId,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'UPSERT_ZONE',
+      'zones',
+      cleanId,
+      `Saved zone ${zone.nameEn} (${zone.deliveryFeeIqd} IQD, ETA ${zone.etaMinutes}m)`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `zones/${cleanId}`);
+  }
+}
+
+export async function assignOrderDriverAdmin(
+  actor: AdminActor,
+  order: OrderRecord,
+  driverName: string,
+  driverPhone: string
+): Promise<void> {
+  const cleanName = driverName.trim().slice(0, 80);
+  const cleanPhone = driverPhone.trim().slice(0, 24);
+  try {
+    await updateDoc(doc(db, 'orders', order.id), {
+      driverName: cleanName,
+      driverPhone: cleanPhone,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'ASSIGN_DRIVER',
+      'orders',
+      order.id,
+      `Assigned driver ${cleanName} (${cleanPhone}) to ${order.orderNumber}`,
+      { orderNumber: order.orderNumber, driverName: cleanName, driverPhone: cleanPhone }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+  }
+}
+
+export interface DeliveredSettlementPayload {
+  alreadyCredited: boolean;
+  cashbackToCreditIqd: number;
+  streakBonusIqd: number;
+  totalCreditedIqd: number;
+  nextStreakCount: number;
+  nextStreakWindowStartMs: number;
+  streakCompleted: boolean;
+  scratchCard: SurpriseScratchCard | null;
+  referralReleaseIqd: number;
+  walletExpiresAtMs: number;
+}
+
+/**
+ * Idempotently credits Cash Bank rewards, writes append-only ledger entries,
+ * advances the customer's 3-order streak, and saves their Surprise Scratch Card
+ * once an order is marked Delivered.
+ */
+export async function settleOrderDeliveredRewardsAdmin(
+  actor: AdminActor,
+  order: OrderRecord,
+  settlement: DeliveredSettlementPayload
+): Promise<{ settled: boolean; totalCreditedIqd: number }> {
+  if (!order.userId || order.cashbackCredited === true || settlement.alreadyCredited) {
+    return { settled: false, totalCreditedIqd: 0 };
+  }
+
+  const userRef = doc(db, 'users', order.userId);
+  const orderRef = doc(db, 'orders', order.id);
+
+  try {
+    // Re-read order live for strict idempotency guard
+    const freshOrderSnap = await getDoc(orderRef);
+    if (freshOrderSnap.exists() && freshOrderSnap.data().cashbackCredited === true) {
+      return { settled: false, totalCreditedIqd: 0 };
+    }
+
+    const userSnap = await getDoc(userRef);
+    const prevWallet = userSnap.exists()
+      ? Math.max(0, Math.round(Number(userSnap.data().walletBalance || 0)))
+      : 0;
+    const prevPending = userSnap.exists()
+      ? Math.max(0, Math.round(Number(userSnap.data().pendingCashback || 0)))
+      : 0;
+    const orderPending = Math.max(0, Math.round(order.cashbackEarned ?? settlement.cashbackToCreditIqd));
+
+    const nextWallet = prevWallet + Math.max(0, Math.round(settlement.totalCreditedIqd));
+    const nextPending = Math.max(0, prevPending - orderPending);
+
+    const batch = writeBatch(db);
+
+    // 1. Mark order cashbackCredited = true
+    batch.update(orderRef, {
+      cashbackCredited: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    // 2. Update customer Cash Bank balance & clear pending
+    if (userSnap.exists()) {
+      batch.update(userRef, {
+        walletBalance: nextWallet,
+        pendingCashback: nextPending,
+        walletExpiresAtMs: settlement.walletExpiresAtMs,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // 3. Append-only cashBankLedger entries
+    if (settlement.cashbackToCreditIqd > 0) {
+      batch.set(doc(db, 'cashBankLedger', `earn_${order.id}`), {
+        userId: order.userId,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        type: 'earn',
+        amountIqd: settlement.cashbackToCreditIqd,
+        balanceAfterIqd: prevWallet + settlement.cashbackToCreditIqd,
+        note: `Order ${order.orderNumber} delivered Cash Bank`,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    if (settlement.streakBonusIqd > 0) {
+      batch.set(doc(db, 'cashBankLedger', `streak_${order.id}`), {
+        userId: order.userId,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        type: 'streak_bonus',
+        amountIqd: settlement.streakBonusIqd,
+        balanceAfterIqd: nextWallet,
+        note: `3-order streak bonus (${order.orderNumber})`,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    // 4. Append-only savingsLedger entry
+    if (order.totalSavings > 0 || settlement.totalCreditedIqd > 0) {
+      batch.set(doc(db, 'savingsLedger', `sav_${order.id}`), {
+        userId: order.userId,
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        savingsIqd: Math.max(0, Math.round(order.totalSavings || 0)),
+        cashbackIqd: Math.max(0, Math.round(settlement.totalCreditedIqd)),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    // 5. Update streaks/{uid}
+    batch.set(doc(db, 'streaks', order.userId), {
+      userId: order.userId,
+      completedOrdersInWindow: settlement.nextStreakCount,
+      windowStartedAtMs: settlement.nextStreakWindowStartMs,
+      lastDeliveredOrderId: order.id,
+      updatedAt: serverTimestamp(),
+    });
+
+    // 6. Save Surprise Scratch Card if earned
+    if (settlement.scratchCard) {
+      batch.set(doc(db, 'scratchCards', settlement.scratchCard.id), {
+        ...settlement.scratchCard,
+        userId: order.userId,
+        orderId: order.id,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    // 7. Release any pending referral for this customer (non-blocking)
+    if (settlement.referralReleaseIqd > 0) {
+      try {
+        const refQuery = query(
+          collection(db, 'referrals'),
+          where('refereeUid', '==', order.userId),
+          where('status', '==', 'pending'),
+          limit(1)
+        );
+        const refSnap = await getDocs(refQuery);
+        if (!refSnap.empty) {
+          const refDoc = refSnap.docs[0];
+          const refData = refDoc.data();
+          const referrerUid = String(refData.referrerUid || '');
+          const bonus = settlement.referralReleaseIqd;
+
+          await updateDoc(refDoc.ref, {
+            status: 'credited',
+            creditedOrderId: order.id,
+            bonusIqd: bonus,
+            updatedAt: serverTimestamp(),
+          });
+
+          if (referrerUid && referrerUid !== order.userId) {
+            const referrerSnap = await getDoc(doc(db, 'users', referrerUid));
+            if (referrerSnap.exists()) {
+              const rWallet = Math.max(0, Math.round(Number(referrerSnap.data().walletBalance || 0)));
+              await updateDoc(doc(db, 'users', referrerUid), {
+                walletBalance: rWallet + bonus,
+                updatedAt: serverTimestamp(),
+              });
+              await setDoc(doc(db, 'cashBankLedger', `ref_${order.id}_r`), {
+                userId: referrerUid,
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                type: 'referral_bonus',
+                amountIqd: bonus,
+                balanceAfterIqd: rWallet + bonus,
+                note: `Referral reward from ${order.orderNumber}`,
+                createdAt: serverTimestamp(),
+              });
+            }
+          }
+        }
+      } catch (refErr) {
+        console.warn('Referral release skipped:', refErr);
+      }
+    }
+
+    await logAdminAction(
+      actor,
+      'SETTLE_ORDER_REWARDS',
+      'orders',
+      order.id,
+      `Credited ${settlement.totalCreditedIqd} IQD Cash Bank for ${order.orderNumber}`,
+      {
+        orderNumber: order.orderNumber,
+        cashbackToCreditIqd: settlement.cashbackToCreditIqd,
+        streakBonusIqd: settlement.streakBonusIqd,
+        hasScratchCard: Boolean(settlement.scratchCard),
+      }
+    );
+
+    return { settled: true, totalCreditedIqd: settlement.totalCreditedIqd };
+  } catch (error) {
+    console.warn('Reward settlement failed:', error);
+    return { settled: false, totalCreditedIqd: 0 };
+  }
+}
+
+/**
+ * Refunds reserved walletUsed and clears pendingCashback when an order is marked Cancelled or Fake.
+ * Guarded by order.walletRefunded for strict idempotency.
+ */
+export async function refundOrderWalletOnCancelAdmin(
+  actor: AdminActor,
+  order: OrderRecord
+): Promise<{ refunded: boolean; refundedIqd: number }> {
+  const walletUsed = Math.max(0, Math.round(order.walletUsed ?? 0));
+  const pendingEarn = Math.max(0, Math.round(order.cashbackEarned ?? 0));
+  if (!order.userId || order.walletRefunded === true || (walletUsed === 0 && pendingEarn === 0)) {
+    return { refunded: false, refundedIqd: 0 };
+  }
+
+  const orderRef = doc(db, 'orders', order.id);
+  const userRef = doc(db, 'users', order.userId);
+
+  try {
+    const freshOrderSnap = await getDoc(orderRef);
+    if (freshOrderSnap.exists() && freshOrderSnap.data().walletRefunded === true) {
+      return { refunded: false, refundedIqd: 0 };
+    }
+
+    const userSnap = await getDoc(userRef);
+    const batch = writeBatch(db);
+    batch.update(orderRef, {
+      walletRefunded: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (userSnap.exists()) {
+      const prevWallet = Math.max(0, Math.round(Number(userSnap.data().walletBalance || 0)));
+      const prevPending = Math.max(0, Math.round(Number(userSnap.data().pendingCashback || 0)));
+      const nextWallet = prevWallet + walletUsed;
+      const nextPending = Math.max(0, prevPending - pendingEarn);
+
+      batch.update(userRef, {
+        walletBalance: nextWallet,
+        pendingCashback: nextPending,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (walletUsed > 0) {
+        batch.set(doc(db, 'cashBankLedger', `refund_${order.id}`), {
+          userId: order.userId,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          type: 'refund',
+          amountIqd: walletUsed,
+          balanceAfterIqd: nextWallet,
+          note: `Refunded Cash Bank for cancelled order ${order.orderNumber}`,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+
+    await logAdminAction(
+      actor,
+      'REFUND_ORDER_WALLET',
+      'orders',
+      order.id,
+      `Refunded ${walletUsed} IQD wallet & cleared ${pendingEarn} IQD pending for ${order.orderNumber}`
+    );
+
+    return { refunded: true, refundedIqd: walletUsed };
+  } catch (err) {
+    console.warn('Wallet cancel refund skipped:', err);
+    return { refunded: false, refundedIqd: 0 };
+  }
+}
+

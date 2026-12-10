@@ -12,6 +12,7 @@ import {
   cleanOneSignalApiKey,
   handler as sendDeliveredPushHandler,
 } from './netlify/functions/send-delivered-push.mjs';
+import { handler as onOrderDeliveredHandler } from './netlify/functions/on-order-delivered.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -393,6 +394,32 @@ async function startServer() {
           err instanceof Error
             ? err.message
             : 'Internal error executing send-delivered-push function.',
+      });
+    }
+  });
+
+  // Mirror Netlify Function locally / on Cloud Run preview so /.netlify/functions/on-order-delivered never 404s
+  app.all('/.netlify/functions/on-order-delivered', async (req: Request, res: Response) => {
+    try {
+      const fnResult = await onOrderDeliveredHandler({
+        httpMethod: req.method,
+        headers: req.headers,
+        body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}),
+      });
+      const respHeaders = fnResult.headers || {};
+      for (const [key, val] of Object.entries(respHeaders)) {
+        if (typeof val === 'string') {
+          res.setHeader(key, val);
+        }
+      }
+      res.status(fnResult.statusCode || 200).send(fnResult.body || '');
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Internal error executing on-order-delivered function.',
       });
     }
   });

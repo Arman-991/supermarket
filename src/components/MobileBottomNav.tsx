@@ -1,4 +1,4 @@
-import { ClipboardList, LayoutGrid, Store, Tag, User } from 'lucide-react';
+import { ClipboardList, LayoutGrid, ListChecks, Store, User } from 'lucide-react';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { AppView } from '../types/grocery';
 
@@ -20,15 +20,17 @@ export function MobileBottomNav({
   onSelectTab,
 }: MobileBottomNavProps) {
   const currentTab: BottomNavTab =
-    activeView === 'categories' || activeView === 'quicklist'
+    activeView === 'categories'
       ? 'categories'
-      : activeView === 'orders'
-        ? 'orders'
-        : activeView === 'profile'
-          ? 'profile'
-          : isDealsActive
-            ? 'deals'
-            : 'market';
+      : activeView === 'quicklist'
+        ? 'deals'
+        : activeView === 'orders'
+          ? 'orders'
+          : activeView === 'profile'
+            ? 'profile'
+            : isDealsActive
+              ? 'deals'
+              : 'market';
 
   const tabs: Array<{
     id: BottomNavTab;
@@ -38,7 +40,7 @@ export function MobileBottomNav({
   }> = [
     { id: 'market', label: t.nav.market, icon: Store },
     { id: 'categories', label: t.nav.categories, icon: LayoutGrid },
-    { id: 'deals', label: t.nav.deals, icon: Tag },
+    { id: 'deals', label: t.nav.deals, icon: ListChecks },
     {
       id: 'orders',
       label: t.nav.orders,

@@ -11,6 +11,7 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
+import { APP_CONFIG } from '../config/appConfig';
 import { useCartContext } from '../context/CartContext';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import { formatIqd, formatOrderTimestamp } from '../i18n/format';
@@ -149,10 +150,15 @@ export function Header({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const trimmedStoreName = storeName.trim();
-  const brandLabel =
-    !trimmedStoreName || trimmedStoreName === 'Bazar Fresh'
-      ? t.brandName
-      : trimmedStoreName;
+  const isLegacyOrDefaultBrand =
+    !trimmedStoreName ||
+    trimmedStoreName.toLowerCase() === 'bazar fresh' ||
+    trimmedStoreName.toLowerCase() === APP_CONFIG.brandName.toLowerCase() ||
+    trimmedStoreName === 'بازار فريش' ||
+    trimmedStoreName === 'بازاڕ فرێش';
+  const brandLabel = isLegacyOrDefaultBrand
+    ? APP_CONFIG.brandName
+    : trimmedStoreName;
 
   const currentLangShort =
     LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.shortLabel ?? 'EN';
@@ -192,21 +198,14 @@ export function Header({
             onClick={handleLogoTap}
             className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 overflow-hidden text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex-initial"
           >
-            {logoUrl && !logoFailed ? (
-              <img
-                src={logoUrl}
-                alt={brandLabel}
-                onError={() => setLogoFailed(true)}
-                className="h-8 w-8 shrink-0 rounded-xl border border-white/30 bg-white object-cover md:h-9 md:w-9"
-              />
-            ) : (
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/20 font-display text-sm font-extrabold text-white shadow-xs md:h-9 md:w-9 md:text-base"
-                aria-hidden="true"
-              >
-                S
-              </span>
-            )}
+            <img
+              src={!logoFailed && logoUrl?.trim() ? logoUrl : APP_CONFIG.logoUrl}
+              alt={brandLabel}
+              onError={() => {
+                if (!logoFailed) setLogoFailed(true);
+              }}
+              className="h-8 w-8 shrink-0 rounded-xl border border-white/30 bg-[#09946A] object-cover shadow-2xs md:h-9 md:w-9"
+            />
             <span
               data-testid={departmentTitle ? 'header-department-title' : undefined}
               className="truncate font-display text-[15px] font-extrabold tracking-tight text-white md:text-base"
@@ -313,8 +312,8 @@ export function Header({
 
         {/* END SIDE: Language Switcher + Notification Bell + Top Basket Button */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Compact Language Switcher Pill with Dropdown */}
-          <div ref={langContainerRef} className="relative">
+          {/* Compact Language Switcher Pill with Dropdown (Desktop/Tablet only on inner pages; Main Hub keeps mobile pill) */}
+          <div ref={langContainerRef} className="relative hidden md:block">
             <button
               type="button"
               data-testid="header-lang-btn"
@@ -529,14 +528,14 @@ export function Header({
             )}
           </div>
 
-          {/* Crisp High-Contrast Cart Pill Button (shows live item count + desktop IQD subtotal) */}
+          {/* Crisp High-Contrast Cart Pill Button (Desktop/Tablet only; mobile uses single Floating Basket FAB) */}
           <button
             id={TOP_HEADER_BASKET_ID}
             type="button"
             data-testid="header-cart-btn"
             aria-label={`${t.nav.cart} (${cartCount})`}
             onClick={onOpenCart}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-slate-900 shadow-sm transition-transform duration-100 hover:bg-white/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:h-10 md:px-4"
+            className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-bold text-slate-900 shadow-sm transition-transform duration-100 hover:bg-white/95 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex md:h-10 md:px-4"
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-emerald-700 md:h-4 md:w-4" aria-hidden="true" />
             <span className="hidden whitespace-nowrap min-[440px]:inline">

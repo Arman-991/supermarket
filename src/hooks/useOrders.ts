@@ -63,6 +63,15 @@ export function useOrders(uid: string | null, authReady: boolean) {
       customerPushToken?: string | null;
       pushEnabled?: boolean;
       oneSignalSubscriptionId?: string | null;
+      cityId?: string;
+      zoneId?: string;
+      deliverySlot?: string;
+      landmarkNote?: string;
+      whatsappOptIn?: boolean;
+      walletUsed?: number;
+      cashbackEarned?: number;
+      deliveryFeeOverride?: number;
+      grossMarginIqd?: number;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
       if (!params.profile) {
@@ -85,6 +94,15 @@ export function useOrders(uid: string | null, authReady: boolean) {
           customerPushToken: params.customerPushToken,
           pushEnabled: params.pushEnabled,
           oneSignalSubscriptionId: params.oneSignalSubscriptionId,
+          cityId: params.cityId,
+          zoneId: params.zoneId,
+          deliverySlot: params.deliverySlot,
+          landmarkNote: params.landmarkNote,
+          whatsappOptIn: params.whatsappOptIn,
+          walletUsed: params.walletUsed,
+          cashbackEarned: params.cashbackEarned,
+          deliveryFeeOverride: params.deliveryFeeOverride,
+          grossMarginIqd: params.grossMarginIqd,
         });
         return order;
       } catch (err) {

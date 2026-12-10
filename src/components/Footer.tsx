@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../config/appConfig';
 import { getDeliveryHoursByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { Language, StoreSettings } from '../types/grocery';
@@ -11,19 +12,32 @@ interface FooterProps {
 
 export function Footer({ t, language, settings }: FooterProps) {
   const trimmedStoreName = settings.storeName.trim();
-  const brandLabel =
-    !trimmedStoreName || trimmedStoreName === 'Bazar Fresh'
-      ? t.brandName
-      : trimmedStoreName;
+  const isLegacyOrDefaultBrand =
+    !trimmedStoreName ||
+    trimmedStoreName.toLowerCase() === 'bazar fresh' ||
+    trimmedStoreName.toLowerCase() === APP_CONFIG.brandName.toLowerCase() ||
+    trimmedStoreName === 'بازار فريش' ||
+    trimmedStoreName === 'بازاڕ فرێش';
+  const brandLabel = isLegacyOrDefaultBrand
+    ? APP_CONFIG.brandName
+    : trimmedStoreName;
+  const brandLogo = settings.logoUrl?.trim() || APP_CONFIG.logoUrl;
 
   return (
     <footer className="mt-10 w-full border-t border-gray-200/80 bg-white py-6 sm:py-8">
       <div className="mx-auto w-full max-w-[1400px] space-y-4 px-3 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
-            <p className="font-display text-sm font-extrabold text-[#141A15] sm:text-base">
-              {brandLabel}
-            </p>
+            <div className="flex items-center gap-2">
+              <img
+                src={brandLogo}
+                alt={brandLabel}
+                className="h-7 w-7 shrink-0 rounded-lg bg-[#09946A] object-cover shadow-2xs"
+              />
+              <p className="font-display text-sm font-extrabold text-[#141A15] sm:text-base">
+                {brandLabel}
+              </p>
+            </div>
             <p className="text-xs leading-relaxed text-gray-500">
               {t.footer.tagline}
             </p>

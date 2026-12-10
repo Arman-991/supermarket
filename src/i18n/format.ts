@@ -25,6 +25,9 @@ export function getNameByLang(
   return item.nameEn;
 }
 
+export const getCategoryName = getNameByLang;
+export const getProductName = getNameByLang;
+
 export function getBannerTitleByLang(banner: Banner, lang: Language): string {
   if (lang === 'ku') return banner.titleKu;
   if (lang === 'ar') return banner.titleAr;

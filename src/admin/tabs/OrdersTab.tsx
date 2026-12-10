@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Clock,
   ExternalLink,
   Loader2,
   MapPin,
@@ -10,6 +11,8 @@ import {
   Search,
   Send,
   Sparkles,
+  Truck,
+  Wallet,
   X,
 } from 'lucide-react';
 import { formatIqd, formatOrderTimestamp, getNameByLang } from '../../i18n/format';
@@ -29,11 +32,16 @@ import {
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
   addOrderAdminNote,
+  assignOrderDriverAdmin,
   blockPhoneAdmin,
+  refundOrderWalletOnCancelAdmin,
+  settleOrderDeliveredRewardsAdmin,
   subscribeToOrderAdminNotes,
   updateOrderStatusAdmin,
   type AdminActor,
+  type DeliveredSettlementPayload,
 } from '../services/adminFirestoreService';
+import { fetchRewardRules, fetchUserRewardsSnapshot } from '../../services/firestoreService';
 import { triggerOrderStatusPushAdmin } from '../../services/oneSignalPushService';
 import { sendAdminOrderArrivedWebPush } from '../../utils/webPushSubscription';
 import { sendAdminOrderDeliveredOneSignalPush } from '../../utils/oneSignalPush';
@@ -111,6 +119,12 @@ export function OrdersTab({
   const [blockReason, setBlockReason] = useState('Fake order');
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Driver assignment for selected order
+  const [driverNameInput, setDriverNameInput] = useState('');
+  const [driverPhoneInput, setDriverPhoneInput] = useState('');
+  const [savingDriver, setSavingDriver] = useState(false);
+  const [driverNotice, setDriverNotice] = useState<string | null>(null);
+
   const prevNewIdsRef = useRef<Set<string> | null>(null);
 
   // Detect newly arriving 'New' orders in real time
@@ -154,6 +168,12 @@ export function OrdersTab({
     }
     return computeCustomerLifetimeSavingsFromOrders(orders, selectedOrder);
   }, [orders, selectedOrder]);
+
+  useEffect(() => {
+    setDriverNameInput(selectedOrder?.driverName ?? '');
+    setDriverPhoneInput(selectedOrder?.driverPhone ?? '');
+    setDriverNotice(null);
+  }, [selectedOrder?.id, selectedOrder?.driverName, selectedOrder?.driverPhone]);
 
   // Subscribe to admin-only notes subcollection when an order drawer is open
   useEffect(() => {
@@ -218,6 +238,80 @@ export function OrdersTab({
         const hasWebPushSub = Boolean(orderSnapshot.pushSubscription);
 
         void (async () => {
+          let settledSummary = '';
+          let pushAlreadySent = false;
+
+          // 1. Server-authoritative Cash Bank + Streak + Scratch Card + OneSignal push endpoint
+          if (orderSnapshot.userId) {
+            try {
+              const [rewardRules, userRewards] = await Promise.all([
+                fetchRewardRules().catch(() => undefined),
+                fetchUserRewardsSnapshot(orderSnapshot.userId).catch(() => null),
+              ]);
+              const resp = await fetch('/.netlify/functions/on-order-delivered', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId: orderSnapshot.id,
+                  orderNumber: orderSnapshot.orderNumber,
+                  userId: orderSnapshot.userId,
+                  subscriptionId: orderSnapshot.oneSignalSubscriptionId || undefined,
+                  department: orderSnapshot.departmentId || 'grocery',
+                  lang: orderSnapshot.customerLanguage || language,
+                  savingsIqd: orderSnapshot.totalSavings || 0,
+                  subtotalIqd: orderSnapshot.subtotal || 0,
+                  deliveryFeeIqd: orderSnapshot.deliveryFee || 0,
+                  walletUsedIqd: orderSnapshot.walletUsed || 0,
+                  cashbackEarnedIqd: orderSnapshot.cashbackEarned,
+                  grossMarginIqd: orderSnapshot.grossMarginIqd,
+                  alreadyCredited: orderSnapshot.cashbackCredited === true,
+                  currentStreakCount:
+                    userRewards?.streak?.completedOrders ??
+                    userRewards?.streak?.completedOrdersInWindow ??
+                    0,
+                  streakWindowStartMs:
+                    userRewards?.streak?.windowStartMs ??
+                    userRewards?.streak?.windowStartedAtMs ??
+                    0,
+                  hasPendingReferral: true,
+                  rules: rewardRules,
+                }),
+              });
+
+              if (resp.ok) {
+                const payload = (await resp.json()) as {
+                  ok?: boolean;
+                  settlement?: DeliveredSettlementPayload;
+                  push?: { sent?: boolean; error?: string };
+                };
+                if (payload.ok && payload.settlement) {
+                  const res = await settleOrderDeliveredRewardsAdmin(
+                    actor,
+                    orderSnapshot,
+                    payload.settlement
+                  );
+                  if (res.settled && res.totalCreditedIqd > 0) {
+                    settledSummary = ` · +${formatIqd(res.totalCreditedIqd, language)} Cash Bank`;
+                  }
+                }
+                if (payload.push?.sent) {
+                  pushAlreadySent = true;
+                  setPushToast({
+                    tone: 'success',
+                    text: `${t.orders.webPushSentToast.replace(
+                      '{orderNumber}',
+                      orderSnapshot.orderNumber
+                    )}${settledSummary}`,
+                  });
+                }
+              }
+            } catch (err) {
+              console.warn('on-order-delivered settlement fallback:', err);
+            }
+          }
+
+          if (pushAlreadySent) return;
+
           const oneSignalResult = await sendAdminOrderDeliveredOneSignalPush({
             order: orderSnapshot,
             fallbackLanguage: language,
@@ -226,10 +320,10 @@ export function OrdersTab({
           if (oneSignalResult.status === 'sent') {
             setPushToast({
               tone: 'success',
-              text: t.orders.webPushSentToast.replace(
+              text: `${t.orders.webPushSentToast.replace(
                 '{orderNumber}',
                 orderSnapshot.orderNumber
-              ),
+              )}${settledSummary}`,
             });
             return;
           }
@@ -242,10 +336,10 @@ export function OrdersTab({
             if (webPushResult.status === 'sent') {
               setPushToast({
                 tone: 'success',
-                text: t.orders.webPushSentToast.replace(
+                text: `${t.orders.webPushSentToast.replace(
                   '{orderNumber}',
                   orderSnapshot.orderNumber
-                ),
+                )}${settledSummary}`,
               });
               return;
             }
@@ -254,23 +348,32 @@ export function OrdersTab({
           if (oneSignalResult.status === 'not_configured') {
             setPushToast({
               tone: 'info',
-              text: t.orders.pushSkippedToast,
+              text: `${t.orders.pushSkippedToast}${settledSummary}`,
             });
           } else if (oneSignalResult.status === 'no_user') {
             setPushToast({
               tone: 'info',
-              text: t.orders.webPushNotEnabledToast,
+              text: `${t.orders.webPushNotEnabledToast}${settledSummary}`,
             });
           } else {
             setPushToast({
               tone: 'error',
-              text: t.orders.webPushFailedToast.replace(
+              text: `${t.orders.webPushFailedToast.replace(
                 '{reason}',
                 oneSignalResult.error || 'OneSignal push error'
-              ),
+              )}${settledSummary}`,
             });
           }
         })();
+      } else if (nextStatus === 'Cancelled') {
+        void refundOrderWalletOnCancelAdmin(actor, orderSnapshot).then((res) => {
+          if (res.refunded && res.refundedIqd > 0) {
+            setPushToast({
+              tone: 'info',
+              text: `Refunded ${formatIqd(res.refundedIqd, language)} Cash Bank to customer wallet.`,
+            });
+          }
+        });
       } else if (nextStatus === 'Confirmed') {
         void triggerOrderStatusPushAdmin({
           order: orderSnapshot,
@@ -322,6 +425,7 @@ export function OrdersTab({
     setActionError(null);
     try {
       await updateOrderStatusAdmin(actor, selectedOrder, 'Fake');
+      await refundOrderWalletOnCancelAdmin(actor, selectedOrder);
       if (actor.role === 'owner' && blockWithFake && blockReason.trim()) {
         await blockPhoneAdmin(actor, selectedOrder.phoneNormalized, blockReason.trim());
       }
@@ -332,6 +436,25 @@ export function OrdersTab({
       updatingStatusRef.current = false;
       setUpdatingStatus(false);
       setPendingStatus(null);
+    }
+  };
+
+  const handleSaveDriver = async () => {
+    if (!selectedOrder || !driverNameInput.trim()) return;
+    setSavingDriver(true);
+    setDriverNotice(null);
+    try {
+      await assignOrderDriverAdmin(
+        actor,
+        selectedOrder,
+        driverNameInput,
+        driverPhoneInput
+      );
+      setDriverNotice(t.common.saved);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Driver save failed');
+    } finally {
+      setSavingDriver(false);
     }
   };
 
@@ -632,6 +755,32 @@ export function OrdersTab({
                       ? ` · ${selectedOrder.buildingNotes}`
                       : ''}
                   </p>
+                  {(selectedOrder.deliverySlot || selectedOrder.landmarkNote || selectedOrder.zoneId) && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                      {selectedOrder.deliverySlot && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-white border border-[#D4DAD2] px-2 py-0.5 text-[#141A15]">
+                          <Clock className="h-3 w-3 text-[#15663C]" aria-hidden="true" />
+                          <span>{selectedOrder.deliverySlot}</span>
+                        </span>
+                      )}
+                      {selectedOrder.zoneId && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-white border border-[#D4DAD2] px-2 py-0.5 text-[#3F4841]">
+                          <MapPin className="h-3 w-3 text-[#15663C]" aria-hidden="true" />
+                          <span>{selectedOrder.zoneId}</span>
+                        </span>
+                      )}
+                      {selectedOrder.landmarkNote && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF9EE] border border-[#F5D08A] px-2 py-0.5 text-[#92400E]">
+                          Landmark: {selectedOrder.landmarkNote}
+                        </span>
+                      )}
+                      {selectedOrder.whatsappOptIn && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#EFF6F2] px-2 py-0.5 text-[#15663C]">
+                          WhatsApp Opt-In ✓
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -851,13 +1000,79 @@ export function OrdersTab({
                       {formatIqd(selectedOrder.deliveryFee, language)}
                     </dd>
                   </div>
+                  {(selectedOrder.walletUsed ?? 0) > 0 && (
+                    <div className="flex justify-between text-[#15663C]">
+                      <dt className="inline-flex items-center gap-1">
+                        <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cash Bank Used</span>
+                      </dt>
+                      <dd className="font-bold tabular-nums">
+                        −{formatIqd(selectedOrder.walletUsed ?? 0, language)}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between pt-1 font-display text-sm font-bold text-[#141A15]">
-                    <dt>{TRANSLATIONS[language].cart.grandTotal}</dt>
+                    <dt>Cash to Pay Driver (COD)</dt>
                     <dd className="text-[#15663C] tabular-nums">
-                      {formatIqd(selectedOrder.grandTotal, language)}
+                      {formatIqd(
+                        selectedOrder.codTotal ??
+                          Math.max(0, selectedOrder.grandTotal - (selectedOrder.walletUsed ?? 0)),
+                        language
+                      )}
                     </dd>
                   </div>
+                  {(selectedOrder.cashbackEarned ?? 0) > 0 && (
+                    <div className="flex justify-between pt-0.5 text-[11px] font-semibold text-[#0F766E]">
+                      <dt>
+                        Cash Bank Reward {selectedOrder.cashbackCredited ? '(Credited ✓)' : '(Pending)'}
+                      </dt>
+                      <dd className="tabular-nums">
+                        +{formatIqd(selectedOrder.cashbackEarned ?? 0, language)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
+              </section>
+
+              {/* Driver Dispatch Assignment */}
+              <section className="space-y-2.5 rounded-xl border border-[#E5E7E4] bg-[#FAFBF9] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3F4841]">
+                    <Truck className="h-4 w-4 text-[#15663C]" aria-hidden="true" />
+                    <span>Driver Assignment</span>
+                  </h3>
+                  {driverNotice && (
+                    <span className="rounded-md bg-[#EFF6F2] px-2 py-0.5 text-[11px] font-bold text-[#15663C]">
+                      {driverNotice}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={driverNameInput}
+                    onChange={(e) => setDriverNameInput(e.target.value)}
+                    placeholder="Driver name (e.g. Karwan)"
+                    className="min-h-[44px] rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs text-[#141A15]"
+                  />
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={driverPhoneInput}
+                    onChange={(e) => setDriverPhoneInput(e.target.value)}
+                    placeholder="0750 000 0000"
+                    className="min-h-[44px] rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums text-[#141A15]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={savingDriver || !driverNameInput.trim()}
+                  onClick={() => void handleSaveDriver()}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#141A15] px-4 text-xs font-semibold text-white hover:bg-[#2A332D] disabled:opacity-50"
+                >
+                  {savingDriver && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  <span>Save Driver</span>
+                </button>
               </section>
 
               {/* Internal Staff Notes (Admin-Only Subcollection) */}

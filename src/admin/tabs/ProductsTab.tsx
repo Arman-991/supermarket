@@ -47,6 +47,11 @@ import { ProductMediaImage } from '../../components/ProductMediaImage';
 import { QuickAddProductModal } from '../components/QuickAddProductModal';
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
+  DEFAULT_CITIES,
+  DEFAULT_ZONES,
+  validateProductQualityAdmin,
+} from '../../utils/rewardEngine';
+import {
   autoCreateCategoriesBatchAdmin,
   bulkCommitProductsAdmin,
   deleteProductAdmin,
@@ -305,24 +310,35 @@ export function ProductsTab({
       return;
     }
 
+    const deptId = resolveDepartmentId(editingProduct.departmentId);
+    const safeCategoryId =
+      editingProduct.categoryId.trim() || `${deptId}-general`;
+    const normalizedProduct: Product = {
+      ...editingProduct,
+      departmentId: deptId,
+      categoryId: safeCategoryId,
+      nameKu: (editingProduct.nameKu.trim() || primaryName).slice(0, 120),
+      nameAr: (editingProduct.nameAr.trim() || primaryName).slice(0, 120),
+      nameEn: (editingProduct.nameEn.trim() || primaryName).slice(0, 120),
+      imageUrl: normalizeExcelImageUrl(editingProduct.imageUrl),
+    };
+
+    const qualityCheck = validateProductQualityAdmin(normalizedProduct, products);
+    if (!qualityCheck.valid) {
+      setFormError(qualityCheck.blockingErrors.join(' '));
+      return;
+    }
+
     setSavingForm(true);
     setFormError(null);
     try {
-      const deptId = resolveDepartmentId(editingProduct.departmentId);
-      const safeCategoryId =
-        editingProduct.categoryId.trim() || `${deptId}-general`;
-      const normalizedProduct: Product = {
-        ...editingProduct,
-        departmentId: deptId,
-        categoryId: safeCategoryId,
-        nameKu: (editingProduct.nameKu.trim() || primaryName).slice(0, 120),
-        nameAr: (editingProduct.nameAr.trim() || primaryName).slice(0, 120),
-        nameEn: (editingProduct.nameEn.trim() || primaryName).slice(0, 120),
-        imageUrl: normalizeExcelImageUrl(editingProduct.imageUrl),
-      };
       await saveProductAdmin(actor, normalizedProduct, isCreating);
       setEditingProduct(null);
-      setStatusNotice(t.common.saved);
+      setStatusNotice(
+        qualityCheck.warnings.length > 0
+          ? `${t.common.saved} — ${qualityCheck.warnings.join(' ')}`
+          : t.common.saved
+      );
       await onRefresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Save failed');
@@ -1409,6 +1425,191 @@ export function ProductsTab({
                   className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm"
                 />
               </div>
+
+              {/* Margin, Verified Reference Price, Honest Stock & Cash Bank Boost */}
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Stock Count (optional; 1–5 shows honest low-stock)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={editingProduct.stock ?? ''}
+                  placeholder="Unlimited"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setEditingProduct({
+                      ...editingProduct,
+                      stock: val === '' ? undefined : Math.max(0, Math.floor(Number(val))),
+                      inStock: val === '' ? editingProduct.inStock : Number(val) > 0,
+                    });
+                  }}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Cost Price (IQD, for 25% margin guardrail)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={editingProduct.costPrice ?? ''}
+                  placeholder="Optional"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setEditingProduct({
+                      ...editingProduct,
+                      costPrice: val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                    });
+                  }}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Verified Reference Price (IQD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={250}
+                  value={editingProduct.referencePrice ?? ''}
+                  placeholder="Only if verified"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setEditingProduct({
+                      ...editingProduct,
+                      referencePrice: val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                    });
+                  }}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Verified Date (required if Reference &gt; Our Price)
+                </label>
+                <input
+                  type="date"
+                  value={editingProduct.verifiedAt ?? ''}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      verifiedAt: e.target.value || undefined,
+                    })
+                  }
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Cash Bank Boost (IQD extra per unit)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={editingProduct.cashbackBoostIqd ?? ''}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setEditingProduct({
+                      ...editingProduct,
+                      cashbackBoostIqd: val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                    });
+                  }}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm tabular-nums"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#3F4841]">
+                    City
+                  </label>
+                  <select
+                    value={editingProduct.cityId ?? 'erbil'}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        cityId: e.target.value,
+                      })
+                    }
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] bg-white px-2.5 text-xs"
+                  >
+                    {DEFAULT_CITIES.map((city) => (
+                      <option key={city.id} value={city.id}>
+                        {getNameByLang(city, language)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#3F4841]">
+                    Zone (optional)
+                  </label>
+                  <select
+                    value={editingProduct.zoneId ?? ''}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        zoneId: e.target.value || undefined,
+                      })
+                    }
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] bg-white px-2.5 text-xs"
+                  >
+                    <option value="">All Zones</option>
+                    {DEFAULT_ZONES.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {getNameByLang(z, language)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Live Quality Guardrail Feedback */}
+              {(() => {
+                const liveQuality = validateProductQualityAdmin(
+                  {
+                    ...editingProduct,
+                    imageUrl: normalizeExcelImageUrl(editingProduct.imageUrl),
+                  },
+                  products
+                );
+                if (liveQuality.blockingErrors.length === 0 && liveQuality.warnings.length === 0) {
+                  return null;
+                }
+                return (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    {liveQuality.blockingErrors.map((errMsg, idx) => (
+                      <div
+                        key={`err-${idx}`}
+                        className="flex items-start gap-2 rounded-xl border border-[#F0C9C4] bg-[#FDF2F0] px-3.5 py-2 text-xs font-semibold text-[#9A2E20]"
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{errMsg}</span>
+                      </div>
+                    ))}
+                    {liveQuality.warnings.map((warnMsg, idx) => (
+                      <div
+                        key={`warn-${idx}`}
+                        className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2 text-xs font-semibold text-[#92400E]"
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{warnMsg}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Image URL + Client-Side Canvas Compressor */}
               <div className="space-y-2 sm:col-span-2">

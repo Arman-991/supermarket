@@ -44,8 +44,11 @@ import type {
   AdminUserRecord,
   Banner,
   CartItem,
+  CashBankLedgerEntry,
   Category,
+  CityConfig,
   CmsTranslationsDoc,
+  DeliverySlotOption,
   DepartmentId,
   DepartmentOverride,
   DepartmentsSettingsDoc,
@@ -54,11 +57,25 @@ import type {
   OrderItemSnapshot,
   OrderRecord,
   Product,
+  ReferralRecord,
   ResolvedCartLine,
+  RewardRulesConfig,
+  SavedWeeklyList,
+  SavingsLedgerEntry,
   StoreSettings,
+  StreakRecord,
+  SurpriseScratchCard,
   UserProfile,
   WebPushSubscriptionJSON,
+  ZoneConfig,
 } from '../types/grocery';
+import { APP_CONFIG } from '../config/appConfig';
+import {
+  DEFAULT_CITIES,
+  DEFAULT_REWARD_RULES,
+  DEFAULT_ZONES,
+  buildReferralCodeForUser,
+} from '../utils/rewardEngine';
 import {
   getCachedNativeFcmToken,
   sanitizeFcmToken,
@@ -672,6 +689,13 @@ function mapProductDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Product {
             .slice(0, 8),
         }
       : {}),
+    ...(typeof d.stock === 'number' && Number.isFinite(d.stock) ? { stock: Math.max(0, Math.floor(d.stock)) } : {}),
+    ...(typeof d.costPrice === 'number' && Number.isFinite(d.costPrice) ? { costPrice: Math.max(0, d.costPrice) } : {}),
+    ...(typeof d.referencePrice === 'number' && Number.isFinite(d.referencePrice) ? { referencePrice: Math.max(0, d.referencePrice) } : {}),
+    ...(typeof d.verifiedAt === 'string' && d.verifiedAt.trim() ? { verifiedAt: d.verifiedAt.trim().slice(0, 40) } : {}),
+    ...(typeof d.cashbackBoostIqd === 'number' && Number.isFinite(d.cashbackBoostIqd) ? { cashbackBoostIqd: Math.max(0, Math.round(d.cashbackBoostIqd)) } : {}),
+    ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId.trim().slice(0, 40) } : {}),
+    ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId.trim().slice(0, 40) } : {}),
     createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
   };
@@ -855,6 +879,33 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       fcmToken: typeof d.fcmToken === 'string' ? d.fcmToken : null,
       pushPlatform:
         typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
+      walletBalance:
+        typeof d.walletBalance === 'number' && Number.isFinite(d.walletBalance)
+          ? Math.max(0, Math.round(d.walletBalance))
+          : 0,
+      pendingCashback:
+        typeof d.pendingCashback === 'number' && Number.isFinite(d.pendingCashback)
+          ? Math.max(0, Math.round(d.pendingCashback))
+          : 0,
+      walletExpiresAtMs:
+        typeof d.walletExpiresAtMs === 'number' && Number.isFinite(d.walletExpiresAtMs)
+          ? d.walletExpiresAtMs
+          : null,
+      cityId: typeof d.cityId === 'string' && d.cityId.trim() ? d.cityId.trim() : APP_CONFIG.defaultCityId,
+      zoneId: typeof d.zoneId === 'string' && d.zoneId.trim() ? d.zoneId.trim() : APP_CONFIG.defaultZoneId,
+      salaryDay:
+        typeof d.salaryDay === 'number' && d.salaryDay >= 1 && d.salaryDay <= 31
+          ? Math.floor(d.salaryDay)
+          : null,
+      whatsappOptIn: Boolean(d.whatsappOptIn),
+      referralCode:
+        typeof d.referralCode === 'string' && d.referralCode.trim()
+          ? d.referralCode.trim()
+          : buildReferralCodeForUser(uid),
+      referredBy: typeof d.referredBy === 'string' && d.referredBy.trim() ? d.referredBy.trim() : null,
+      savedLists: Array.isArray(d.savedLists)
+        ? (d.savedLists as SavedWeeklyList[]).slice(0, 12)
+        : [],
       createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
       updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
     };
@@ -1154,6 +1205,15 @@ export async function placeCashOnDeliveryOrder(params: {
   customerPushToken?: string | null;
   pushEnabled?: boolean;
   oneSignalSubscriptionId?: string | null;
+  cityId?: string;
+  zoneId?: string;
+  deliverySlot?: DeliverySlotOption;
+  landmarkNote?: string;
+  whatsappOptIn?: boolean;
+  walletUsed?: number;
+  cashbackEarned?: number;
+  deliveryFeeOverride?: number;
+  grossMarginIqd?: number;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
   const resolvedDept: OrderDepartmentId =
@@ -1322,6 +1382,31 @@ export async function placeCashOnDeliveryOrder(params: {
       ? profile.language
       : 'ku';
 
+  const effectiveDeliveryFee =
+    typeof params.deliveryFeeOverride === 'number' && Number.isFinite(params.deliveryFeeOverride)
+      ? Math.max(0, Math.round(params.deliveryFeeOverride))
+      : summary.deliveryFee;
+  const effectiveGrandTotal = summary.subtotal + effectiveDeliveryFee;
+  const effectiveWalletUsed = Math.max(
+    0,
+    Math.min(
+      Math.round(params.walletUsed ?? 0),
+      Math.max(0, Math.round(profile.walletBalance ?? 0)),
+      effectiveGrandTotal
+    )
+  );
+  const effectiveCodTotal = Math.max(0, effectiveGrandTotal - effectiveWalletUsed);
+  const effectiveCashbackEarned = Math.max(0, Math.round(params.cashbackEarned ?? 0));
+  const effectiveGrossMargin = Math.max(
+    0,
+    Math.round(params.grossMarginIqd ?? summary.subtotal * 0.2)
+  );
+  const resolvedCityId = (params.cityId || profile.cityId || APP_CONFIG.defaultCityId).trim().slice(0, 40);
+  const resolvedZoneId = (params.zoneId || profile.zoneId || APP_CONFIG.defaultZoneId).trim().slice(0, 40);
+  const resolvedSlot: DeliverySlotOption = params.deliverySlot || 'express-45m';
+  const resolvedLandmark = (params.landmarkNote || '').trim().slice(0, 200);
+  const resolvedWhatsappOptIn = Boolean(params.whatsappOptIn ?? profile.whatsappOptIn);
+
   const orderPath = `orders/${orderId}`;
   try {
     await setDoc(doc(db, 'orders', orderId), {
@@ -1337,11 +1422,22 @@ export async function placeCashOnDeliveryOrder(params: {
       items: itemsSnapshot,
       subtotal: summary.subtotal,
       totalSavings: summary.totalSavings,
-      deliveryFee: summary.deliveryFee,
-      grandTotal: summary.grandTotal,
+      deliveryFee: effectiveDeliveryFee,
+      grandTotal: effectiveGrandTotal,
       status: 'New',
       departmentId: resolvedDept,
       customerLanguage,
+      cityId: resolvedCityId,
+      zoneId: resolvedZoneId,
+      deliverySlot: resolvedSlot,
+      ...(resolvedLandmark ? { landmarkNote: resolvedLandmark } : {}),
+      whatsappOptIn: resolvedWhatsappOptIn,
+      walletUsed: effectiveWalletUsed,
+      cashbackEarned: effectiveCashbackEarned,
+      codTotal: effectiveCodTotal,
+      grossMarginIqd: effectiveGrossMargin,
+      cashbackCredited: false,
+      walletRefunded: false,
       pushEnabled: resolvedPushEnabled,
       oneSignalSubscriptionId: resolvedOneSignalSubId || null,
       ...(customerFcmToken ? { customerFcmToken } : {}),
@@ -1353,13 +1449,49 @@ export async function placeCashOnDeliveryOrder(params: {
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-      // Could be blocked phone or store closed enforced server-side
       handleFirestoreError(error, OperationType.CREATE, orderPath);
     }
     handleFirestoreError(error, OperationType.CREATE, orderPath);
   }
 
-  // 4. Update orderRateLimits/{phoneNormalized} only when hourly rate limiting is enabled
+  // 4. Reserve redeemed Cash Bank balance & add pendingCashback on users/{uid}
+  if (effectiveWalletUsed > 0 || effectiveCashbackEarned > 0 || resolvedWhatsappOptIn) {
+    try {
+      const nextWalletBalance = Math.max(
+        0,
+        Math.round((profile.walletBalance ?? 0) - effectiveWalletUsed)
+      );
+      const nextPendingCashback = Math.max(
+        0,
+        Math.round((profile.pendingCashback ?? 0) + effectiveCashbackEarned)
+      );
+      await updateDoc(doc(db, 'users', uid), {
+        walletBalance: nextWalletBalance,
+        pendingCashback: nextPendingCashback,
+        whatsappOptIn: resolvedWhatsappOptIn,
+        cityId: resolvedCityId,
+        zoneId: resolvedZoneId,
+        updatedAt: serverTimestamp(),
+      });
+      if (resolvedWhatsappOptIn) {
+        await setDoc(
+          doc(db, 'whatsappOptins', uid),
+          {
+            uid,
+            phoneNormalized: canonicalPhone,
+            language: customerLanguage,
+            optedIn: true,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    } catch (err) {
+      console.warn('Wallet reservation / opt-in sync skipped:', err);
+    }
+  }
+
+  // 5. Update orderRateLimits/{phoneNormalized} only when hourly rate limiting is enabled
   if (liveMaxOrdersPerHour > 0) {
     try {
       const nextTimestamps = [
@@ -1374,7 +1506,7 @@ export async function placeCashOnDeliveryOrder(params: {
     }
   }
 
-  // 5. Clear cart in users/{uid} and localStorage immediately after order creation
+  // 6. Clear cart in users/{uid} and localStorage immediately after order creation
   await clearCartInFirestore(uid);
 
   return {
@@ -1391,11 +1523,22 @@ export async function placeCashOnDeliveryOrder(params: {
     items: itemsSnapshot,
     subtotal: summary.subtotal,
     totalSavings: summary.totalSavings,
-    deliveryFee: summary.deliveryFee,
-    grandTotal: summary.grandTotal,
+    deliveryFee: effectiveDeliveryFee,
+    grandTotal: effectiveGrandTotal,
     status: 'New',
     departmentId: resolvedDept,
     customerLanguage,
+    cityId: resolvedCityId,
+    zoneId: resolvedZoneId,
+    deliverySlot: resolvedSlot,
+    ...(resolvedLandmark ? { landmarkNote: resolvedLandmark } : {}),
+    whatsappOptIn: resolvedWhatsappOptIn,
+    walletUsed: effectiveWalletUsed,
+    cashbackEarned: effectiveCashbackEarned,
+    codTotal: effectiveCodTotal,
+    grossMarginIqd: effectiveGrossMargin,
+    cashbackCredited: false,
+    walletRefunded: false,
     pushEnabled: resolvedPushEnabled,
     oneSignalSubscriptionId: resolvedOneSignalSubId || null,
     ...(customerFcmToken ? { customerFcmToken } : {}),
@@ -1577,6 +1720,19 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     status: d.status || 'New',
     departmentId: resolveOrderDepartmentId(d.departmentId),
     ...(mappedLanguage ? { customerLanguage: mappedLanguage } : {}),
+    ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId } : {}),
+    ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId } : {}),
+    ...(typeof d.deliverySlot === 'string' ? { deliverySlot: d.deliverySlot as DeliverySlotOption } : {}),
+    ...(typeof d.landmarkNote === 'string' && d.landmarkNote.trim() ? { landmarkNote: d.landmarkNote } : {}),
+    ...(typeof d.whatsappOptIn === 'boolean' ? { whatsappOptIn: d.whatsappOptIn } : {}),
+    ...(typeof d.walletUsed === 'number' ? { walletUsed: Math.max(0, Math.round(d.walletUsed)) } : {}),
+    ...(typeof d.cashbackEarned === 'number' ? { cashbackEarned: Math.max(0, Math.round(d.cashbackEarned)) } : {}),
+    ...(typeof d.codTotal === 'number' ? { codTotal: Math.max(0, Math.round(d.codTotal)) } : {}),
+    ...(typeof d.grossMarginIqd === 'number' ? { grossMarginIqd: Math.max(0, Math.round(d.grossMarginIqd)) } : {}),
+    ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
+    ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
+    ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
+    ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
     pushEnabled: Boolean(d.pushEnabled || mappedOneSignalSubId),
     oneSignalSubscriptionId: mappedOneSignalSubId,
     ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),
@@ -1645,3 +1801,407 @@ export function subscribeToCustomerOrders(
     if (fallbackUnsub) fallbackUnsub();
   };
 }
+
+// --- Reward Rules, Multi-City Zones, Cash Bank Snapshot, Scratch Cards & Saved Lists ---
+
+export async function fetchRewardRules(): Promise<RewardRulesConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'rewardRules'));
+    if (!snap.exists()) return DEFAULT_REWARD_RULES;
+    const d = snap.data();
+    const minOrderIqd =
+      typeof d.minOrderIqd === 'number'
+        ? d.minOrderIqd
+        : typeof d.minOrderToEarn === 'number'
+          ? d.minOrderToEarn
+          : DEFAULT_REWARD_RULES.minOrderIqd;
+    const baseCashbackRate =
+      typeof d.baseCashbackRate === 'number'
+        ? d.baseCashbackRate
+        : typeof d.cashbackPercent === 'number'
+          ? d.cashbackPercent / 100
+          : DEFAULT_REWARD_RULES.baseCashbackRate;
+    const cashbackPercent =
+      typeof d.cashbackPercent === 'number'
+        ? d.cashbackPercent
+        : Math.round(baseCashbackRate * 1000) / 10;
+    const cashbackExpiryDays =
+      typeof d.cashbackExpiryDays === 'number'
+        ? d.cashbackExpiryDays
+        : typeof d.expiryDays === 'number'
+          ? d.expiryDays
+          : DEFAULT_REWARD_RULES.cashbackExpiryDays;
+    const streakBonusIqd =
+      typeof d.streakBonusIqd === 'number'
+        ? d.streakBonusIqd
+        : typeof d.streakRewardIqd === 'number'
+          ? d.streakRewardIqd
+          : DEFAULT_REWARD_RULES.streakBonusIqd;
+    const referralBonusIqd =
+      typeof d.referralBonusIqd === 'number'
+        ? d.referralBonusIqd
+        : typeof d.referralRewardIqd === 'number'
+          ? d.referralRewardIqd
+          : DEFAULT_REWARD_RULES.referralBonusIqd;
+    const bonusTierThresholdIqd =
+      typeof d.bonusTierThresholdIqd === 'number'
+        ? d.bonusTierThresholdIqd
+        : typeof d.bonusCashBankThresholdIqd === 'number'
+          ? d.bonusCashBankThresholdIqd
+          : DEFAULT_REWARD_RULES.bonusTierThresholdIqd;
+    const bonusTierCashbackIqd =
+      typeof d.bonusTierCashbackIqd === 'number'
+        ? d.bonusTierCashbackIqd
+        : typeof d.bonusCashBankRewardIqd === 'number'
+          ? d.bonusCashBankRewardIqd
+          : DEFAULT_REWARD_RULES.bonusTierCashbackIqd;
+
+    return {
+      enabled: d.enabled !== false,
+      cashbackPercent,
+      baseCashbackRate,
+      minOrderToEarn: minOrderIqd,
+      minOrderToRedeem: minOrderIqd,
+      minOrderIqd,
+      freeDeliveryThresholdIqd:
+        typeof d.freeDeliveryThresholdIqd === 'number'
+          ? d.freeDeliveryThresholdIqd
+          : DEFAULT_REWARD_RULES.freeDeliveryThresholdIqd,
+      bonusCashBankThresholdIqd: bonusTierThresholdIqd,
+      bonusTierThresholdIqd,
+      bonusCashBankRewardIqd: bonusTierCashbackIqd,
+      bonusTierCashbackIqd,
+      defaultDeliveryFeeIqd:
+        typeof d.defaultDeliveryFeeIqd === 'number'
+          ? d.defaultDeliveryFeeIqd
+          : DEFAULT_REWARD_RULES.defaultDeliveryFeeIqd,
+      maxRedeemPercent:
+        typeof d.maxRedeemPercent === 'number'
+          ? d.maxRedeemPercent <= 1
+            ? Math.round(d.maxRedeemPercent * 100)
+            : d.maxRedeemPercent
+          : DEFAULT_REWARD_RULES.maxRedeemPercent,
+      expiryDays: cashbackExpiryDays,
+      cashbackExpiryDays,
+      streakTargetOrders:
+        typeof d.streakTargetOrders === 'number'
+          ? d.streakTargetOrders
+          : DEFAULT_REWARD_RULES.streakTargetOrders,
+      streakWindowDays:
+        typeof d.streakWindowDays === 'number'
+          ? d.streakWindowDays
+          : DEFAULT_REWARD_RULES.streakWindowDays,
+      streakRewardIqd: streakBonusIqd,
+      streakBonusIqd,
+      referralRewardIqd: referralBonusIqd,
+      referralBonusIqd,
+      surpriseMinOrderIqd:
+        typeof d.surpriseMinOrderIqd === 'number'
+          ? d.surpriseMinOrderIqd
+          : DEFAULT_REWARD_RULES.surpriseMinOrderIqd,
+      surpriseExpiryDays:
+        typeof d.surpriseExpiryDays === 'number'
+          ? d.surpriseExpiryDays
+          : DEFAULT_REWARD_RULES.surpriseExpiryDays,
+      maxRewardShareOfMargin:
+        typeof d.maxRewardShareOfMargin === 'number'
+          ? d.maxRewardShareOfMargin
+          : DEFAULT_REWARD_RULES.maxRewardShareOfMargin,
+    };
+  } catch {
+    return DEFAULT_REWARD_RULES;
+  }
+}
+
+export async function fetchCitiesAndZones(): Promise<{
+  cities: CityConfig[];
+  zones: ZoneConfig[];
+}> {
+  try {
+    const [citiesSnap, zonesSnap] = await Promise.all([
+      getDocs(collection(db, 'cities')),
+      getDocs(collection(db, 'zones')),
+    ]);
+    const cities: CityConfig[] = citiesSnap.empty
+      ? DEFAULT_CITIES
+      : citiesSnap.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            nameKu: String(d.nameKu || ''),
+            nameAr: String(d.nameAr || ''),
+            nameEn: String(d.nameEn || ''),
+            currency: String(d.currency || 'IQD'),
+            defaultDeliveryFeeIqd: Number(d.defaultDeliveryFeeIqd ?? 2000),
+            isActive: d.isActive !== false,
+          };
+        });
+    const zones: ZoneConfig[] = zonesSnap.empty
+      ? DEFAULT_ZONES
+      : zonesSnap.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            cityId: String(d.cityId || APP_CONFIG.defaultCityId),
+            nameKu: String(d.nameKu || ''),
+            nameAr: String(d.nameAr || ''),
+            nameEn: String(d.nameEn || ''),
+            deliveryFeeIqd: Number(d.deliveryFeeIqd ?? 2000),
+            etaMinutes: Number(d.etaMinutes ?? 45),
+            isActive: d.isActive !== false,
+          };
+        });
+    return { cities, zones };
+  } catch {
+    return { cities: DEFAULT_CITIES, zones: DEFAULT_ZONES };
+  }
+}
+
+export interface UserRewardsSnapshot {
+  streak: StreakRecord | null;
+  scratchCards: SurpriseScratchCard[];
+  ledger: CashBankLedgerEntry[];
+  savingsLedger: SavingsLedgerEntry[];
+  referrals: ReferralRecord[];
+}
+
+export async function fetchUserRewardsSnapshot(uid: string): Promise<UserRewardsSnapshot> {
+  if (!uid || !auth.currentUser) {
+    return { streak: null, scratchCards: [], ledger: [], savingsLedger: [], referrals: [] };
+  }
+  const [streakRes, cardsRes, ledgerRes, savingsRes, refRes] = await Promise.allSettled([
+    getDoc(doc(db, 'streaks', uid)),
+    getDocs(query(collection(db, 'scratchCards'), where('userId', '==', uid), limit(12))),
+    getDocs(query(collection(db, 'cashBankLedger'), where('userId', '==', uid), limit(25))),
+    getDocs(query(collection(db, 'savingsLedger'), where('userId', '==', uid), limit(25))),
+    getDocs(query(collection(db, 'referrals'), where('referrerUid', '==', uid), limit(20))),
+  ]);
+
+  let streak: StreakRecord | null = null;
+  if (streakRes.status === 'fulfilled' && streakRes.value.exists()) {
+    const d = streakRes.value.data();
+    const completed = Number(d.completedOrdersInWindow ?? d.completedOrders ?? 0);
+    const winStart = Number(d.windowStartedAtMs ?? d.windowStartMs ?? 0);
+    streak = {
+      userId: uid,
+      completedOrders: completed,
+      completedOrdersInWindow: completed,
+      windowStartMs: winStart,
+      windowStartedAtMs: winStart,
+      lastOrderId: typeof d.lastDeliveredOrderId === 'string' ? d.lastDeliveredOrderId : undefined,
+      lastDeliveredOrderId: typeof d.lastDeliveredOrderId === 'string' ? d.lastDeliveredOrderId : undefined,
+      updatedAtMs: timestampToMs(d.updatedAt),
+    };
+  }
+
+  const scratchCards: SurpriseScratchCard[] =
+    cardsRes.status === 'fulfilled'
+      ? cardsRes.value.docs
+          .map((s) => {
+            const d = s.data();
+            return {
+              id: s.id,
+              userId: String(d.userId || uid),
+              orderId: String(d.orderId || ''),
+              type: d.type === 'free_delivery' ? ('free_delivery' as const) : ('cashback' as const),
+              amountIqd: Number(d.amountIqd || 0),
+              minOrderIqd: Number(d.minOrderIqd || 10000),
+              labelKu: String(d.labelKu || ''),
+              labelAr: String(d.labelAr || ''),
+              labelEn: String(d.labelEn || ''),
+              revealed: Boolean(d.revealed),
+              claimed: Boolean(d.claimed),
+              expiresAtMs: Number(d.expiresAtMs || 0),
+              createdAtMs: Number(d.createdAtMs || timestampToMs(d.createdAt)),
+            };
+          })
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      : [];
+
+  const ledger: CashBankLedgerEntry[] =
+    ledgerRes.status === 'fulfilled'
+      ? ledgerRes.value.docs
+          .map((s) => {
+            const d = s.data();
+            return {
+              id: s.id,
+              userId: String(d.userId || uid),
+              orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
+              orderNumber: typeof d.orderNumber === 'string' ? d.orderNumber : undefined,
+              type: (d.type || 'earn') as CashBankLedgerEntry['type'],
+              amountIqd: Number(d.amountIqd || 0),
+              balanceAfterIqd: Number(d.balanceAfterIqd || 0),
+              note: typeof d.note === 'string' ? d.note : undefined,
+              createdAtMs: timestampToMs(d.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      : [];
+
+  const savingsLedger: SavingsLedgerEntry[] =
+    savingsRes.status === 'fulfilled'
+      ? savingsRes.value.docs
+          .map((s) => {
+            const d = s.data();
+            return {
+              id: s.id,
+              userId: String(d.userId || uid),
+              orderId: String(d.orderId || ''),
+              orderNumber: String(d.orderNumber || ''),
+              savingsIqd: Number(d.savingsIqd || 0),
+              cashbackIqd: Number(d.cashbackIqd || 0),
+              createdAtMs: timestampToMs(d.createdAt),
+            };
+          })
+          .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      : [];
+
+  const referrals: ReferralRecord[] =
+    refRes.status === 'fulfilled'
+      ? refRes.value.docs.map((s) => {
+          const d = s.data();
+          return {
+            id: s.id,
+            referrerCode: String(d.referrerCode || ''),
+            referrerUid: typeof d.referrerUid === 'string' ? d.referrerUid : undefined,
+            refereeUid: String(d.refereeUid || ''),
+            status: d.status === 'credited' ? 'credited' : 'pending',
+            bonusIqd: Number(d.bonusIqd || 1500),
+            createdAtMs: timestampToMs(d.createdAt),
+          };
+        })
+      : [];
+
+  return { streak, scratchCards, ledger, savingsLedger, referrals };
+}
+
+export async function claimScratchCardReward(
+  uid: string,
+  card: SurpriseScratchCard,
+  currentWalletBalance: number
+): Promise<{ ok: boolean; newWalletBalance: number }> {
+  if (!uid || !auth.currentUser || card.claimed || Date.now() > card.expiresAtMs) {
+    return { ok: false, newWalletBalance: currentWalletBalance };
+  }
+
+  try {
+    await updateDoc(doc(db, 'scratchCards', card.id), {
+      revealed: true,
+      claimed: true,
+      claimedAt: serverTimestamp(),
+    });
+
+    let nextWallet = currentWalletBalance;
+    if (card.type === 'cashback' && card.amountIqd > 0 && card.amountIqd <= 1500) {
+      nextWallet = Math.max(0, Math.round(currentWalletBalance + card.amountIqd));
+      await updateDoc(doc(db, 'users', uid), {
+        walletBalance: nextWallet,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'cashBankLedger', `sc_${card.id}`), {
+        userId: uid,
+        orderId: card.orderId,
+        type: 'scratch_card',
+        amountIqd: card.amountIqd,
+        balanceAfterIqd: nextWallet,
+        note: `Surprise Scratch Card (+${card.amountIqd} IQD)`,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return { ok: true, newWalletBalance: nextWallet };
+  } catch (err) {
+    console.warn('Scratch card claim failed:', err);
+    return { ok: false, newWalletBalance: currentWalletBalance };
+  }
+}
+
+const SAVED_LISTS_LOCAL_KEY = 'snap_market_saved_lists_v1';
+
+export function loadCachedSavedLists(): SavedWeeklyList[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SAVED_LISTS_LOCAL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedWeeklyList[]).slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveUserSavedLists(
+  uid: string | null,
+  lists: SavedWeeklyList[],
+  hasProfile: boolean
+): Promise<void> {
+  const clean = lists.slice(0, 12);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(SAVED_LISTS_LOCAL_KEY, JSON.stringify(clean));
+    } catch {
+      // ignore
+    }
+  }
+  if (!uid || !auth.currentUser || !hasProfile) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      savedLists: clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Saved lists sync deferred:', err);
+  }
+}
+
+export async function saveUserRetentionPrefs(
+  uid: string | null,
+  prefs: {
+    salaryDay?: number | null;
+    cityId?: string;
+    zoneId?: string;
+    whatsappOptIn?: boolean;
+  },
+  hasProfile: boolean
+): Promise<void> {
+  if (!uid || !auth.currentUser || !hasProfile) return;
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (prefs.salaryDay !== undefined) {
+    payload.salaryDay =
+      prefs.salaryDay !== null && prefs.salaryDay >= 1 && prefs.salaryDay <= 31
+        ? Math.floor(prefs.salaryDay)
+        : null;
+  }
+  if (prefs.cityId) payload.cityId = prefs.cityId.trim().slice(0, 40);
+  if (prefs.zoneId) payload.zoneId = prefs.zoneId.trim().slice(0, 40);
+  if (typeof prefs.whatsappOptIn === 'boolean') payload.whatsappOptIn = prefs.whatsappOptIn;
+  try {
+    await updateDoc(doc(db, 'users', uid), payload);
+  } catch (err) {
+    console.warn('Retention prefs sync deferred:', err);
+  }
+}
+
+export async function recordPendingReferral(
+  uid: string,
+  refCode: string
+): Promise<void> {
+  const cleanCode = refCode.trim().toUpperCase().slice(0, 32);
+  if (!uid || !auth.currentUser || cleanCode.length < 4) return;
+  const refId = `ref_${uid}`;
+  try {
+    const existing = await getDoc(doc(db, 'referrals', refId));
+    if (existing.exists()) return;
+    await setDoc(doc(db, 'referrals', refId), {
+      referrerCode: cleanCode,
+      refereeUid: uid,
+      status: 'pending',
+      bonusIqd: DEFAULT_REWARD_RULES.referralBonusIqd,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // non-fatal
+  }
+}
+

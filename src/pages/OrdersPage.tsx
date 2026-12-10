@@ -1,10 +1,20 @@
-import { Check, ClipboardList, RotateCcw, XCircle } from 'lucide-react';
+import {
+  Check,
+  ClipboardList,
+  Clock,
+  Phone,
+  RotateCcw,
+  Truck,
+  Wallet,
+  XCircle,
+} from 'lucide-react';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
 import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
 import {
   OrderStatusBanner,
   type ActiveOrderAlert,
 } from '../components/OrderStatusBanner';
+import { SurpriseRewardCard } from '../components/SurpriseRewardCard';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import {
   formatIqd,
@@ -12,7 +22,11 @@ import {
   getNameByLang,
 } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
-import type { Language, OrderRecord } from '../types/grocery';
+import type {
+  Language,
+  OrderRecord,
+  SurpriseScratchCard,
+} from '../types/grocery';
 import { mapCustomerVisibleStatus } from '../utils/supermarketLogic';
 
 interface OrdersPageProps {
@@ -22,6 +36,8 @@ interface OrdersPageProps {
   loading: boolean;
   lifetimeSavings: number;
   deliveredOrderCount: number;
+  scratchCards?: SurpriseScratchCard[];
+  onClaimScratchCard?: (card: SurpriseScratchCard) => Promise<void>;
   browserAlertStatus: BrowserAlertStatus;
   onToggleBrowserAlerts: () => Promise<void>;
   orderAlert?: ActiveOrderAlert | null;
@@ -30,13 +46,45 @@ interface OrdersPageProps {
   onStartShopping: () => void;
 }
 
-const TIMELINE_STEPS = [
-  'New',
-  'Called',
-  'Confirmed',
-  'Bought',
-  'Delivered',
-] as const;
+const FOUR_STEP_TRACKER = {
+  ku: ['داواکاری وەرگیرا', 'ئامادەکردن', 'لە ڕێگادایە', 'گەیشت'],
+  ar: ['تم الاستلام', 'قيد التجهيز', 'في الطريق', 'تم التوصيل'],
+  en: ['Order Received', 'Preparing Items', 'On the Way', 'Delivered'],
+} as const;
+
+const ORDER_PRO_COPY = {
+  ku: {
+    codPay: 'کاش بۆ شۆفێر',
+    walletApplied: 'بانکی کاش بەکارهاتوو',
+    cashbackEarned: 'بانکی کاش',
+    driverLabel: 'شۆفێر',
+    callDriver: 'پەیوەندی بە شۆفێرەوە',
+    slotPrefix: 'کاتی گەیاندن',
+  },
+  ar: {
+    codPay: 'الدفع للسائق',
+    walletApplied: 'كاش بنك مستخدم',
+    cashbackEarned: 'كاش بنك مكتسب',
+    driverLabel: 'السائق',
+    callDriver: 'اتصال بالسائق',
+    slotPrefix: 'موعد التوصيل',
+  },
+  en: {
+    codPay: 'Cash to Driver (COD)',
+    walletApplied: 'Cash Bank Used',
+    cashbackEarned: 'Cash Bank',
+    driverLabel: 'Driver',
+    callDriver: 'Call Driver',
+    slotPrefix: 'Slot',
+  },
+} as const;
+
+function getFourStepIndex(visibleStatus: string): number {
+  if (visibleStatus === 'Delivered') return 3;
+  if (visibleStatus === 'Bought') return 2;
+  if (visibleStatus === 'Confirmed') return 1;
+  return 0; // New / Called
+}
 
 export function OrdersPage({
   t,
@@ -45,6 +93,8 @@ export function OrdersPage({
   loading,
   lifetimeSavings,
   deliveredOrderCount,
+  scratchCards = [],
+  onClaimScratchCard,
   browserAlertStatus,
   onToggleBrowserAlerts,
   orderAlert = null,
@@ -52,6 +102,14 @@ export function OrdersPage({
   onOrderAgain,
   onStartShopping,
 }: OrdersPageProps) {
+  const stepLabels = FOUR_STEP_TRACKER[language] ?? FOUR_STEP_TRACKER.ku;
+  const oc = ORDER_PRO_COPY[language] ?? ORDER_PRO_COPY.ku;
+
+  const findScratchCardForOrder = (order: OrderRecord) =>
+    scratchCards.find(
+      (c) => c.orderId === order.id || c.orderId === order.orderNumber
+    ) ?? null;
+
   return (
     <main className="mx-auto w-full max-w-4xl space-y-4 pt-4 pb-6 sm:space-y-5 sm:pt-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -121,17 +179,24 @@ export function OrdersPage({
           {orders.map((order) => {
             const visibleStatus = mapCustomerVisibleStatus(order.status);
             const isCancelled = visibleStatus === 'Cancelled';
-            const activeStepIndex = TIMELINE_STEPS.indexOf(
-              visibleStatus as (typeof TIMELINE_STEPS)[number]
-            );
+            const activeStepIndex = getFourStepIndex(visibleStatus);
             const totalUnits = order.items.reduce(
               (acc, item) => acc + item.quantity,
               0
             );
+            const codPayable =
+              typeof order.codTotal === 'number'
+                ? order.codTotal
+                : Math.max(0, order.grandTotal - (order.walletUsed ?? 0));
+            const scratchCard =
+              visibleStatus === 'Delivered'
+                ? findScratchCardForOrder(order)
+                : null;
 
             return (
               <article
                 key={order.id}
+                data-testid={`order-card-${order.id}`}
                 className="rounded-2xl border border-[#E5E7E4] bg-white p-4 sm:p-6"
               >
                 {/* Header Row */}
@@ -160,22 +225,40 @@ export function OrdersPage({
                       </span>{' '}
                       · {t.orders.codBadge}
                     </p>
+                    {order.deliverySlot && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {oc.slotPrefix}: {order.deliverySlot}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="text-start sm:text-end">
-                    <p className="font-display text-lg font-bold text-[#15663C] tabular-nums">
-                      {formatIqd(order.grandTotal, language)}
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      {oc.codPay}
                     </p>
-                    {order.totalSavings > 0 && (
-                      <p className="text-xs font-semibold text-[#15663C] tabular-nums">
-                        {t.product.youSaveLabel}:{' '}
-                        {formatIqd(order.totalSavings, language)}
+                    <p className="font-display text-lg font-extrabold text-[#15663C] tabular-nums">
+                      {formatIqd(codPayable, language)}
+                    </p>
+                    {(order.walletUsed ?? 0) > 0 && (
+                      <p className="text-[11px] font-semibold text-emerald-700 tabular-nums">
+                        {oc.walletApplied}: -{formatIqd(order.walletUsed ?? 0, language)}
+                      </p>
+                    )}
+                    {(order.cashbackEarned ?? 0) > 0 && (
+                      <p className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 tabular-nums">
+                        <Wallet className="h-3 w-3" aria-hidden="true" />
+                        <span>
+                          +{formatIqd(order.cashbackEarned ?? 0, language)} {oc.cashbackEarned}
+                        </span>
                       </p>
                     )}
                   </div>
                 </div>
 
-                {/* Live Visual Status Timeline */}
+                {/* 4-Step Live Visual Order Tracker */}
                 {isCancelled ? (
                   <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#F0C9C4] bg-[#FDF2F0] px-3.5 py-2.5 text-xs font-semibold text-[#9A2E20]">
                     <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -184,13 +267,17 @@ export function OrdersPage({
                 ) : (
                   <ol
                     aria-label="Order progress"
-                    className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2"
+                    data-testid={`order-tracker-${order.id}`}
+                    className="mt-4 grid grid-cols-4 gap-1.5 sm:gap-2"
                   >
-                    {TIMELINE_STEPS.map((step, index) => {
+                    {stepLabels.map((stepLabel, index) => {
                       const reached = index <= activeStepIndex;
                       const isCurrent = index === activeStepIndex;
                       return (
-                        <li key={step} className="flex flex-col items-center text-center">
+                        <li
+                          key={stepLabel}
+                          className="flex flex-col items-center text-center"
+                        >
                           <div className="flex w-full items-center">
                             <span
                               className={`h-0.5 flex-1 ${
@@ -216,7 +303,7 @@ export function OrdersPage({
                             </span>
                             <span
                               className={`h-0.5 flex-1 ${
-                                index === TIMELINE_STEPS.length - 1
+                                index === stepLabels.length - 1
                                   ? 'bg-transparent'
                                   : index < activeStepIndex
                                     ? 'bg-[#15663C]'
@@ -227,16 +314,52 @@ export function OrdersPage({
                           <span
                             className={`mt-1.5 text-[10px] leading-tight sm:text-xs ${
                               reached
-                                ? 'font-semibold text-[#141A15]'
+                                ? 'font-bold text-[#141A15]'
                                 : 'font-medium text-[#78827A]'
                             }`}
                           >
-                            {t.orders.statuses[step]}
+                            {stepLabel}
                           </span>
                         </li>
                       );
                     })}
                   </ol>
+                )}
+
+                {/* Assigned Driver + 1-Tap Call Driver CTA */}
+                {(order.driverName || order.driverPhone) && !isCancelled && (
+                  <div
+                    data-testid={`order-driver-card-${order.id}`}
+                    className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
+                      <Truck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      <span>
+                        {oc.driverLabel}: {order.driverName || 'Snap Driver'}
+                      </span>
+                    </div>
+                    {order.driverPhone && (
+                      <a
+                        href={`tel:${order.driverPhone.replace(/\s+/g, '')}`}
+                        data-testid={`call-driver-btn-${order.id}`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-700 active:scale-95"
+                      >
+                        <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{oc.callDriver}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {/* Delivered Surprise Reward Scratch Card */}
+                {scratchCard && onClaimScratchCard && (
+                  <div className="mt-4">
+                    <SurpriseRewardCard
+                      language={language}
+                      card={scratchCard}
+                      onClaim={onClaimScratchCard}
+                    />
+                  </div>
                 )}
 
                 {/* Order Items */}
@@ -266,6 +389,7 @@ export function OrdersPage({
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEFEA] pt-4">
                   <p className="text-xs text-[#616B63]">
                     {order.addressText}
+                    {order.landmarkNote ? ` · ${order.landmarkNote}` : ''}
                     {order.buildingNotes ? ` · ${order.buildingNotes}` : ''}
                   </p>
                   <button
@@ -273,7 +397,10 @@ export function OrdersPage({
                     onClick={() => onOrderAgain(order)}
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--brand-primary)] bg-[#EFF6F2] px-4 text-sm font-semibold text-[var(--brand-primary)] transition-all hover:bg-[#DFEDE5] active:scale-[0.98]"
                   >
-                    <RotateCcw className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+                    <RotateCcw
+                      className="h-4 w-4 shrink-0 rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
                     <span>{t.orders.orderAgain}</span>
                   </button>
                 </div>

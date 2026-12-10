@@ -129,6 +129,44 @@ export function ReportsTab({ t, language, fallbackOrders }: ReportsTabProps) {
     [rangeOrders, bounds.startMs, bounds.endMs]
   );
 
+  const rewardMarginStats = useMemo(() => {
+    const qualified = rangeOrders.filter(
+      (o) =>
+        o.createdAtMs >= bounds.startMs &&
+        o.createdAtMs <= bounds.endMs &&
+        (o.status === 'Confirmed' || o.status === 'Bought' || o.status === 'Delivered')
+    );
+    let grossMarginIqd = 0;
+    let cashbackCostIqd = 0;
+    let deliverySubsidyIqd = 0;
+
+    for (const order of qualified) {
+      const margin =
+        typeof order.grossMarginIqd === 'number' && order.grossMarginIqd > 0
+          ? order.grossMarginIqd
+          : Math.round(order.subtotal * 0.2);
+      grossMarginIqd += margin;
+      cashbackCostIqd += Math.max(0, Math.round(order.cashbackEarned ?? 0));
+      if (order.deliveryFee === 0 && order.subtotal >= 20000) {
+        deliverySubsidyIqd += 2000;
+      }
+    }
+
+    const totalRewardCostIqd = cashbackCostIqd + deliverySubsidyIqd;
+    const sharePct =
+      grossMarginIqd > 0
+        ? Math.round((totalRewardCostIqd / grossMarginIqd) * 1000) / 10
+        : 0;
+    return {
+      grossMarginIqd,
+      cashbackCostIqd,
+      deliverySubsidyIqd,
+      totalRewardCostIqd,
+      sharePct,
+      exceedsGuardrail: sharePct > 25,
+    };
+  }, [rangeOrders, bounds.startMs, bounds.endMs]);
+
   const maxDailyRevenue = Math.max(
     1,
     ...metrics.dailySeries.map((d) => d.revenue)
@@ -267,6 +305,64 @@ export function ReportsTab({ t, language, fallbackOrders }: ReportsTabProps) {
           </p>
         </div>
       </div>
+
+      {/* Reward Cost vs. Margin Guardrail Card */}
+      <section
+        data-testid="reward-cost-vs-margin-card"
+        className={`rounded-xl border p-5 ${
+          rewardMarginStats.exceedsGuardrail
+            ? 'border-[#F2C3C1] bg-[#FFF8F8]'
+            : 'border-[#E4E7E2] bg-white'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-[#141A15]">
+              Reward Cost vs. Margin
+            </h3>
+            <p className="text-xs text-[#5B665D]">
+              Cash Bank rewards + Free Delivery subsidies vs. estimated order gross margin (25% guardrail).
+            </p>
+          </div>
+          <span
+            className={`rounded-lg px-3 py-1 text-xs font-bold tabular-nums ${
+              rewardMarginStats.exceedsGuardrail
+                ? 'bg-[#B42318] text-white'
+                : 'bg-[#EBF7F0] text-[#15663C]'
+            }`}
+          >
+            {rewardMarginStats.sharePct}% of Margin
+            {rewardMarginStats.exceedsGuardrail ? ' — Exceeds 25% Cap!' : ' — Healthy'}
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-lg border border-[#E4E7E2] bg-[#FAFBF9] p-3">
+            <p className="text-[11px] font-semibold text-[#5B665D]">Est. Gross Margin</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-[#141A15]">
+              {formatIqd(rewardMarginStats.grossMarginIqd, language)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E4E7E2] bg-[#FAFBF9] p-3">
+            <p className="text-[11px] font-semibold text-[#5B665D]">Cash Bank Earned</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-[#15663C]">
+              {formatIqd(rewardMarginStats.cashbackCostIqd, language)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E4E7E2] bg-[#FAFBF9] p-3">
+            <p className="text-[11px] font-semibold text-[#5B665D]">Free Delivery Subsidies</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-[#0F766E]">
+              {formatIqd(rewardMarginStats.deliverySubsidyIqd, language)}
+            </p>
+          </div>
+          <div className="rounded-lg border border-[#E4E7E2] bg-[#FAFBF9] p-3">
+            <p className="text-[11px] font-semibold text-[#5B665D]">Total Reward Cost</p>
+            <p className="mt-1 text-base font-bold tabular-nums text-[#141A15]">
+              {formatIqd(rewardMarginStats.totalRewardCostIqd, language)}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Status Breakdown Bar */}
       <div className="rounded-xl border border-[#E4E7E2] bg-white p-4">

@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'snap-shell-v4';
+const SHELL_CACHE = 'snap-shell-v6';
 const IMAGE_CACHE = 'snap-images-v4';
 const MAX_CACHED_IMAGES = 120;
 
@@ -8,6 +8,8 @@ const CORE_SHELL_ASSETS = [
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-512-maskable.png',
+  '/apple-touch-icon.png',
   '/badge-96.png',
 ];
 
@@ -97,7 +99,36 @@ async function handleCacheFirstImage(request) {
   }
 }
 
+async function handleNetworkFirstNavigation(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const networkResponse = await fetch(request);
+    if (
+      networkResponse &&
+      networkResponse.ok &&
+      networkResponse.type === 'basic'
+    ) {
+      void cache.put(request, networkResponse.clone()).catch(() => undefined);
+    }
+    return networkResponse;
+  } catch {
+    const cached =
+      (await cache.match(request)) ||
+      (await cache.match('/index.html')) ||
+      (await cache.match('/'));
+    if (cached) return cached;
+    return new Response('Offline', {
+      status: 503,
+      statusText: 'Offline',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+}
+
 async function handleStaleWhileRevalidateShell(request) {
+  if (request.mode === 'navigate') {
+    return handleNetworkFirstNavigation(request);
+  }
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(request);
 
@@ -123,12 +154,6 @@ async function handleStaleWhileRevalidateShell(request) {
     return networkResponse;
   }
 
-  if (request.mode === 'navigate') {
-    const offlineShell =
-      (await cache.match('/index.html')) || (await cache.match('/'));
-    if (offlineShell) return offlineShell;
-  }
-
   return new Response('Offline', {
     status: 503,
     statusText: 'Offline',
@@ -143,7 +168,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Never intercept API, Netlify functions, well-known assetlinks, OneSignal SW scope, or root SW scripts
+  // Never intercept video/audio range streaming, API, Netlify functions, well-known assetlinks, OneSignal SW scope, or root SW scripts
+  if (
+    request.destination === 'video' ||
+    request.destination === 'audio' ||
+    request.headers.has('range') ||
+    /\.(mp4|webm|mov|m4v)$/i.test(url.pathname)
+  ) {
+    return;
+  }
+
   if (
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/api/') ||

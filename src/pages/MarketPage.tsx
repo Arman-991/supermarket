@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Heart, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
-import { CatalogToolbar } from '../components/CatalogToolbar';
-import { HeroBanner } from '../components/HeroBanner';
+import {
+  AlertCircle,
+  CalendarClock,
+  ClipboardList,
+  Heart,
+  LayoutGrid,
+  MapPin,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  WifiOff,
+} from 'lucide-react';
+import { DepartmentHeroBanner } from '../components/DepartmentHeroBanner';
 import { ProductCard } from '../components/ProductCard';
+import { SavingsWalletCard } from '../components/SavingsWalletCard';
+import { StreakCard } from '../components/StreakCard';
+import { getNameByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
   AsyncStatus,
@@ -12,12 +25,23 @@ import type {
   OrderRecord,
   Product,
   ProductSection,
+  RewardRulesConfig,
   StoreSettings,
+  StreakRecord,
+  UserProfile,
+  ZoneConfig,
 } from '../types/grocery';
 import {
   buildForYouFeed,
   computePreviouslyOrderedMap,
 } from '../utils/forYouLogic';
+import {
+  DEFAULT_REWARD_RULES,
+  computeBuyAgainProducts,
+  computeMonthlySavingsIqd,
+  isSalaryWeekActive,
+  selectCappedDealBadgeIds,
+} from '../utils/rewardEngine';
 
 interface MarketPageProps {
   t: TranslationDictionary;
@@ -28,6 +52,10 @@ interface MarketPageProps {
   allActiveProducts: Product[];
   orders: OrderRecord[];
   favoriteIds: string[];
+  profile?: UserProfile | null;
+  rewardRules?: RewardRulesConfig;
+  streak?: StreakRecord | null;
+  activeZone?: ZoneConfig | null;
   selectedCategory: Category | null;
   selectedCategoryId: string;
   selectedSubcategoryId: string;
@@ -53,19 +81,74 @@ interface MarketPageProps {
   onOpenDetail: (product: Product) => void;
   onOpenCategoriesGrid: () => void;
   onOpenQuickList: () => void;
+  onOpenCart?: () => void;
 }
 
 const DISCOVERY_PAGE_SIZE = 16;
+
+const MARKET_PRO_COPY = {
+  ku: {
+    heroTitle: 'سوپەرمارکێتی ڕۆژانە',
+    heroSub: 'پێداویستی تازە بە نرخی گونجاو — گەیاندنی خێرا بۆ دەرگای ماڵت',
+    flashKicker: 'ئۆفەری تایبەت',
+    flashHeadline: 'داشکاندنی ڕاستەقینە و گەیاندنی بێبەرامبەر لە ٢٠٬٠٠٠ د.ع',
+    flashCta: 'ئۆفەرەکان ببینە',
+    buyAgainTitle: 'دووبارە کڕینەوە',
+    buyAgainSub: 'شتە دڵخوازەکانت بە یەک کرتە',
+    popularZoneTitle: (zone: string) => `باوترینەکان لە ${zone}`,
+    salaryTitle: 'پاکێجی مووچە — خواردنی مانگانە بە نرخی تایبەت',
+    salaryBody: 'پێداویستییەکانی چێشتخانە پێکەوە بکڕە و ١٬٥٠٠ د.ع بانکی کاش وەربگرە!',
+    salaryCta: 'ئۆفەرەکان ببینە',
+    allLabel: 'هەمووی',
+    listsBtn: 'لیستەکانم',
+    allCatsBtn: 'هەموو بەشەکان',
+  },
+  ar: {
+    heroTitle: 'سوبرماركت يومي طازج',
+    heroSub: 'احتياجات البيت بأسعار حقيقية وتوصيل سريع حتى باب منزلك',
+    flashKicker: 'عروض اليوم الموثّقة',
+    flashHeadline: 'تخفيضات حقيقية وتوصيل مجاني فوق 20,000 د.ع',
+    flashCta: 'تصفح العروض',
+    buyAgainTitle: 'اشترِ مجدداً',
+    buyAgainSub: 'مشترياتك المكررة بضغطة واحدة',
+    popularZoneTitle: (zone: string) => `الأكثر طلباً في ${zone}`,
+    salaryTitle: 'صندوق المؤونة الشهري — عروض أسبوع الراتب',
+    salaryBody: 'جهّز مطبخك للشهر واحصل على +1,500 د.ع كاش بنك وتوصيل مجاني!',
+    salaryCta: 'عروض التوفير',
+    allLabel: 'الكل',
+    listsBtn: 'قوائمي',
+    allCatsBtn: 'كل الأقسام',
+  },
+  en: {
+    heroTitle: 'Daily Fresh Grocery',
+    heroSub: 'Honest Erbil prices & fast doorstep delivery with Cash Bank rewards',
+    flashKicker: 'Verified Flash Deals',
+    flashHeadline: 'Real savings + Free Delivery over 20,000 IQD',
+    flashCta: 'Shop Deals',
+    buyAgainTitle: 'Buy Again',
+    buyAgainSub: 'Your past favorites in one tap',
+    popularZoneTitle: (zone: string) => `Popular in ${zone}`,
+    salaryTitle: 'Salary-Week Pantry Box Offers',
+    salaryBody: 'Stock your pantry for the month & unlock Free Delivery + 1,500 IQD Cash Bank.',
+    salaryCta: 'View Pantry Deals',
+    allLabel: 'All',
+    listsBtn: 'My Lists',
+    allCatsBtn: 'All Categories',
+  },
+} as const;
 
 export function MarketPage({
   t,
   language,
   settings,
-  banners,
   categories,
   allActiveProducts,
   orders,
   favoriteIds,
+  profile = null,
+  rewardRules = DEFAULT_REWARD_RULES,
+  streak = null,
+  activeZone = null,
   selectedCategory,
   selectedCategoryId,
   selectedSubcategoryId,
@@ -91,10 +174,13 @@ export function MarketPage({
   onOpenDetail,
   onOpenCategoriesGrid,
   onOpenQuickList,
+  onOpenCart,
 }: MarketPageProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const discoverySentinelRef = useRef<HTMLDivElement | null>(null);
   const [discoveryLimit, setDiscoveryLimit] = useState(DISCOVERY_PAGE_SIZE);
+
+  const mc = MARKET_PRO_COPY[language] ?? MARKET_PRO_COPY.ku;
 
   const isForYouMode =
     selectedCategoryId === 'all' &&
@@ -106,9 +192,46 @@ export function MarketPage({
     [allActiveProducts, visibleProducts]
   );
 
+  const cappedDealIds = useMemo(
+    () => selectCappedDealBadgeIds(sourceProducts),
+    [sourceProducts]
+  );
+
   const orderedMap = useMemo(
     () => computePreviouslyOrderedMap(orders),
     [orders]
+  );
+
+  const buyAgainProducts = useMemo(
+    () => computeBuyAgainProducts(orders, sourceProducts, 10),
+    [orders, sourceProducts]
+  );
+
+  const popularZoneProducts = useMemo(() => {
+    const zoneId = activeZone?.id || profile?.zoneId;
+    const matching = zoneId
+      ? sourceProducts.filter(
+          (p) =>
+            p.isActive &&
+            p.inStock &&
+            (!p.zoneId || p.zoneId === zoneId) &&
+            (p.showInPopular || p.section === 'popular')
+        )
+      : [];
+    const fallback = sourceProducts.filter(
+      (p) => p.isActive && p.inStock && (p.showInPopular || p.section === 'popular')
+    );
+    return (matching.length >= 4 ? matching : fallback).slice(0, 8);
+  }, [activeZone?.id, profile?.zoneId, sourceProducts]);
+
+  const savedThisMonthIqd = useMemo(
+    () => computeMonthlySavingsIqd(orders),
+    [orders]
+  );
+
+  const salaryWeekActive = useMemo(
+    () => isSalaryWeekActive(profile?.salaryDay),
+    [profile?.salaryDay]
   );
 
   const forYouFeed = useMemo(
@@ -128,14 +251,12 @@ export function MarketPage({
   const hasMoreDiscovery =
     forYouFeed.discoveryItems.length > visibleDiscoveryItems.length;
 
-  // Reset discovery batch size when returning to For You mode
   useEffect(() => {
     if (isForYouMode) {
       setDiscoveryLimit(DISCOVERY_PAGE_SIZE);
     }
   }, [isForYouMode]);
 
-  // Infinite scroll for filtered product feed
   useEffect(() => {
     if (isForYouMode || !hasMore || loadingMore) return;
     const node = sentinelRef.current;
@@ -154,7 +275,6 @@ export function MarketPage({
     return () => observer.disconnect();
   }, [hasMore, isForYouMode, loadingMore, onLoadMore]);
 
-  // Infinite scroll for For You discovery section
   useEffect(() => {
     if (!isForYouMode || !hasMoreDiscovery) return;
     const node = discoverySentinelRef.current;
@@ -174,6 +294,27 @@ export function MarketPage({
   }, [hasMoreDiscovery, isForYouMode]);
 
   const feedSwapKey = `${selectedCategoryId}:${selectedSubcategoryId}:${selectedSection}:${searchQuery.trim() ? 'q' : 'all'}`;
+  const zoneLabel = activeZone
+    ? language === 'ku'
+      ? activeZone.nameKu
+      : language === 'ar'
+        ? activeZone.nameAr
+        : activeZone.nameEn
+    : language === 'ku'
+      ? 'هەولێر'
+      : language === 'ar'
+        ? 'أربيل'
+        : 'Erbil';
+
+  const sectionTabs: Array<{ id: 'all' | ProductSection; label: string }> = [
+    { id: 'all', label: t.storefront.sections.all },
+    { id: 'deals', label: t.storefront.sections.deals },
+    { id: 'popular', label: t.storefront.sections.popular },
+    { id: 'new', label: t.storefront.sections.new },
+  ];
+
+  const streakCompleted =
+    streak?.completedOrders ?? streak?.completedOrdersInWindow ?? 0;
 
   return (
     <main className="w-full space-y-4 pt-3 sm:space-y-5 sm:pt-5">
@@ -204,36 +345,156 @@ export function MarketPage({
         </div>
       )}
 
-      {/* Hero Banners */}
-      <HeroBanner
-        t={t}
+      {/* Pro Curved Hero Banner + Overlapping Floating Search + 4-Col Pastel Tiles + Coral Red Flash Deals Spotlight */}
+      <DepartmentHeroBanner
+        departmentId="grocery"
         language={language}
-        banners={banners}
-        settings={settings}
+        title={mc.heroTitle}
+        subtitle={mc.heroSub}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        searchPlaceholder={t.storefront.searchPlaceholder}
+        clearSearchLabel={t.storefront.clearSearch}
+        categories={categories}
+        selectedCategoryId={selectedCategoryId}
         onSelectCategory={onSelectCategory}
+        allLabel={mc.allLabel}
+        spotlight={{
+          variant: 'flash',
+          kicker: mc.flashKicker,
+          headline: mc.flashHeadline,
+          ctaLabel: mc.flashCta,
+          onCtaClick: () => {
+            onSelectCategory('all');
+            onSelectSection('deals');
+          },
+        }}
       />
 
-      {/* Search, Quick List, Sections, Horizontal Peeking Category Slider & Active Category Bar */}
-      <CatalogToolbar
-        t={t}
-        language={language}
-        categories={categories}
-        homeSections={settings.homeSections}
-        lowBandwidthMode={Boolean(settings.lowBandwidthCategorySvgOnly)}
-        selectedCategory={selectedCategory}
-        selectedCategoryId={selectedCategoryId}
-        selectedSubcategoryId={selectedSubcategoryId}
-        selectedSection={selectedSection}
-        searchQuery={searchQuery}
-        visibleCount={visibleProducts.length}
-        isForYouMode={isForYouMode}
-        onSearchChange={onSearchChange}
-        onSelectCategory={onSelectCategory}
-        onSelectSubcategory={onSelectSubcategory}
-        onSelectSection={onSelectSection}
-        onOpenCategoriesGrid={onOpenCategoriesGrid}
-        onOpenQuickList={onOpenQuickList}
-      />
+      {/* Compact Section Tabs + Lists & Categories Shortcuts */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          {sectionTabs.map((tab) => {
+            const active = selectedSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectSection(tab.id)}
+                className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-extrabold transition-colors active:scale-95 ${
+                  active
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenQuickList}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 active:scale-95"
+          >
+            <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{mc.listsBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCategoriesGrid}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 active:scale-95"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{mc.allCatsBtn}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Subcategory Filter Bar when a parent category is selected */}
+      {selectedCategory && selectedCategory.subcategories.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => onSelectSubcategory('all')}
+            className={`min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold ${
+              selectedSubcategoryId === 'all'
+                ? 'bg-slate-900 text-white'
+                : 'border border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            {mc.allLabel}
+          </button>
+          {selectedCategory.subcategories.map((sub) => (
+            <button
+              key={sub.id}
+              type="button"
+              onClick={() => onSelectSubcategory(sub.id)}
+              className={`min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold ${
+                selectedSubcategoryId === sub.id
+                  ? 'bg-slate-900 text-white'
+                  : 'border border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              {getNameByLang(sub, language)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Savings Wallet Card + 3-Order Streak + Salary-Week Banner (visible on home feed) */}
+      {isForYouMode && (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <SavingsWalletCard
+              language={language}
+              savedThisMonthIqd={savedThisMonthIqd}
+              walletBalanceIqd={Math.max(0, Math.round(profile?.walletBalance ?? 0))}
+              pendingCashbackIqd={Math.max(0, Math.round(profile?.pendingCashback ?? 0))}
+              walletExpiresAtMs={profile?.walletExpiresAtMs ?? null}
+              onUseOnNextOrder={onOpenCart}
+              compact
+            />
+          </div>
+          <div className="lg:col-span-5">
+            <StreakCard
+              language={language}
+              completedOrders={streakCompleted}
+              targetOrders={rewardRules.streakTargetOrders}
+              windowDays={rewardRules.streakWindowDays}
+              bonusIqd={rewardRules.streakBonusIqd || rewardRules.streakRewardIqd}
+            />
+          </div>
+        </div>
+      )}
+
+      {isForYouMode && salaryWeekActive && (
+        <section
+          data-testid="salary-week-pantry-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 p-4 shadow-2xs"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+              <CalendarClock className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm font-extrabold text-slate-900">
+                {mc.salaryTitle}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">{mc.salaryBody}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectSection('deals')}
+            className="min-h-[40px] shrink-0 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95"
+          >
+            {mc.salaryCta}
+          </button>
+        </section>
+      )}
 
       {/* Product Feed States */}
       {status === 'loading' ? (
@@ -246,10 +507,10 @@ export function MarketPage({
               key={idx}
               className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white p-2.5"
             >
-              <div className="aspect-[4/3] w-full animate-pulse rounded-xl bg-[#ECEFEA]" />
+              <div className="aspect-square w-full animate-pulse rounded-xl bg-[#ECEFEA]" />
               <div className="mt-3 h-3 w-1/3 animate-pulse rounded bg-[#ECEFEA]" />
               <div className="mt-2 h-4 w-4/5 animate-pulse rounded bg-[#ECEFEA]" />
-              <div className="mt-4 h-12 w-full animate-pulse rounded-xl bg-[#ECEFEA]" />
+              <div className="mt-4 h-9 w-full animate-pulse rounded-xl bg-[#ECEFEA]" />
             </div>
           ))}
         </div>
@@ -276,6 +537,95 @@ export function MarketPage({
           data-testid="home-for-you-feed"
           className="animate-feed-swap space-y-5"
         >
+          {/* Horizontal "Buy Again" Strip for Returning Customers */}
+          {buyAgainProducts.length > 0 && (
+            <section
+              data-testid="buy-again-strip"
+              aria-labelledby="buy-again-heading"
+              className="space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2
+                      id="buy-again-heading"
+                      className="font-display text-sm font-extrabold text-slate-900 sm:text-base"
+                    >
+                      {mc.buyAgainTitle}
+                    </h2>
+                    <p className="text-[11px] text-slate-500">{mc.buyAgainSub}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex snap-x gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                {buyAgainProducts.map((product) => (
+                  <div key={product.id} className="w-[162px] shrink-0 snap-start sm:w-[184px]">
+                    <ProductCard
+                      product={product}
+                      categories={categories}
+                      quantity={getQuantity(product.id)}
+                      language={language}
+                      t={t}
+                      isFavorite={isFavorite(product.id)}
+                      orderedCount={orderedMap.get(product.id)?.orderCount ?? 0}
+                      allowDealBadge={cappedDealIds.has(product.id)}
+                      onToggleFavorite={onToggleFavorite}
+                      onIncrement={onIncrement}
+                      onDecrement={onDecrement}
+                      onOpenDetail={onOpenDetail}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Popular in Your Zone Strip */}
+          {popularZoneProducts.length > 0 && (
+            <section
+              data-testid="popular-zone-strip"
+              aria-labelledby="popular-zone-heading"
+              className="space-y-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2
+                  id="popular-zone-heading"
+                  className="font-display text-sm font-extrabold text-slate-900 sm:text-base"
+                >
+                  {mc.popularZoneTitle(zoneLabel)}
+                </h2>
+              </div>
+
+              <div className="flex snap-x gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                {popularZoneProducts.map((product) => (
+                  <div key={product.id} className="w-[162px] shrink-0 snap-start sm:w-[184px]">
+                    <ProductCard
+                      product={product}
+                      categories={categories}
+                      quantity={getQuantity(product.id)}
+                      language={language}
+                      t={t}
+                      isFavorite={isFavorite(product.id)}
+                      orderedCount={orderedMap.get(product.id)?.orderCount ?? 0}
+                      allowDealBadge={cappedDealIds.has(product.id)}
+                      onToggleFavorite={onToggleFavorite}
+                      onIncrement={onIncrement}
+                      onDecrement={onDecrement}
+                      onOpenDetail={onOpenDetail}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Returning / Favorited Customer Section */}
           {forYouFeed.hasPersonalItems && (
             <section
@@ -311,6 +661,7 @@ export function MarketPage({
                     t={t}
                     isFavorite={item.isFavorite}
                     orderedCount={item.orderCount}
+                    allowDealBadge={cappedDealIds.has(item.product.id)}
                     onToggleFavorite={onToggleFavorite}
                     onIncrement={onIncrement}
                     onDecrement={onDecrement}
@@ -321,7 +672,7 @@ export function MarketPage({
             </section>
           )}
 
-          {/* Discovery Section: More Popular Items (returning) OR Popular & Today's Deals (new user) */}
+          {/* Discovery Section */}
           {visibleDiscoveryItems.length > 0 ? (
             <section
               data-testid="home-discovery-section"
@@ -358,6 +709,7 @@ export function MarketPage({
                     t={t}
                     isFavorite={isFavorite(product.id)}
                     orderedCount={orderedMap.get(product.id)?.orderCount ?? 0}
+                    allowDealBadge={cappedDealIds.has(product.id)}
                     onToggleFavorite={onToggleFavorite}
                     onIncrement={onIncrement}
                     onDecrement={onDecrement}
@@ -444,6 +796,7 @@ export function MarketPage({
                 t={t}
                 isFavorite={isFavorite(product.id)}
                 orderedCount={orderedMap.get(product.id)?.orderCount ?? 0}
+                allowDealBadge={cappedDealIds.has(product.id)}
                 onToggleFavorite={onToggleFavorite}
                 onIncrement={onIncrement}
                 onDecrement={onDecrement}
@@ -452,7 +805,6 @@ export function MarketPage({
             ))}
           </div>
 
-          {/* Endless Scroll Sentinel + Load More Button */}
           <div ref={sentinelRef} className="flex flex-col items-center pt-4">
             {hasMore ? (
               <button

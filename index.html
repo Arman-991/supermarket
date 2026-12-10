@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Bazar Fresh — Daily Neighborhood Groceries</title>
+    <title>Snap Market — Daily Neighborhood Delivery</title>
     <meta
       name="description"
-      content="Neighborhood fresh grocery delivery in Kurdish Sorani, Arabic, and English."
+      content="Fast neighborhood grocery and multi-department delivery across Erbil in Kurdish Sorani, Arabic, and English."
     />
-    <meta property="og:title" content="Bazar Fresh — Daily Neighborhood Groceries" />
+    <meta property="og:title" content="Snap Market — Daily Neighborhood Delivery" />
     <meta
       property="og:description"
-      content="Neighborhood fresh grocery delivery in Kurdish Sorani, Arabic, and English."
+      content="Fast neighborhood grocery and multi-department delivery across Erbil in Kurdish Sorani, Arabic, and English."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -21,23 +21,49 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Snap Market" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
+      window.__ONESIGNAL_INLINE_INIT__ = true;
       window.OneSignalDeferred = window.OneSignalDeferred || [];
-      OneSignalDeferred.push(async function(OneSignal) {
+      window.OneSignalDeferred.push(async function(OneSignal) {
         await OneSignal.init({
           appId: "808d45e0-d4ca-4f4f-833a-de863fedc127",
         });
       });
+      (function () {
+        var loaded = false;
+        function loadOneSignalSdk() {
+          if (loaded) return;
+          loaded = true;
+          var s = document.createElement('script');
+          s.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+          s.defer = true;
+          document.head.appendChild(s);
+        }
+        if (document.readyState === 'complete') {
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(loadOneSignalSdk, { timeout: 2500 });
+          } else {
+            setTimeout(loadOneSignalSdk, 1200);
+          }
+        } else {
+          window.addEventListener('load', function () {
+            if ('requestIdleCallback' in window) {
+              window.requestIdleCallback(loadOneSignalSdk, { timeout: 2500 });
+            } else {
+              setTimeout(loadOneSignalSdk, 1200);
+            }
+          }, { once: true });
+        }
+      })();
     </script>
   </head>
   <body class="bg-[#F6F7F5] text-[#141A15] antialiased selection:bg-[#15663C]/15 selection:text-[#105230]">

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { APP_CONFIG } from '../config/appConfig';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -31,7 +32,7 @@ export class ErrorBoundary extends React.Component<
               Something went wrong
             </h1>
             <p className="mt-2 text-sm text-[#566058]">
-              Please reload the page to reconnect to Bazar Fresh.
+              Please reload the page to reconnect to {APP_CONFIG.brandName}.
             </p>
             <button
               type="button"

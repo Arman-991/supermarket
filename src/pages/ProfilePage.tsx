@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   BellRing,
+  CalendarClock,
   CheckCircle2,
   ExternalLink,
   Globe,
@@ -12,24 +13,40 @@ import {
   Phone,
   ShieldCheck,
 } from 'lucide-react';
+import { InstallAppPrompt } from '../components/InstallAppPrompt';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
 import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
-import { InstallAppPrompt } from '../components/InstallAppPrompt';
+import { ReferralShareButton } from '../components/ReferralShareButton';
+import { SavingsWalletCard } from '../components/SavingsWalletCard';
+import { StreakCard } from '../components/StreakCard';
+import { APP_CONFIG } from '../config/appConfig';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
+import type { TranslationDictionary } from '../i18n/translations';
 import {
   fetchMedianOneSignalInfo,
   isMedianApp,
   syncMedianPushWithUser,
 } from '../lib/medianPush';
-import type { TranslationDictionary } from '../i18n/translations';
 import type {
+  CityConfig,
   ContactLinkItem,
   GpsCoordinates,
   Language,
+  OrderRecord,
   ProfileFormInput,
   ProfileValidationErrors,
+  RewardRulesConfig,
+  StreakRecord,
   UserProfile,
+  ZoneConfig,
 } from '../types/grocery';
+import {
+  DEFAULT_CITIES,
+  DEFAULT_REWARD_RULES,
+  DEFAULT_ZONES,
+  computeMonthlySavingsIqd,
+  generateUserReferralCode,
+} from '../utils/rewardEngine';
 import {
   createSecretTapTracker,
   navigateAppRoute,
@@ -47,14 +64,62 @@ interface ProfilePageProps {
   contactLinks: ContactLinkItem[];
   lifetimeSavings: number;
   deliveredOrderCount: number;
+  orders?: OrderRecord[];
+  rewardRules?: RewardRulesConfig;
+  streak?: StreakRecord | null;
+  cities?: CityConfig[];
+  zones?: ZoneConfig[];
   browserAlertStatus: BrowserAlertStatus;
   onToggleBrowserAlerts: () => Promise<void>;
   onSaveProfile: (input: ProfileFormInput) => Promise<void>;
+  onSaveRetentionPrefs?: (prefs: {
+    salaryDay?: number | null;
+    cityId?: string;
+    zoneId?: string;
+    whatsappOptIn?: boolean;
+  }) => Promise<void>;
+  onUseWalletNextOrder?: () => void;
   onLogoutReset: () => Promise<void>;
   onOpenAdminPanel?: () => void;
 }
 
 const LANGUAGES: Language[] = ['ku', 'ar', 'en'];
+
+const PROFILE_PRO_COPY = {
+  ku: {
+    prefsTitle: 'شار، گەڕەک و ڕۆژی مووچە',
+    cityLabel: 'شار',
+    zoneLabel: 'گەڕەک / ناوچە',
+    salaryLabel: 'ڕۆژی وەرگرتنی مووچە (بۆ پاکێجی تایبەتی هەفتەی مووچە)',
+    salaryNone: 'دیاری نەکراوە',
+    salaryDayPrefix: 'ڕۆژی',
+    whatsappOptInLabel: 'پسوڵەی داواکاری و دۆخی گەیاندن لە واتساپ وەربگرە',
+    savePrefsBtn: 'هەڵگرتنی ڕێکخستنەکان',
+    prefsSaved: 'ڕێکخستنەکان هەڵگیران!',
+  },
+  ar: {
+    prefsTitle: 'المدينة، المنطقة ويوم الراتب',
+    cityLabel: 'المدينة',
+    zoneLabel: 'الحي / المنطقة',
+    salaryLabel: 'يوم استلام الراتب (لعروض صندوق المؤونة الشهري)',
+    salaryNone: 'غير محدد',
+    salaryDayPrefix: 'يوم',
+    whatsappOptInLabel: 'إرسال إيصالات الطلبات وتحديثات التوصيل عبر واتساب',
+    savePrefsBtn: 'حفظ الإعدادات',
+    prefsSaved: 'تم حفظ الإعدادات!',
+  },
+  en: {
+    prefsTitle: 'City, Zone & Salary-Week Preferences',
+    cityLabel: 'City',
+    zoneLabel: 'Delivery Zone',
+    salaryLabel: 'Monthly Salary Day (unlocks Salary-Week Pantry Box offers)',
+    salaryNone: 'Not set',
+    salaryDayPrefix: 'Day',
+    whatsappOptInLabel: 'Receive transactional WhatsApp order receipts & updates',
+    savePrefsBtn: 'Save Preferences',
+    prefsSaved: 'Preferences saved!',
+  },
+} as const;
 
 function getContactLabel(link: ContactLinkItem, lang: Language): string {
   if (lang === 'ku') return link.labelKu || link.labelEn;
@@ -73,9 +138,16 @@ export function ProfilePage({
   contactLinks,
   lifetimeSavings,
   deliveredOrderCount,
+  orders = [],
+  rewardRules = DEFAULT_REWARD_RULES,
+  streak = null,
+  cities = DEFAULT_CITIES,
+  zones = DEFAULT_ZONES,
   browserAlertStatus,
   onToggleBrowserAlerts,
   onSaveProfile,
+  onSaveRetentionPrefs,
+  onUseWalletNextOrder,
   onLogoutReset,
   onOpenAdminPanel,
 }: ProfilePageProps) {
@@ -93,12 +165,38 @@ export function ProfilePage({
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  const [cityId, setCityId] = useState(profile?.cityId || APP_CONFIG.defaultCityId);
+  const [zoneId, setZoneId] = useState(profile?.zoneId || APP_CONFIG.defaultZoneId);
+  const [salaryDay, setSalaryDay] = useState<number | ''>(profile?.salaryDay ?? '');
+  const [whatsappOptIn, setWhatsappOptIn] = useState<boolean>(
+    profile?.whatsappOptIn ?? true
+  );
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefsSaved, setPrefsSaved] = useState(false);
+
   const [medianBusy, setMedianBusy] = useState(false);
   const [medianEnabledNotice, setMedianEnabledNotice] = useState(false);
   const [medianSubscriptionId, setMedianSubscriptionId] = useState<string | null>(
     profile?.onesignalSubscriptionId ?? null
   );
   const runningInMedian = isMedianApp();
+  const pc = PROFILE_PRO_COPY[language] ?? PROFILE_PRO_COPY.ku;
+
+  const savedThisMonthIqd = useMemo(
+    () => computeMonthlySavingsIqd(orders),
+    [orders]
+  );
+
+  const referralCode = useMemo(
+    () => profile?.referralCode || generateUserReferralCode(uid || 'ERBIL1'),
+    [profile?.referralCode, uid]
+  );
+
+  const filteredZones = useMemo(
+    () => zones.filter((z) => z.isActive && z.cityId === cityId),
+    [cityId, zones]
+  );
 
   useEffect(() => {
     if (profile?.onesignalSubscriptionId) {
@@ -147,6 +245,10 @@ export function ProfilePage({
     setBuildingNotes(profile.buildingNotes);
     setGps(profile.gps);
     setGpsStatus(profile.gps ? 'captured' : 'idle');
+    if (profile.cityId) setCityId(profile.cityId);
+    if (profile.zoneId) setZoneId(profile.zoneId);
+    if (profile.salaryDay !== undefined) setSalaryDay(profile.salaryDay ?? '');
+    if (typeof profile.whatsappOptIn === 'boolean') setWhatsappOptIn(profile.whatsappOptIn);
   }, [profile]);
 
   const handleLocateGps = () => {
@@ -194,9 +296,30 @@ export function ProfilePage({
     }
   };
 
+  const handleSavePrefs = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onSaveRetentionPrefs) return;
+    setPrefsSaving(true);
+    setPrefsSaved(false);
+    try {
+      await onSaveRetentionPrefs({
+        cityId,
+        zoneId,
+        salaryDay: salaryDay === '' ? null : Number(salaryDay),
+        whatsappOptIn,
+      });
+      setPrefsSaved(true);
+    } finally {
+      setPrefsSaving(false);
+    }
+  };
+
   const visibleContacts = [...contactLinks]
     .filter((link) => link.visible && link.url.trim().length > 0)
     .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const streakCompleted =
+    streak?.completedOrders ?? streak?.completedOrdersInWindow ?? 0;
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 pt-4 pb-6 sm:space-y-5 sm:pt-6">
@@ -282,11 +405,167 @@ export function ProfilePage({
         )}
       </div>
 
+      {/* Spendable Cash Bank Wallet + 3-Order Streak + 1-Tap WhatsApp Referral */}
+      <SavingsWalletCard
+        language={language}
+        savedThisMonthIqd={savedThisMonthIqd}
+        walletBalanceIqd={Math.max(0, Math.round(profile?.walletBalance ?? 0))}
+        pendingCashbackIqd={Math.max(0, Math.round(profile?.pendingCashback ?? 0))}
+        walletExpiresAtMs={profile?.walletExpiresAtMs ?? null}
+        onUseOnNextOrder={onUseWalletNextOrder}
+      />
+
+      <StreakCard
+        language={language}
+        completedOrders={streakCompleted}
+        targetOrders={rewardRules.streakTargetOrders}
+        windowDays={rewardRules.streakWindowDays}
+        bonusIqd={rewardRules.streakBonusIqd || rewardRules.streakRewardIqd}
+      />
+
+      <ReferralShareButton
+        language={language}
+        referralCode={referralCode}
+        bonusIqd={rewardRules.referralBonusIqd || rewardRules.referralRewardIqd}
+      />
+
       <LifetimeSavingsCard
         lifetimeSavings={lifetimeSavings}
         deliveredOrderCount={deliveredOrderCount}
         t={t}
       />
+
+      {/* City, Zone, Salary Day & WhatsApp Transactional Opt-in */}
+      {onSaveRetentionPrefs && (
+        <form
+          onSubmit={handleSavePrefs}
+          data-testid="profile-retention-prefs-form"
+          className="space-y-3.5 rounded-2xl border border-[#E5E7E4] bg-white p-5"
+        >
+          <div className="flex items-center gap-2">
+            <CalendarClock className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-[#141A15]">
+              {pc.prefsTitle}
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="profile-city"
+                className="block text-xs font-semibold text-[#3F4841]"
+              >
+                {pc.cityLabel}
+              </label>
+              <select
+                id="profile-city"
+                value={cityId}
+                onChange={(e) => {
+                  setCityId(e.target.value);
+                  setPrefsSaved(false);
+                }}
+                className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm text-[#141A15] focus:border-emerald-600 focus:outline-none"
+              >
+                {cities
+                  .filter((c) => c.isActive)
+                  .map((city) => (
+                    <option key={city.id} value={city.id}>
+                      {language === 'ku'
+                        ? city.nameKu
+                        : language === 'ar'
+                          ? city.nameAr
+                          : city.nameEn}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-zone"
+                className="block text-xs font-semibold text-[#3F4841]"
+              >
+                {pc.zoneLabel}
+              </label>
+              <select
+                id="profile-zone"
+                value={zoneId}
+                onChange={(e) => {
+                  setZoneId(e.target.value);
+                  setPrefsSaved(false);
+                }}
+                className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm text-[#141A15] focus:border-emerald-600 focus:outline-none"
+              >
+                {filteredZones.map((zone) => (
+                  <option key={zone.id} value={zone.id}>
+                    {language === 'ku'
+                      ? zone.nameKu
+                      : language === 'ar'
+                        ? zone.nameAr
+                        : zone.nameEn}{' '}
+                    (~{zone.etaMinutes}m)
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="profile-salary-day"
+              className="block text-xs font-semibold text-[#3F4841]"
+            >
+              {pc.salaryLabel}
+            </label>
+            <select
+              id="profile-salary-day"
+              data-testid="profile-salary-day-select"
+              value={salaryDay}
+              onChange={(e) => {
+                setSalaryDay(e.target.value ? Number(e.target.value) : '');
+                setPrefsSaved(false);
+              }}
+              className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm text-[#141A15] focus:border-emerald-600 focus:outline-none"
+            >
+              <option value="">{pc.salaryNone}</option>
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                <option key={day} value={day}>
+                  {pc.salaryDayPrefix} {day}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              checked={whatsappOptIn}
+              onChange={(e) => {
+                setWhatsappOptIn(e.target.checked);
+                setPrefsSaved(false);
+              }}
+              className="h-4 w-4 rounded accent-emerald-600"
+            />
+            <span>{pc.whatsappOptInLabel}</span>
+          </label>
+
+          {prefsSaved && (
+            <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>{pc.prefsSaved}</span>
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={prefsSaving}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-60"
+          >
+            {prefsSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+            <span>{pc.savePrefsBtn}</span>
+          </button>
+        </form>
+      )}
 
       {/* Language Selection Card */}
       <section className="rounded-2xl border border-[#E5E7E4] bg-white p-5">
@@ -514,7 +793,7 @@ export function ProfilePage({
         <p className="text-xs text-[#78827A]">{t.profile.logoutConfirmHint}</p>
       </form>
 
-      {/* Contact & Social Buttons (CMS managed by Store Owner) */}
+      {/* Contact & Social Buttons */}
       {visibleContacts.length > 0 && (
         <section className="space-y-3 rounded-2xl border border-[#E5E7E4] bg-white p-5">
           <h2 className="font-display text-sm font-bold text-[#141A15]">
@@ -563,7 +842,7 @@ export function ProfilePage({
         </section>
       )}
 
-      {/* Verified Admin One-Tap Shortcut (NEVER rendered for customers or anonymous users) */}
+      {/* Verified Admin One-Tap Shortcut */}
       {isVerifiedAdmin && (
         <section className="rounded-2xl border border-[#CBE7D5] bg-[#F2FBF5] p-4">
           <button
@@ -596,7 +875,7 @@ export function ProfilePage({
         <InstallAppPrompt language={language} variant="profile" />
       </section>
 
-      {/* Subtle Version Footer (Secret 5-tap within 3s opens /admin inside Median APK) */}
+      {/* Subtle Version Footer */}
       <div className="pb-2 pt-1 text-center">
         <button
           type="button"

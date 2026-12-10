@@ -112,7 +112,7 @@ export function AdminUsersTab({
               type="email"
               dir="ltr"
               required
-              placeholder="staff@bazarfresh.iq"
+              placeholder="staff@snapmarket.iq"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"

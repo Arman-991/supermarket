@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../config/appConfig';
 import type { Language, OrderStatus, TextDirection } from '../types/grocery';
 
 export interface TranslationDictionary {
@@ -296,11 +297,11 @@ export const HTML_LANG_CODE: Record<Language, string> = {
 
 export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
   ku: {
-    brandName: 'بازاڕ فرێش',
+    brandName: APP_CONFIG.brandName,
     nav: {
       market: 'سوپەرمارکێت',
       categories: 'بەشەکان',
-      deals: 'داشکاندن',
+      deals: 'لیستەکان',
       orders: 'داواکارییەکان',
       profile: 'پڕۆفایل',
       cart: 'سەبەتە',
@@ -312,7 +313,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     onboarding: {
       kicker: 'سوپەرمارکێتی هەولێر · گەیاندنی خێرا',
-      title: 'بەخێربێیت بۆ بازاڕ فرێش',
+      title: `بەخێربێیت بۆ ${APP_CONFIG.brandName}`,
       subtitle:
         'یەک جار زانیارییەکانت تۆمار بکە بێ وشەی نهێنی و بێ کۆدی SMS. هەموو کات پارەدان لە کاتی گەیشتندایە.',
       fullNameLabel: 'ناوی تەواو',
@@ -600,15 +601,15 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     footer: {
       tagline: 'سوپەرمارکێتی ڕۆژانەی هەولێر بە نرخی گونجاو و پارەدان لە کاتی گەیشتن.',
-      copyright: '© ٢٠٢٦ بازاڕ فرێش',
+      copyright: `© ٢٠٢٦ ${APP_CONFIG.brandName}`,
     },
   },
   ar: {
-    brandName: 'بازار فريش',
+    brandName: APP_CONFIG.brandName,
     nav: {
       market: 'السوبرماركت',
       categories: 'الأقسام',
-      deals: 'العروض',
+      deals: 'القوائم',
       orders: 'طلباتي',
       profile: 'حسابي',
       cart: 'السلة',
@@ -620,7 +621,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     onboarding: {
       kicker: 'سوبرماركت أربيل · توصيل سريع',
-      title: 'أهلاً بك في بازار فريش',
+      title: `أهلاً بك في ${APP_CONFIG.brandName}`,
       subtitle:
         'سجّل بياناتك مرة واحدة بدون كلمة مرور أو رمز SMS. الدفع دائماً نقداً عند الاستلام.',
       fullNameLabel: 'الاسم الكامل',
@@ -908,15 +909,15 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     footer: {
       tagline: 'سوبرماركت أربيل اليومي بأسعار أقل من السوق والدفع عند الاستلام.',
-      copyright: '© 2026 بازار فريش',
+      copyright: `© 2026 ${APP_CONFIG.brandName}`,
     },
   },
   en: {
-    brandName: 'Bazar Fresh',
+    brandName: APP_CONFIG.brandName,
     nav: {
       market: 'Market',
       categories: 'Categories',
-      deals: 'Deals',
+      deals: 'Lists',
       orders: 'Orders',
       profile: 'Profile',
       cart: 'Cart',
@@ -928,7 +929,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     onboarding: {
       kicker: 'Erbil Supermarket · Fast Delivery',
-      title: 'Welcome to Bazar Fresh',
+      title: `Welcome to ${APP_CONFIG.brandName}`,
       subtitle:
         'Set up your delivery details once — no passwords, no SMS codes. Always Cash on Delivery.',
       fullNameLabel: 'Full name',
@@ -1216,7 +1217,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     },
     footer: {
       tagline: 'Daily Erbil neighborhood supermarket with transparent savings and Cash on Delivery.',
-      copyright: '© 2026 Bazar Fresh',
+      copyright: `© 2026 ${APP_CONFIG.brandName}`,
     },
   },
 };

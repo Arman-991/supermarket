@@ -761,6 +761,131 @@
         }
       },
       "required": ["lastExcelBackupAt", "lastExcelBackupBy"]
+    },
+    "RewardRules": {
+      "title": "RewardRules",
+      "description": "Owner-editable Cash Bank cashback rates, 3-tier cart milestones, 3-order streak bonus, referral bonus, surprise scratch card rules, and profit guardrail (settings/rewardRules).",
+      "type": "object",
+      "properties": {
+        "minOrderIqd": { "type": "number" },
+        "freeDeliveryThresholdIqd": { "type": "number" },
+        "bonusTierThresholdIqd": { "type": "number" },
+        "bonusTierCashbackIqd": { "type": "number" },
+        "defaultDeliveryFeeIqd": { "type": "number" },
+        "baseCashbackRate": { "type": "number" },
+        "maxRedeemPercent": { "type": "number" },
+        "cashbackExpiryDays": { "type": "number" },
+        "streakTargetOrders": { "type": "number" },
+        "streakWindowDays": { "type": "number" },
+        "streakBonusIqd": { "type": "number" },
+        "referralBonusIqd": { "type": "number" },
+        "surpriseMinOrderIqd": { "type": "number" },
+        "surpriseExpiryDays": { "type": "number" },
+        "maxRewardShareOfMargin": { "type": "number" }
+      }
+    },
+    "City": {
+      "title": "City",
+      "description": "Multi-city rollout city configuration (Erbil active, Sulaymaniyah/Duhok/Baghdad ready).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "nameKu": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "nameKu", "nameAr", "nameEn", "isActive"]
+    },
+    "Zone": {
+      "title": "Zone",
+      "description": "Neighborhood delivery zone with custom delivery fee and ETA in minutes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "cityId": { "type": "string" },
+        "nameKu": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "deliveryFeeIqd": { "type": "number" },
+        "etaMinutes": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "cityId", "nameKu", "nameAr", "nameEn", "deliveryFeeIqd", "etaMinutes", "isActive"]
+    },
+    "CashBankLedger": {
+      "title": "CashBankLedger",
+      "description": "Append-only ledger of Cash Bank earnings, redemptions, streak bonuses, scratch cards, referrals, and cancel refunds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "type": { "type": "string" },
+        "amountIqd": { "type": "number" },
+        "balanceAfterIqd": { "type": "number" }
+      },
+      "required": ["userId", "type", "amountIqd", "balanceAfterIqd"]
+    },
+    "SavingsLedger": {
+      "title": "SavingsLedger",
+      "description": "Append-only record of verified per-order price savings and cashback earned.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "savingsIqd": { "type": "number" },
+        "cashbackIqd": { "type": "number" }
+      },
+      "required": ["userId", "orderId", "savingsIqd", "cashbackIqd"]
+    },
+    "Streak": {
+      "title": "Streak",
+      "description": "Per-customer 3-order / 14-day loyalty streak progress.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "completedOrdersInWindow": { "type": "number" },
+        "windowStartedAtMs": { "type": "number" }
+      },
+      "required": ["userId", "completedOrdersInWindow", "windowStartedAtMs"]
+    },
+    "ScratchCard": {
+      "title": "ScratchCard",
+      "description": "Server-drawn post-delivery surprise reward card (500-1,500 IQD or Free Delivery, valid 7 days).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "type": { "type": "string" },
+        "amountIqd": { "type": "number" },
+        "revealed": { "type": "boolean" },
+        "claimed": { "type": "boolean" },
+        "expiresAtMs": { "type": "number" }
+      },
+      "required": ["id", "userId", "orderId", "type", "amountIqd", "revealed", "claimed", "expiresAtMs"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Give 1,500 IQD, Get 1,500 IQD referral record released after referee first delivered order.",
+      "type": "object",
+      "properties": {
+        "referrerCode": { "type": "string" },
+        "refereeUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "credited"] }
+      },
+      "required": ["referrerCode", "refereeUid", "status"]
+    },
+    "WhatsappOptIn": {
+      "title": "WhatsappOptIn",
+      "description": "Explicit customer opt-in for transactional WhatsApp order receipts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "phoneNormalized": { "type": "string" },
+        "optedIn": { "type": "boolean" }
+      },
+      "required": ["uid", "phoneNormalized", "optedIn"]
     }
   },
   "firestore": {
@@ -770,7 +895,15 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules)."
+    },
+    "/cities/{cityId}": {
+      "schema": { "$ref": "#/entities/City" },
+      "description": "Multi-city configuration for Erbil and expansion cities."
+    },
+    "/zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/Zone" },
+      "description": "Delivery zones per city with custom delivery fees and ETAs."
     },
     "/cms/{docId}": {
       "schema": { "$ref": "#/entities/CmsTranslations" },
@@ -790,15 +923,39 @@
     },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Customer profile, delivery location, language preference, and synced cart."
+      "description": "Customer profile, delivery location, language preference, Cash Bank wallet, saved lists, and synced cart."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Cash-on-Delivery grocery orders."
+      "description": "Cash-on-Delivery multi-department orders with delivery slot, Cash Bank redemption, and driver info."
     },
     "/orders/{orderId}/adminNotes/{noteId}": {
       "schema": { "$ref": "#/entities/OrderAdminNote" },
       "description": "Internal admin-only staff notes for orders."
+    },
+    "/cashBankLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/CashBankLedger" },
+      "description": "Append-only Cash Bank wallet transaction ledger."
+    },
+    "/savingsLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/SavingsLedger" },
+      "description": "Append-only verified savings & cashback ledger."
+    },
+    "/streaks/{uid}": {
+      "schema": { "$ref": "#/entities/Streak" },
+      "description": "Per-customer 3-order / 14-day streak progress."
+    },
+    "/scratchCards/{cardId}": {
+      "schema": { "$ref": "#/entities/ScratchCard" },
+      "description": "Server-drawn post-delivery surprise reward scratch cards."
+    },
+    "/referrals/{refId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Customer referral attribution records."
+    },
+    "/whatsappOptins/{uid}": {
+      "schema": { "$ref": "#/entities/WhatsappOptIn" },
+      "description": "Explicit transactional WhatsApp opt-in consent."
     },
     "/blockedPhones/{phoneNormalized}": {
       "schema": { "$ref": "#/entities/BlockedPhone" },

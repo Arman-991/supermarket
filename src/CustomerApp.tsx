@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
-import { CartDrawer } from './components/CartDrawer';
 import {
-  DeliveredThankYouModal,
-  type DeliveredThankYouPayload,
-} from './components/DeliveredThankYouModal';
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { CheckCircle2, X } from 'lucide-react';
+import type { CheckoutSubmissionOptions } from './components/CartDrawer';
+import type { DeliveredThankYouPayload } from './components/DeliveredThankYouModal';
 import { FloatingBasketFAB } from './components/FloatingBasketFAB';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -16,7 +21,6 @@ import {
   OrderStatusBanner,
   type ActiveOrderAlert,
 } from './components/OrderStatusBanner';
-import { ProductDetailModal } from './components/ProductDetailModal';
 import { RadialDepartmentHub } from './components/RadialDepartmentHub';
 import { CartProvider, useCartContext } from './context/CartContext';
 import { DEPARTMENT_DEFAULT_IMAGES } from './data/departmentAssets';
@@ -27,21 +31,24 @@ import { useFavorites } from './hooks/useFavorites';
 import { useLanguage } from './hooks/useLanguage';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useOrders } from './hooks/useOrders';
-import { CategoriesPage } from './pages/CategoriesPage';
-import { DepartmentStorefrontPage } from './pages/DepartmentStorefrontPage';
-import { MarketPage } from './pages/MarketPage';
-import { OrdersPage } from './pages/OrdersPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { QuickShoppingListPage } from './pages/QuickShoppingListPage';
 import { syncMedianPushWithUser } from './lib/medianPush';
 import {
   attachOneSignalPushToActiveOrders,
   attachPushSubscriptionToActiveOrders,
   attachWebPushTokenToActiveOrders,
+  claimScratchCardReward,
   fetchAdminRecord,
+  fetchCitiesAndZones,
+  fetchRewardRules,
+  fetchUserRewardsSnapshot,
+  loadCachedSavedLists,
+  recordPendingReferral,
   saveUserFcmToken,
   saveUserOneSignalPushState,
+  saveUserRetentionPrefs,
+  saveUserSavedLists,
   saveUserWebPushToken,
+  type UserRewardsSnapshot,
 } from './services/firestoreService';
 import {
   buildDepartmentDeliveredMessage,
@@ -56,6 +63,52 @@ import {
   registerNativeBackButtonHandler,
 } from './utils/nativeApp';
 import {
+  DEFAULT_CITIES,
+  DEFAULT_REWARD_RULES,
+  DEFAULT_ZONES,
+} from './utils/rewardEngine';
+
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
+);
+const DeliveredThankYouModal = lazy(() =>
+  import('./components/DeliveredThankYouModal').then((m) => ({
+    default: m.DeliveredThankYouModal,
+  }))
+);
+const OrderCompleteScreen = lazy(() =>
+  import('./components/OrderCompleteScreen').then((m) => ({
+    default: m.OrderCompleteScreen,
+  }))
+);
+const ProductDetailModal = lazy(() =>
+  import('./components/ProductDetailModal').then((m) => ({
+    default: m.ProductDetailModal,
+  }))
+);
+const MarketPage = lazy(() =>
+  import('./pages/MarketPage').then((m) => ({ default: m.MarketPage }))
+);
+const CategoriesPage = lazy(() =>
+  import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
+);
+const DepartmentStorefrontPage = lazy(() =>
+  import('./pages/DepartmentStorefrontPage').then((m) => ({
+    default: m.DepartmentStorefrontPage,
+  }))
+);
+const OrdersPage = lazy(() =>
+  import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const QuickShoppingListPage = lazy(() =>
+  import('./pages/QuickShoppingListPage').then((m) => ({
+    default: m.QuickShoppingListPage,
+  }))
+);
+import {
   initOneSignalWebPush,
   loginOneSignalUser,
 } from './utils/oneSignalPush';
@@ -66,6 +119,7 @@ import {
 } from './utils/themeColor';
 import type {
   AppView,
+  CityConfig,
   CustomerNotificationItem,
   DepartmentId,
   Language,
@@ -73,6 +127,10 @@ import type {
   OrderStatus,
   Product,
   ProfileFormInput,
+  RewardRulesConfig,
+  SavedWeeklyList,
+  SurpriseScratchCard,
+  ZoneConfig,
 } from './types/grocery';
 import type { TranslationDictionary } from './i18n/translations';
 import {
@@ -239,6 +297,7 @@ function CustomerAppShell({
       const viewParam = params.get('view') || params.get('tab');
       if (viewParam === 'orders') return 'orders';
       if (viewParam === 'categories') return 'categories';
+      if (viewParam === 'quicklist' || viewParam === 'lists') return 'quicklist';
       if (viewParam === 'profile') return 'profile';
     }
     return 'market';
@@ -266,11 +325,81 @@ function CustomerAppShell({
   const [nativeFcmToken, setNativeFcmToken] = useState<string | null>(() =>
     getCachedNativeFcmToken()
   );
+  const [rewardRules, setRewardRules] = useState<RewardRulesConfig>(
+    DEFAULT_REWARD_RULES
+  );
+  const [cities, setCities] = useState<CityConfig[]>(DEFAULT_CITIES);
+  const [zones, setZones] = useState<ZoneConfig[]>(DEFAULT_ZONES);
+  const [rewardsSnapshot, setRewardsSnapshot] = useState<UserRewardsSnapshot>({
+    streak: null,
+    scratchCards: [],
+    ledger: [],
+    savingsLedger: [],
+    referrals: [],
+  });
+  const [savedLists, setSavedLists] = useState<SavedWeeklyList[]>(() =>
+    loadCachedSavedLists()
+  );
+  const [orderCompleteOrder, setOrderCompleteOrder] =
+    useState<OrderRecord | null>(null);
+  const [pendingRefCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const ref = new URLSearchParams(window.location.search).get('ref');
+    return ref && ref.trim().length >= 4 ? ref.trim().toUpperCase() : null;
+  });
 
   useEffect(() => {
     setDeptSearchQuery('');
     syncDocumentThemeColor(getDepartmentThemeColor(activeDepartment));
   }, [activeDepartment]);
+
+  // Load Reward Rules & Multi-City/Zones config (non-blocking)
+  useEffect(() => {
+    let active = true;
+    void fetchRewardRules().then((rules) => {
+      if (active) setRewardRules(rules);
+    });
+    void fetchCitiesAndZones().then((res) => {
+      if (active) {
+        setCities(res.cities);
+        setZones(res.zones);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load customer rewards snapshot (streak, scratch cards, ledger) & sync saved lists
+  useEffect(() => {
+    const uid = authProfile.user?.uid;
+    if (!uid) return;
+    let active = true;
+    void fetchUserRewardsSnapshot(uid).then((snap) => {
+      if (active) setRewardsSnapshot(snap);
+    });
+    if (pendingRefCode) {
+      void recordPendingReferral(uid, pendingRefCode);
+    }
+    return () => {
+      active = false;
+    };
+  }, [authProfile.user?.uid, ordersHook.orders.length, pendingRefCode]);
+
+  useEffect(() => {
+    if (authProfile.profile?.savedLists && authProfile.profile.savedLists.length > 0) {
+      setSavedLists(authProfile.profile.savedLists);
+    }
+  }, [authProfile.profile?.savedLists]);
+
+  const activeZone = useMemo(() => {
+    const zid = authProfile.profile?.zoneId;
+    return (
+      zones.find((z) => z.id === zid) ??
+      zones.find((z) => z.isActive) ??
+      DEFAULT_ZONES[0]
+    );
+  }, [authProfile.profile?.zoneId, zones]);
 
   const prevOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null);
   const clearedOrderIdsRef = useRef<Set<string>>(
@@ -962,45 +1091,105 @@ function CustomerAppShell({
     }
   }, []);
 
-  const handlePlaceOrder = useCallback(async () => {
-    ordersHook.clearSubmitError();
-    const {
-      pushSubscription,
-      webPushToken,
-      oneSignalSubscriptionId,
-      pushEnabled,
-    } = await browserAlerts.ensureSubscriptionOnOrderSubmit();
-    const created = await ordersHook.placeOrder({
-      profile: authProfile.profile,
-      lines: cart.lines,
-      settings: catalog.settings,
-      departmentId: activeDepartment ?? 'grocery',
-      pushSubscription,
-      customerPushToken: webPushToken,
-      pushEnabled,
-      oneSignalSubscriptionId,
-    });
-    if (created) {
-      clearedOrderIdsRef.current.add(created.id);
-      persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [created.id]);
-      cart.clearCart();
-      setConfirmedOrder(created);
-      browserAlerts.sendBrowserNotification(
-        t.confirmation.title,
-        `${created.orderNumber} — ${t.confirmation.callNotice}`,
-        `order-placed-${created.id}`
+  const handleSaveLists = useCallback(
+    (nextLists: SavedWeeklyList[]) => {
+      setSavedLists(nextLists);
+      void saveUserSavedLists(
+        authProfile.user?.uid ?? null,
+        nextLists,
+        Boolean(authProfile.profile)
       );
-    }
-  }, [
-    activeDepartment,
-    authProfile.profile,
-    browserAlerts,
-    cart,
-    catalog.settings,
-    ordersHook,
-    t.confirmation.callNotice,
-    t.confirmation.title,
-  ]);
+    },
+    [authProfile.profile, authProfile.user?.uid]
+  );
+
+  const handleSaveRetentionPrefs = useCallback(
+    async (prefs: {
+      salaryDay?: number | null;
+      cityId?: string;
+      zoneId?: string;
+      whatsappOptIn?: boolean;
+    }) => {
+      await saveUserRetentionPrefs(
+        authProfile.user?.uid ?? null,
+        prefs,
+        Boolean(authProfile.profile)
+      );
+    },
+    [authProfile.profile, authProfile.user?.uid]
+  );
+
+  const handleClaimScratchCard = useCallback(
+    async (card: SurpriseScratchCard) => {
+      const uid = authProfile.user?.uid;
+      if (!uid) return;
+      const currentBal = Math.max(0, Math.round(authProfile.profile?.walletBalance ?? 0));
+      const result = await claimScratchCardReward(uid, card, currentBal);
+      if (result.ok) {
+        setRewardsSnapshot((prev) => ({
+          ...prev,
+          scratchCards: prev.scratchCards.map((c) =>
+            c.id === card.id ? { ...c, revealed: true, claimed: true } : c
+          ),
+        }));
+      }
+    },
+    [authProfile.profile?.walletBalance, authProfile.user?.uid]
+  );
+
+  const handlePlaceOrder = useCallback(
+    async (options?: CheckoutSubmissionOptions) => {
+      ordersHook.clearSubmitError();
+      const {
+        pushSubscription,
+        webPushToken,
+        oneSignalSubscriptionId,
+        pushEnabled,
+      } = await browserAlerts.ensureSubscriptionOnOrderSubmit();
+      const created = await ordersHook.placeOrder({
+        profile: authProfile.profile,
+        lines: cart.lines,
+        settings: catalog.settings,
+        departmentId: activeDepartment ?? 'grocery',
+        pushSubscription,
+        customerPushToken: webPushToken,
+        pushEnabled,
+        oneSignalSubscriptionId,
+        cityId: authProfile.profile?.cityId,
+        zoneId: authProfile.profile?.zoneId,
+        deliverySlot: options?.deliverySlot,
+        landmarkNote: options?.landmarkNote,
+        whatsappOptIn: options?.whatsappOptIn,
+        walletUsed: options?.walletUsedIqd,
+        cashbackEarned: options?.cashbackEarnedIqd,
+        deliveryFeeOverride: options?.effectiveDeliveryFeeIqd,
+        grossMarginIqd: options?.grossMarginIqd,
+      });
+      if (created) {
+        clearedOrderIdsRef.current.add(created.id);
+        persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [created.id]);
+        cart.clearCart();
+        setConfirmedOrder(created);
+        setIsCartOpen(false);
+        setOrderCompleteOrder(created);
+        browserAlerts.sendBrowserNotification(
+          t.confirmation.title,
+          `${created.orderNumber} — ${t.confirmation.callNotice}`,
+          `order-placed-${created.id}`
+        );
+      }
+    },
+    [
+      activeDepartment,
+      authProfile.profile,
+      browserAlerts,
+      cart,
+      catalog.settings,
+      ordersHook,
+      t.confirmation.callNotice,
+      t.confirmation.title,
+    ]
+  );
 
   const handleOrderAgain = useCallback(
     (order: OrderRecord) => {
@@ -1092,7 +1281,7 @@ function CustomerAppShell({
         return;
       }
       if (tab === 'deals') {
-        handleSelectDeals();
+        handleOpenQuickList('market');
         return;
       }
       if (tab === 'orders') {
@@ -1111,80 +1300,115 @@ function CustomerAppShell({
         setActiveView('profile');
       }
     },
-    [activeView, handleSelectCategories, handleSelectDeals, handleSelectMarket]
+    [activeView, handleOpenQuickList, handleSelectCategories, handleSelectMarket]
   );
 
   const sharedModals = (
     <>
-      <CartDrawer
-        isOpen={isCartOpen}
-        t={t}
-        language={language}
-        categories={catalog.allDepartmentsCategories}
-        settings={catalog.settings}
-        profile={authProfile.profile}
-        isOnline={isOnline}
-        isSubmitting={ordersHook.isSubmitting}
-        submitErrorCode={ordersHook.submitErrorCode}
-        confirmedOrder={confirmedOrder}
-        orderAlert={orderAlert}
-        onDismissOrderAlert={handleDismissOrderAlert}
-        onClose={handleCloseCart}
-        onEditProfile={() => {
-          handleCloseCart();
-          setActiveDepartment('grocery');
-          setActiveView('profile');
-        }}
-        onPlaceOrder={handlePlaceOrder}
-        onViewOrders={() => {
-          handleCloseCart();
-          setActiveDepartment('grocery');
-          setActiveView('orders');
-        }}
-        onResetConfirmation={() => setConfirmedOrder(null)}
-        browserAlertStatus={browserAlerts.status}
-        onToggleBrowserAlerts={browserAlerts.toggleAlerts}
-      />
+      <Suspense fallback={null}>
+        {isCartOpen && (
+          <CartDrawer
+            isOpen={isCartOpen}
+            t={t}
+            language={language}
+            categories={catalog.allDepartmentsCategories}
+            settings={catalog.settings}
+            rewardRules={rewardRules}
+            profile={authProfile.profile}
+            isOnline={isOnline}
+            isSubmitting={ordersHook.isSubmitting}
+            submitErrorCode={ordersHook.submitErrorCode}
+            confirmedOrder={confirmedOrder}
+            orderAlert={orderAlert}
+            onDismissOrderAlert={handleDismissOrderAlert}
+            onClose={handleCloseCart}
+            onEditProfile={() => {
+              handleCloseCart();
+              setActiveDepartment('grocery');
+              setActiveView('profile');
+            }}
+            onPlaceOrder={handlePlaceOrder}
+            onViewOrders={() => {
+              handleCloseCart();
+              setActiveDepartment('grocery');
+              setActiveView('orders');
+            }}
+            onResetConfirmation={() => setConfirmedOrder(null)}
+            browserAlertStatus={browserAlerts.status}
+            onToggleBrowserAlerts={browserAlerts.toggleAlerts}
+          />
+        )}
 
-      <DeliveredThankYouModal
-        payload={thankYouModal}
-        hasCustomBodyOverride={hasCustomThankYouBody}
-        t={t}
-        language={language}
-        onContinueShopping={() => {
-          if (thankYouModal) {
-            markDeliveredPopupSeen(thankYouModal.orderId);
-          }
-          setThankYouModal(null);
-          setActiveDepartment('grocery');
-          handleSelectDeals();
-        }}
-        onClose={() => {
-          if (thankYouModal) {
-            markDeliveredPopupSeen(thankYouModal.orderId);
-          }
-          setThankYouModal(null);
-        }}
-      />
+        {orderCompleteOrder && (
+          <OrderCompleteScreen
+            language={language}
+            order={orderCompleteOrder}
+            storeWhatsappPhone={catalog.settings.whatsappPhone}
+            scratchCard={
+              rewardsSnapshot.scratchCards.find(
+                (c) =>
+                  c.orderId === orderCompleteOrder.id ||
+                  c.orderId === orderCompleteOrder.orderNumber
+              ) ?? null
+            }
+            onClaimScratchCard={handleClaimScratchCard}
+            onTrackOrder={() => {
+              setOrderCompleteOrder(null);
+              setConfirmedOrder(null);
+              setActiveDepartment('grocery');
+              setActiveView('orders');
+            }}
+            onClose={() => {
+              setOrderCompleteOrder(null);
+              setConfirmedOrder(null);
+            }}
+          />
+        )}
 
-      <ProductDetailModal
-        product={selectedProduct}
-        categories={catalog.allDepartmentsCategories}
-        quantity={selectedProduct ? cart.getQuantity(selectedProduct.id) : 0}
-        language={language}
-        t={t}
-        isFavorite={selectedProduct ? favorites.isFavorite(selectedProduct.id) : false}
-        onToggleFavorite={favorites.toggleFavorite}
-        onClose={() => setSelectedProduct(null)}
-        onIncrement={cart.increment}
-        onDecrement={cart.decrement}
-      />
+        {thankYouModal && (
+          <DeliveredThankYouModal
+            payload={thankYouModal}
+            hasCustomBodyOverride={hasCustomThankYouBody}
+            t={t}
+            language={language}
+            onContinueShopping={() => {
+              if (thankYouModal) {
+                markDeliveredPopupSeen(thankYouModal.orderId);
+              }
+              setThankYouModal(null);
+              setActiveDepartment('grocery');
+              handleSelectDeals();
+            }}
+            onClose={() => {
+              if (thankYouModal) {
+                markDeliveredPopupSeen(thankYouModal.orderId);
+              }
+              setThankYouModal(null);
+            }}
+          />
+        )}
+
+        {selectedProduct && (
+          <ProductDetailModal
+            product={selectedProduct}
+            categories={catalog.allDepartmentsCategories}
+            quantity={selectedProduct ? cart.getQuantity(selectedProduct.id) : 0}
+            language={language}
+            t={t}
+            isFavorite={selectedProduct ? favorites.isFavorite(selectedProduct.id) : false}
+            onToggleFavorite={favorites.toggleFavorite}
+            onClose={() => setSelectedProduct(null)}
+            onIncrement={cart.increment}
+            onDecrement={cart.decrement}
+          />
+        )}
+      </Suspense>
 
       <FloatingBasketFAB
         t={t}
         activeDepartment={activeDepartment}
         isCartOpen={isCartOpen}
-        isCheckoutOpen={Boolean(confirmedOrder)}
+        isCheckoutOpen={Boolean(confirmedOrder || orderCompleteOrder)}
         onOpenCart={handleOpenCart}
       />
     </>
@@ -1248,27 +1472,40 @@ function CustomerAppShell({
         />
 
         <div className="mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
-          <DepartmentStorefrontPage
-            department={activeDepartmentConfig}
-            categories={activeDepartmentCategories}
-            products={activeDepartmentProducts}
-            orders={ordersHook.orders}
-            favoriteIds={favorites.favoriteIds}
-            language={language}
-            t={t}
-            lowBandwidthSvgOnly={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
-            searchQuery={deptSearchQuery}
-            onSearchChange={setDeptSearchQuery}
-            getQuantity={cart.getQuantity}
-            isFavorite={favorites.isFavorite}
-            onToggleFavorite={favorites.toggleFavorite}
-            onIncrement={cart.increment}
-            onAddWithOptions={cart.addWithOptions}
-            onDecrement={cart.decrement}
-            onOpenDetail={setSelectedProduct}
-            onOpenGrocery={() => handleSelectDepartment('grocery')}
-            onOpenHub={handleOpenHub}
-          />
+          <Suspense
+            fallback={
+              <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-3 md:grid-cols-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-56 animate-pulse rounded-2xl bg-slate-200/70"
+                  />
+                ))}
+              </div>
+            }
+          >
+            <DepartmentStorefrontPage
+              department={activeDepartmentConfig}
+              categories={activeDepartmentCategories}
+              products={activeDepartmentProducts}
+              orders={ordersHook.orders}
+              favoriteIds={favorites.favoriteIds}
+              language={language}
+              t={t}
+              lowBandwidthSvgOnly={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
+              searchQuery={deptSearchQuery}
+              onSearchChange={setDeptSearchQuery}
+              getQuantity={cart.getQuantity}
+              isFavorite={favorites.isFavorite}
+              onToggleFavorite={favorites.toggleFavorite}
+              onIncrement={cart.increment}
+              onAddWithOptions={cart.addWithOptions}
+              onDecrement={cart.decrement}
+              onOpenDetail={setSelectedProduct}
+              onOpenGrocery={() => handleSelectDepartment('grocery')}
+              onOpenHub={handleOpenHub}
+            />
+          </Suspense>
         </div>
 
         <Footer
@@ -1347,121 +1584,153 @@ function CustomerAppShell({
       )}
 
       <div className="animate-dept-page-enter mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
-        {activeView === 'market' && (
-          <MarketPage
-            t={t}
-            language={language}
-            settings={catalog.settings}
-            banners={catalog.banners}
-            categories={catalog.categories}
-            allActiveProducts={catalog.allActiveProducts}
-            orders={ordersHook.orders}
-            favoriteIds={favorites.favoriteIds}
-            selectedCategory={catalog.selectedCategory}
-            selectedCategoryId={catalog.selectedCategoryId}
-            selectedSubcategoryId={catalog.selectedSubcategoryId}
-            selectedSection={catalog.selectedSection}
-            searchQuery={catalog.searchQuery}
-            visibleProducts={catalog.visibleProducts}
-            status={catalog.status}
-            hasMore={catalog.hasMore}
-            loadingMore={catalog.loadingMore}
-            isOnline={isOnline}
-            getQuantity={cart.getQuantity}
-            isFavorite={favorites.isFavorite}
-            onToggleFavorite={favorites.toggleFavorite}
-            onSearchChange={catalog.setSearchQuery}
-            onSelectCategory={catalog.selectCategory}
-            onSelectSubcategory={catalog.setSelectedSubcategoryId}
-            onSelectSection={catalog.setSelectedSection}
-            onResetFilters={catalog.resetFilters}
-            onLoadMore={() => void catalog.loadMoreProducts()}
-            onRetry={catalog.retryLoad}
-            onIncrement={cart.increment}
-            onDecrement={cart.decrement}
-            onOpenDetail={setSelectedProduct}
-            onOpenCategoriesGrid={handleSelectCategories}
-            onOpenQuickList={() => handleOpenQuickList('market')}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-3 md:grid-cols-4">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-56 animate-pulse rounded-2xl bg-slate-200/70"
+                />
+              ))}
+            </div>
+          }
+        >
+          {activeView === 'market' && (
+            <MarketPage
+              t={t}
+              language={language}
+              settings={catalog.settings}
+              banners={catalog.banners}
+              categories={catalog.categories}
+              allActiveProducts={catalog.allActiveProducts}
+              orders={ordersHook.orders}
+              favoriteIds={favorites.favoriteIds}
+              profile={authProfile.profile}
+              rewardRules={rewardRules}
+              streak={rewardsSnapshot.streak}
+              activeZone={activeZone}
+              selectedCategory={catalog.selectedCategory}
+              selectedCategoryId={catalog.selectedCategoryId}
+              selectedSubcategoryId={catalog.selectedSubcategoryId}
+              selectedSection={catalog.selectedSection}
+              searchQuery={catalog.searchQuery}
+              visibleProducts={catalog.visibleProducts}
+              status={catalog.status}
+              hasMore={catalog.hasMore}
+              loadingMore={catalog.loadingMore}
+              isOnline={isOnline}
+              getQuantity={cart.getQuantity}
+              isFavorite={favorites.isFavorite}
+              onToggleFavorite={favorites.toggleFavorite}
+              onSearchChange={catalog.setSearchQuery}
+              onSelectCategory={catalog.selectCategory}
+              onSelectSubcategory={catalog.setSelectedSubcategoryId}
+              onSelectSection={catalog.setSelectedSection}
+              onResetFilters={catalog.resetFilters}
+              onLoadMore={() => void catalog.loadMoreProducts()}
+              onRetry={catalog.retryLoad}
+              onIncrement={cart.increment}
+              onDecrement={cart.decrement}
+              onOpenDetail={setSelectedProduct}
+              onOpenCategoriesGrid={handleSelectCategories}
+              onOpenQuickList={() => handleOpenQuickList('market')}
+              onOpenCart={handleOpenCart}
+            />
+          )}
 
-        {activeView === 'categories' && (
-          <CategoriesPage
-            t={t}
-            language={language}
-            categories={catalog.categories}
-            allProducts={catalog.allActiveProducts}
-            selectedCategoryId={selectedVisualCategoryId}
-            lowBandwidthMode={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
-            getQuantity={cart.getQuantity}
-            isFavorite={favorites.isFavorite}
-            onToggleFavorite={favorites.toggleFavorite}
-            onSelectCategory={setSelectedVisualCategoryId}
-            onOpenQuickList={() => handleOpenQuickList('categories')}
-            onIncrement={cart.increment}
-            onDecrement={cart.decrement}
-            onOpenDetail={setSelectedProduct}
-          />
-        )}
+          {activeView === 'categories' && (
+            <CategoriesPage
+              t={t}
+              language={language}
+              categories={catalog.categories}
+              allProducts={catalog.allActiveProducts}
+              selectedCategoryId={selectedVisualCategoryId}
+              lowBandwidthMode={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
+              getQuantity={cart.getQuantity}
+              isFavorite={favorites.isFavorite}
+              onToggleFavorite={favorites.toggleFavorite}
+              onSelectCategory={setSelectedVisualCategoryId}
+              onOpenQuickList={() => handleOpenQuickList('categories')}
+              onIncrement={cart.increment}
+              onDecrement={cart.decrement}
+              onOpenDetail={setSelectedProduct}
+            />
+          )}
 
-        {activeView === 'quicklist' && (
-          <QuickShoppingListPage
-            t={t}
-            language={language}
-            categories={catalog.categories}
-            allProducts={catalog.allActiveProducts}
-            getQuantity={cart.getQuantity}
-            isFavorite={favorites.isFavorite}
-            onToggleFavorite={favorites.toggleFavorite}
-            onBack={() => setActiveView(quickListReturnView)}
-            onIncrement={cart.increment}
-            onDecrement={cart.decrement}
-            onOpenDetail={setSelectedProduct}
-          />
-        )}
+          {activeView === 'quicklist' && (
+            <QuickShoppingListPage
+              t={t}
+              language={language}
+              categories={catalog.categories}
+              allProducts={catalog.allActiveProducts}
+              orders={ordersHook.orders}
+              savedLists={savedLists}
+              cartProducts={cart.lines.map((l) => l.product)}
+              onSaveLists={handleSaveLists}
+              getQuantity={cart.getQuantity}
+              isFavorite={favorites.isFavorite}
+              onToggleFavorite={favorites.toggleFavorite}
+              onBack={() => setActiveView(quickListReturnView)}
+              onIncrement={cart.increment}
+              onDecrement={cart.decrement}
+              onOpenDetail={setSelectedProduct}
+            />
+          )}
 
-        {activeView === 'orders' && (
-          <OrdersPage
-            t={t}
-            language={language}
-            orders={ordersHook.orders}
-            loading={ordersHook.loading}
-            lifetimeSavings={lifetimeSavings}
-            deliveredOrderCount={deliveredOrderCount}
-            browserAlertStatus={browserAlerts.status}
-            onToggleBrowserAlerts={browserAlerts.toggleAlerts}
-            orderAlert={orderAlert}
-            onDismissOrderAlert={handleDismissOrderAlert}
-            onOrderAgain={handleOrderAgain}
-            onStartShopping={handleSelectMarket}
-          />
-        )}
+          {activeView === 'orders' && (
+            <OrdersPage
+              t={t}
+              language={language}
+              orders={ordersHook.orders}
+              loading={ordersHook.loading}
+              lifetimeSavings={lifetimeSavings}
+              deliveredOrderCount={deliveredOrderCount}
+              scratchCards={rewardsSnapshot.scratchCards}
+              onClaimScratchCard={handleClaimScratchCard}
+              browserAlertStatus={browserAlerts.status}
+              onToggleBrowserAlerts={browserAlerts.toggleAlerts}
+              orderAlert={orderAlert}
+              onDismissOrderAlert={handleDismissOrderAlert}
+              onOrderAgain={handleOrderAgain}
+              onStartShopping={handleSelectMarket}
+            />
+          )}
 
-        {activeView === 'profile' && (
-          <ProfilePage
-            t={t}
-            language={language}
-            onChangeLanguage={setLanguage}
-            profile={authProfile.profile}
-            uid={authProfile.user?.uid ?? null}
-            isVerifiedAdmin={isVerifiedAdmin}
-            anonymousDisabled={authProfile.anonymousDisabled}
-            contactLinks={catalog.settings.contactLinks ?? []}
-            lifetimeSavings={lifetimeSavings}
-            deliveredOrderCount={deliveredOrderCount}
-            browserAlertStatus={browserAlerts.status}
-            onToggleBrowserAlerts={browserAlerts.toggleAlerts}
-            onSaveProfile={handleSaveProfile}
-            onOpenAdminPanel={() => navigateAppRoute('/admin')}
-            onLogoutReset={async () => {
-              cart.clearCart();
-              await authProfile.logoutAndReset();
-              setConfirmedOrder(null);
-              setIsCartOpen(false);
-              setActiveView('market');
-            }}
-          />
-        )}
+          {activeView === 'profile' && (
+            <ProfilePage
+              t={t}
+              language={language}
+              onChangeLanguage={setLanguage}
+              profile={authProfile.profile}
+              uid={authProfile.user?.uid ?? null}
+              isVerifiedAdmin={isVerifiedAdmin}
+              anonymousDisabled={authProfile.anonymousDisabled}
+              contactLinks={catalog.settings.contactLinks ?? []}
+              lifetimeSavings={lifetimeSavings}
+              deliveredOrderCount={deliveredOrderCount}
+              orders={ordersHook.orders}
+              rewardRules={rewardRules}
+              streak={rewardsSnapshot.streak}
+              cities={cities}
+              zones={zones}
+              browserAlertStatus={browserAlerts.status}
+              onToggleBrowserAlerts={browserAlerts.toggleAlerts}
+              onSaveProfile={handleSaveProfile}
+              onSaveRetentionPrefs={handleSaveRetentionPrefs}
+              onUseWalletNextOrder={handleOpenCart}
+              onOpenAdminPanel={() => navigateAppRoute('/admin')}
+              onLogoutReset={async () => {
+                cart.clearCart();
+                await authProfile.logoutAndReset();
+                setConfirmedOrder(null);
+                setOrderCompleteOrder(null);
+                setIsCartOpen(false);
+                setActiveView('market');
+              }}
+            />
+          )}
+        </Suspense>
       </div>
 
       <Footer
