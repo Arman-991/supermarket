@@ -76,7 +76,7 @@ export default function App() {
           </div>
         }
       >
-        <CustomerApp />
+        <CustomerApp splashDone={!showSplash} />
       </Suspense>
     </FlyToBasketProvider>
   );

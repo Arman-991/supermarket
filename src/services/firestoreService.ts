@@ -42,6 +42,7 @@ import {
 } from '../lib/firebase';
 import type {
   AdminUserRecord,
+  AppOnboardingSettings,
   Banner,
   CartItem,
   CashBankLedgerEntry,
@@ -838,15 +839,33 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
     const d = snap.data();
     const profile: UserProfile = {
       uid: String(d.uid || uid),
-      fullName: String(d.fullName || ''),
-      phoneDisplay: String(d.phoneDisplay || ''),
+      name: typeof d.name === 'string' && d.name.trim() ? d.name.trim() : String(d.fullName || ''),
+      fullName: String(d.fullName || d.name || ''),
+      phone: typeof d.phone === 'string' && d.phone.trim() ? d.phone.trim() : String(d.phoneDisplay || ''),
+      phoneDisplay: String(d.phoneDisplay || d.phone || ''),
       phoneNormalized: String(d.phoneNormalized || ''),
+      whatsappNumber:
+        typeof d.whatsappNumber === 'string' && d.whatsappNumber.trim()
+          ? d.whatsappNumber.trim()
+          : String(d.phoneDisplay || d.phone || ''),
       addressText: String(d.addressText || ''),
+      neighborhoodNote:
+        typeof d.neighborhoodNote === 'string'
+          ? d.neighborhoodNote
+          : String(d.addressText || ''),
       buildingNotes: String(d.buildingNotes || ''),
       gps:
         d.gps && typeof d.gps.lat === 'number' && typeof d.gps.lng === 'number'
           ? { lat: d.gps.lat, lng: d.gps.lng }
-          : null,
+          : d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
+            ? { lat: d.location.lat, lng: d.location.lng }
+            : null,
+      location:
+        d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
+          ? { lat: d.location.lat, lng: d.location.lng }
+          : d.gps && typeof d.gps.lat === 'number' && typeof d.gps.lng === 'number'
+            ? { lat: d.gps.lat, lng: d.gps.lng }
+            : null,
       language:
         d.language === 'ku' || d.language === 'ar' || d.language === 'en'
           ? d.language
@@ -891,6 +910,19 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
         typeof d.walletExpiresAtMs === 'number' && Number.isFinite(d.walletExpiresAtMs)
           ? d.walletExpiresAtMs
           : null,
+      totalOrders:
+        typeof d.totalOrders === 'number' && Number.isFinite(d.totalOrders)
+          ? Math.max(0, Math.round(d.totalOrders))
+          : 0,
+      totalSpentIqd:
+        typeof d.totalSpentIqd === 'number' && Number.isFinite(d.totalSpentIqd)
+          ? Math.max(0, Math.round(d.totalSpentIqd))
+          : 0,
+      totalSavingsIqd:
+        typeof d.totalSavingsIqd === 'number' && Number.isFinite(d.totalSavingsIqd)
+          ? Math.max(0, Math.round(d.totalSavingsIqd))
+          : 0,
+      onboardingCompleted: Boolean(d.onboardingCompleted),
       cityId: typeof d.cityId === 'string' && d.cityId.trim() ? d.cityId.trim() : APP_CONFIG.defaultCityId,
       zoneId: typeof d.zoneId === 'string' && d.zoneId.trim() ? d.zoneId.trim() : APP_CONFIG.defaultZoneId,
       salaryDay:
@@ -930,17 +962,40 @@ export async function upsertUserProfile(
     ? normalizedPhone.phoneDisplay
     : profile.phoneDisplay.trim();
 
+  const cleanFullName = profile.fullName.trim().slice(0, 100);
+  const cleanPhoneDisplay = canonicalDisplay.slice(0, 24);
+  const cleanWhatsapp = (profile.whatsappNumber?.trim() || cleanPhoneDisplay).slice(0, 24);
+  const cleanNeighborhood = (profile.neighborhoodNote ?? profile.addressText ?? '').trim().slice(0, 240);
+  const cleanAddress = (profile.addressText.trim() || cleanNeighborhood || 'Erbil').slice(0, 240);
+  const cleanGps = profile.gps
+    ? { lat: Number(profile.gps.lat), lng: Number(profile.gps.lng) }
+    : profile.location
+      ? { lat: Number(profile.location.lat), lng: Number(profile.location.lng) }
+      : null;
+  const resolvedUid = uid || 'local-device';
+  const ownReferralCode = (profile.referralCode?.trim() || buildReferralCodeForUser(resolvedUid)).slice(0, 32);
+  const cleanReferredBy =
+    typeof profile.referredBy === 'string' && profile.referredBy.trim()
+      ? profile.referredBy.trim().toUpperCase().slice(0, 40)
+      : null;
+
   const cleanProfile: UserProfile = {
-    uid: uid || 'local-device',
-    fullName: profile.fullName.trim().slice(0, 100),
-    phoneDisplay: canonicalDisplay.slice(0, 24),
+    uid: resolvedUid,
+    name: cleanFullName,
+    fullName: cleanFullName,
+    phone: cleanPhoneDisplay,
+    phoneDisplay: cleanPhoneDisplay,
     phoneNormalized: canonicalNormalized,
-    addressText: profile.addressText.trim().slice(0, 240),
+    whatsappNumber: cleanWhatsapp,
+    addressText: cleanAddress,
+    neighborhoodNote: cleanNeighborhood,
     buildingNotes: profile.buildingNotes.trim().slice(0, 200),
-    gps: profile.gps
-      ? { lat: Number(profile.gps.lat), lng: Number(profile.gps.lng) }
-      : null,
+    gps: cleanGps,
+    location: cleanGps,
     language: profile.language,
+    referralCode: ownReferralCode,
+    ...(cleanReferredBy ? { referredBy: cleanReferredBy } : {}),
+    onboardingCompleted: profile.onboardingCompleted ?? true,
     cart: profile.cart.slice(0, 60).map((c) => {
       const addonIds = Array.isArray(c.selectedAddonIds)
         ? c.selectedAddonIds
@@ -994,28 +1049,49 @@ export async function upsertUserProfile(
     const existingSnap = await getDoc(ref);
     if (existingSnap.exists()) {
       await updateDoc(ref, {
+        name: cleanProfile.name,
         fullName: cleanProfile.fullName,
+        phone: cleanProfile.phone,
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
+        whatsappNumber: cleanProfile.whatsappNumber,
         addressText: cleanProfile.addressText,
+        neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
         gps: cleanProfile.gps,
+        location: cleanProfile.location,
         language: cleanProfile.language,
         cart: cleanProfile.cart,
+        referralCode: ownReferralCode,
+        onboardingCompleted: true,
+        ...(cleanReferredBy ? { referredBy: cleanReferredBy } : {}),
         ...(resolvedFcmToken ? { fcmToken: resolvedFcmToken } : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(ref, {
         uid,
+        name: cleanProfile.name,
         fullName: cleanProfile.fullName,
+        phone: cleanProfile.phone,
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
+        whatsappNumber: cleanProfile.whatsappNumber,
         addressText: cleanProfile.addressText,
+        neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
         gps: cleanProfile.gps,
+        location: cleanProfile.location,
         language: cleanProfile.language,
         cart: cleanProfile.cart,
+        referralCode: ownReferralCode,
+        ...(cleanReferredBy ? { referredBy: cleanReferredBy } : {}),
+        totalOrders: 0,
+        totalSpentIqd: 0,
+        totalSavingsIqd: 0,
+        walletBalance: 0,
+        pendingCashback: 0,
+        onboardingCompleted: true,
         ...(resolvedFcmToken
           ? { fcmToken: resolvedFcmToken, pushPlatform: 'capacitor-android' }
           : {}),
@@ -1023,6 +1099,23 @@ export async function upsertUserProfile(
         updatedAt: serverTimestamp(),
       });
     }
+
+    // Publish public-safe referral code lookup doc so friends can validate this customer's code
+    if (ownReferralCode.length >= 4) {
+      const codeRef = doc(db, 'referralCodes', ownReferralCode);
+      getDoc(codeRef)
+        .then((codeSnap) => {
+          if (!codeSnap.exists()) {
+            return setDoc(codeRef, {
+              code: ownReferralCode,
+              uid,
+              createdAt: serverTimestamp(),
+            });
+          }
+        })
+        .catch(() => undefined);
+    }
+
     return cleanProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -2183,9 +2276,71 @@ export async function saveUserRetentionPrefs(
   }
 }
 
+export async function fetchAppOnboardingSettings(): Promise<AppOnboardingSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'app'));
+    if (snap.exists()) {
+      const d = snap.data();
+      return {
+        installVideoUrl:
+          typeof d.installVideoUrl === 'string'
+            ? d.installVideoUrl.trim()
+            : APP_CONFIG.installVideoUrl,
+        requireSmsOtp:
+          typeof d.requireSmsOtp === 'boolean'
+            ? d.requireSmsOtp
+            : APP_CONFIG.requireSmsOtp,
+        updatedAtMs: d.updatedAt ? timestampToMs(d.updatedAt) : undefined,
+      };
+    }
+  } catch {
+    // fallback to APP_CONFIG defaults
+  }
+  return {
+    installVideoUrl: APP_CONFIG.installVideoUrl,
+    requireSmsOtp: APP_CONFIG.requireSmsOtp,
+  };
+}
+
+export async function validateReferralCodeInFirestore(
+  rawCode: string,
+  currentUid: string | null
+): Promise<{
+  valid: boolean;
+  code: string;
+  referrerUid?: string;
+  reason?: 'invalid' | 'not_found' | 'self';
+}> {
+  const cleanCode = rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+  if (cleanCode.length < 4) {
+    return { valid: false, code: cleanCode, reason: 'invalid' };
+  }
+  if (!auth.currentUser) {
+    return { valid: true, code: cleanCode };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'referralCodes', cleanCode));
+    if (!snap.exists()) {
+      return { valid: false, code: cleanCode, reason: 'not_found' };
+    }
+    const referrerUid = String(snap.data().uid || '').trim();
+    if (currentUid && referrerUid === currentUid) {
+      return { valid: false, code: cleanCode, reason: 'self' };
+    }
+    return {
+      valid: true,
+      code: cleanCode,
+      ...(referrerUid ? { referrerUid } : {}),
+    };
+  } catch {
+    return { valid: false, code: cleanCode, reason: 'not_found' };
+  }
+}
+
 export async function recordPendingReferral(
   uid: string,
-  refCode: string
+  refCode: string,
+  referrerUid?: string
 ): Promise<void> {
   const cleanCode = refCode.trim().toUpperCase().slice(0, 32);
   if (!uid || !auth.currentUser || cleanCode.length < 4) return;
@@ -2193,8 +2348,17 @@ export async function recordPendingReferral(
   try {
     const existing = await getDoc(doc(db, 'referrals', refId));
     if (existing.exists()) return;
+    let resolvedReferrerUid = referrerUid?.trim() || '';
+    if (!resolvedReferrerUid) {
+      const codeSnap = await getDoc(doc(db, 'referralCodes', cleanCode)).catch(() => null);
+      if (codeSnap && codeSnap.exists()) {
+        resolvedReferrerUid = String(codeSnap.data().uid || '').trim();
+      }
+    }
+    if (resolvedReferrerUid && resolvedReferrerUid === uid) return;
     await setDoc(doc(db, 'referrals', refId), {
       referrerCode: cleanCode,
+      ...(resolvedReferrerUid ? { referrerUid: resolvedReferrerUid } : {}),
       refereeUid: uid,
       status: 'pending',
       bonusIqd: DEFAULT_REWARD_RULES.referralBonusIqd,

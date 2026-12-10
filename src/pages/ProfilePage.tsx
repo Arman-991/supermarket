@@ -11,6 +11,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  PlayCircle,
   ShieldCheck,
 } from 'lucide-react';
 import { InstallAppPrompt } from '../components/InstallAppPrompt';
@@ -79,6 +80,7 @@ interface ProfilePageProps {
     whatsappOptIn?: boolean;
   }) => Promise<void>;
   onUseWalletNextOrder?: () => void;
+  onOpenInstallGuide?: () => void;
   onLogoutReset: () => Promise<void>;
   onOpenAdminPanel?: () => void;
 }
@@ -96,6 +98,7 @@ const PROFILE_PRO_COPY = {
     whatsappOptInLabel: 'پسوڵەی داواکاری و دۆخی گەیاندن لە واتساپ وەربگرە',
     savePrefsBtn: 'هەڵگرتنی ڕێکخستنەکان',
     prefsSaved: 'ڕێکخستنەکان هەڵگیران!',
+    howToInstallBtn: 'چۆنێتی دامەزراندنی ئەپ',
   },
   ar: {
     prefsTitle: 'المدينة، المنطقة ويوم الراتب',
@@ -107,6 +110,7 @@ const PROFILE_PRO_COPY = {
     whatsappOptInLabel: 'إرسال إيصالات الطلبات وتحديثات التوصيل عبر واتساب',
     savePrefsBtn: 'حفظ الإعدادات',
     prefsSaved: 'تم حفظ الإعدادات!',
+    howToInstallBtn: 'كيفية تثبيت التطبيق',
   },
   en: {
     prefsTitle: 'City, Zone & Salary-Week Preferences',
@@ -118,6 +122,7 @@ const PROFILE_PRO_COPY = {
     whatsappOptInLabel: 'Receive transactional WhatsApp order receipts & updates',
     savePrefsBtn: 'Save Preferences',
     prefsSaved: 'Preferences saved!',
+    howToInstallBtn: 'How to Install App',
   },
 } as const;
 
@@ -148,6 +153,7 @@ export function ProfilePage({
   onSaveProfile,
   onSaveRetentionPrefs,
   onUseWalletNextOrder,
+  onOpenInstallGuide,
   onLogoutReset,
   onOpenAdminPanel,
 }: ProfilePageProps) {
@@ -872,7 +878,20 @@ export function ProfilePage({
             </p>
           )}
         </div>
-        <InstallAppPrompt language={language} variant="profile" />
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenInstallGuide && (
+            <button
+              type="button"
+              data-testid="profile-install-guide-btn"
+              onClick={onOpenInstallGuide}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 active:scale-95"
+            >
+              <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{pc.howToInstallBtn}</span>
+            </button>
+          )}
+          <InstallAppPrompt language={language} variant="profile" />
+        </div>
       </section>
 
       {/* Subtle Version Footer */}

@@ -242,12 +242,17 @@ export interface SavedWeeklyList {
 
 export interface UserProfile {
   uid: string;
+  name?: string;
   fullName: string;
+  phone?: string;
   phoneDisplay: string;
   phoneNormalized: string;
+  whatsappNumber?: string;
   addressText: string;
+  neighborhoodNote?: string;
   buildingNotes: string;
   gps: GpsCoordinates | null;
+  location?: GpsCoordinates | null;
   language: Language;
   cart: CartItem[];
   favoriteIds?: string[];
@@ -256,6 +261,10 @@ export interface UserProfile {
   walletBalance?: number;
   pendingCashback?: number;
   walletExpiresAtMs?: number | null;
+  totalOrders?: number;
+  totalSpentIqd?: number;
+  totalSavingsIqd?: number;
+  onboardingCompleted?: boolean;
   salaryDay?: number | null;
   referralCode?: string;
   referredBy?: string | null;
@@ -273,6 +282,12 @@ export interface UserProfile {
   updatedAt?: string | number | null;
 }
 
+export interface AppOnboardingSettings {
+  installVideoUrl: string;
+  requireSmsOtp: boolean;
+  updatedAtMs?: number;
+}
+
 export interface OneSignalPushConfig {
   appId: string;
   restApiKey: string;
@@ -288,10 +303,13 @@ export interface ExcelBackupStatus {
 export interface ProfileFormInput {
   fullName: string;
   phoneInput: string;
+  whatsappNumber?: string;
   addressText: string;
+  neighborhoodNote?: string;
   buildingNotes: string;
   gps: GpsCoordinates | null;
   language: Language;
+  referredBy?: string | null;
 }
 
 export interface ProfileValidationErrors {
@@ -393,6 +411,7 @@ export interface OrderRecord {
   cashbackEarned?: number;
   cashbackCredited?: boolean;
   walletRefunded?: boolean;
+  customerStatsSynced?: boolean;
   codTotal?: number;
   grossMarginIqd?: number;
   customerLanguage?: Language;

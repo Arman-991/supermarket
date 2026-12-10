@@ -108,6 +108,11 @@ const QuickShoppingListPage = lazy(() =>
     default: m.QuickShoppingListPage,
   }))
 );
+const OnboardingWizard = lazy(() =>
+  import('./components/OnboardingWizard').then((m) => ({
+    default: m.OnboardingWizard,
+  }))
+);
 import {
   initOneSignalWebPush,
   loginOneSignalUser,
@@ -211,7 +216,7 @@ function persistStringsToStorage(key: string, additions: string[]): void {
   }
 }
 
-export function CustomerApp() {
+export function CustomerApp({ splashDone = true }: { splashDone?: boolean }) {
   const { language, t: defaultT, setLanguage } = useLanguage();
   const isOnline = useOnlineStatus();
   const authProfile = useAuthProfile(language, setLanguage);
@@ -246,6 +251,7 @@ export function CustomerApp() {
       onCartCleared={authProfile.clearProfileCartLocal}
     >
       <CustomerAppShell
+        splashDone={splashDone}
         language={language}
         setLanguage={setLanguage}
         t={t}
@@ -259,6 +265,7 @@ export function CustomerApp() {
 }
 
 interface CustomerAppShellProps {
+  splashDone: boolean;
   language: Language;
   setLanguage: (lang: Language) => void;
   t: TranslationDictionary;
@@ -269,6 +276,7 @@ interface CustomerAppShellProps {
 }
 
 function CustomerAppShell({
+  splashDone,
   language,
   setLanguage,
   t,
@@ -347,6 +355,24 @@ function CustomerAppShell({
     const ref = new URLSearchParams(window.location.search).get('ref');
     return ref && ref.trim().length >= 4 ? ref.trim().toUpperCase() : null;
   });
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') return true;
+    try {
+      return Boolean(window.localStorage.getItem('snap_onboarding_done'));
+    } catch {
+      return false;
+    }
+  });
+  const [replayInstallGuideOpen, setReplayInstallGuideOpen] = useState(false);
+
+  const shouldShowFirstTimeOnboarding =
+    splashDone &&
+    !authProfile.profileLoading &&
+    !onboardingDismissed &&
+    !authProfile.profile?.phoneNormalized &&
+    !authProfile.profile?.onboardingCompleted;
 
   useEffect(() => {
     setDeptSearchQuery('');
@@ -1402,6 +1428,23 @@ function CustomerAppShell({
             onDecrement={cart.decrement}
           />
         )}
+
+        {(shouldShowFirstTimeOnboarding || replayInstallGuideOpen) && (
+          <OnboardingWizard
+            language={language}
+            onChangeLanguage={setLanguage}
+            uid={authProfile.user?.uid ?? null}
+            profile={authProfile.profile}
+            initialStep="install"
+            replayMode={replayInstallGuideOpen}
+            initialReferralCode={pendingRefCode}
+            onSaveProfile={handleSaveProfile}
+            onComplete={() => {
+              setReplayInstallGuideOpen(false);
+              setOnboardingDismissed(true);
+            }}
+          />
+        )}
       </Suspense>
 
       <FloatingBasketFAB
@@ -1719,6 +1762,7 @@ function CustomerAppShell({
               onSaveProfile={handleSaveProfile}
               onSaveRetentionPrefs={handleSaveRetentionPrefs}
               onUseWalletNextOrder={handleOpenCart}
+              onOpenInstallGuide={() => setReplayInstallGuideOpen(true)}
               onOpenAdminPanel={() => navigateAppRoute('/admin')}
               onLogoutReset={async () => {
                 cart.clearCart();

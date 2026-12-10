@@ -11,10 +11,12 @@ import {
   Power,
   Save,
   Send,
+  Video,
   Wallet,
   Zap,
 } from 'lucide-react';
 import type {
+  AppOnboardingSettings,
   CityConfig,
   DepartmentId,
   DepartmentOverride,
@@ -38,6 +40,7 @@ import {
 } from '../../utils/rewardEngine';
 import { sendOrderDeliveredSwNotification } from '../../utils/mobileNotifications';
 import {
+  fetchAppOnboardingSettings,
   fetchCitiesAndZones,
   fetchDepartmentsSettings,
   fetchRewardRules,
@@ -54,6 +57,7 @@ import {
 } from '../../services/oneSignalPushService';
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
+  saveAppOnboardingSettingsAdmin,
   saveCityConfigAdmin,
   saveDepartmentsSettingsAdmin,
   saveRewardRulesAdmin,
@@ -120,6 +124,15 @@ export function SettingsTab({
   const [savingGeoId, setSavingGeoId] = useState<string | null>(null);
   const [geoSavedNotice, setGeoSavedNotice] = useState(false);
 
+  // Onboarding Install Video & SMS OTP settings (settings/app)
+  const [onboardingSettings, setOnboardingSettings] = useState<AppOnboardingSettings>({
+    installVideoUrl: '',
+    requireSmsOtp: false,
+  });
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const [onboardingSavedNotice, setOnboardingSavedNotice] = useState(false);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
   useEffect(() => {
     setDraft(settings);
   }, [settings]);
@@ -150,6 +163,12 @@ export function SettingsTab({
       })
       .catch(() => undefined);
 
+    fetchAppOnboardingSettings()
+      .then((cfg) => {
+        if (active) setOnboardingSettings(cfg);
+      })
+      .catch(() => undefined);
+
     fetchCitiesAndZones()
       .then(({ cities: loadedCities, zones: loadedZones }) => {
         if (!active) return;
@@ -170,6 +189,23 @@ export function SettingsTab({
       active = false;
     };
   }, []);
+
+  const handleSaveOnboardingSettings = async () => {
+    setSavingOnboarding(true);
+    setOnboardingSavedNotice(false);
+    setOnboardingError(null);
+    try {
+      await saveAppOnboardingSettingsAdmin(actor, {
+        installVideoUrl: onboardingSettings.installVideoUrl.trim(),
+        requireSmsOtp: Boolean(onboardingSettings.requireSmsOtp),
+      });
+      setOnboardingSavedNotice(true);
+    } catch (err) {
+      setOnboardingError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSavingOnboarding(false);
+    }
+  };
 
   const handleSave = async (override?: StoreSettings) => {
     const target = override ?? draft;
@@ -1142,6 +1178,108 @@ export function SettingsTab({
               </span>
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* First-Time Onboarding Video & SMS OTP Controls (settings/app) */}
+      <section
+        data-testid="onboarding-app-settings-card"
+        className="space-y-4 rounded-xl border border-[#E4E7E2] bg-white p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#B9E2CB] bg-[#EBF7F0] text-[#15663C]">
+              <Video className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-[#141A15]">
+                First-Time Onboarding &amp; Install Guide Video
+              </h3>
+              <p className="mt-0.5 text-xs text-[#5B665D]">
+                Configure the 16:9 &ldquo;How to Install App&rdquo; tutorial video URL (YouTube or direct MP4) and toggle optional Firebase SMS OTP verification.
+              </p>
+            </div>
+          </div>
+          {onboardingSavedNotice && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#15663C]">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.common.saved}
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label
+              htmlFor="admin-onboarding-video-url"
+              className="mb-1 block text-xs font-semibold text-[#3C463E]"
+            >
+              Onboarding Install Video URL
+            </label>
+            <input
+              id="admin-onboarding-video-url"
+              data-testid="admin-onboarding-video-url"
+              type="url"
+              dir="ltr"
+              value={onboardingSettings.installVideoUrl}
+              onChange={(e) => {
+                setOnboardingSettings((prev) => ({
+                  ...prev,
+                  installVideoUrl: e.target.value,
+                }));
+                setOnboardingSavedNotice(false);
+              }}
+              placeholder="https://www.youtube.com/watch?v=... or https://.../install-guide.mp4"
+              className="min-h-[46px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-start text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
+            />
+            <p className="mt-1 text-[11px] text-[#616B63]">
+              Leave blank to show the branded &ldquo;Install Guide Video Coming Soon&rdquo; card with 2-step iPhone Safari &amp; Android Chrome instructions.
+            </p>
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-[#141A15]">
+                Require SMS OTP Verification on Onboarding
+              </p>
+              <p className="text-xs text-[#5B665D]">
+                Off by default so test/pilot customers can complete onboarding immediately without SMS billing.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              data-testid="admin-require-sms-otp-toggle"
+              checked={onboardingSettings.requireSmsOtp}
+              onChange={(e) => {
+                setOnboardingSettings((prev) => ({
+                  ...prev,
+                  requireSmsOtp: e.target.checked,
+                }));
+                setOnboardingSavedNotice(false);
+              }}
+              className="h-5 w-5 shrink-0 rounded accent-[#15663C]"
+            />
+          </label>
+        </div>
+
+        {onboardingError && (
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#B42318]">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{onboardingError}</span>
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="save-onboarding-settings-btn"
+            disabled={savingOnboarding}
+            onClick={() => void handleSaveOnboardingSettings()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#15663C] px-5 text-sm font-semibold text-white hover:bg-[#115331] disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{savingOnboarding ? t.common.saving : t.common.save}</span>
+          </button>
         </div>
       </section>
 

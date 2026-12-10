@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'snap-shell-v7';
+const SHELL_CACHE = 'snap-shell-v8';
 const IMAGE_CACHE = 'snap-images-v4';
 const MAX_CACHED_IMAGES = 120;
 
@@ -186,6 +186,9 @@ self.addEventListener('fetch', (event) => {
       url.pathname.startsWith('/.netlify/functions/') ||
       url.pathname.startsWith('/.well-known/') ||
       url.pathname.startsWith('/push/onesignal/') ||
+      url.pathname.startsWith('/node_modules/') ||
+      url.pathname.startsWith('/src/') ||
+      url.pathname.startsWith('/@') ||
       url.pathname === '/OneSignalSDKWorker.js' ||
       url.pathname === '/sw.js')
   ) {

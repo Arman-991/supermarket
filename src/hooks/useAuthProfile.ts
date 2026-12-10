@@ -88,13 +88,20 @@ export function useAuthProfile(
       const cartToSave = currentCart ?? loadCachedCart();
 
       const saved = await upsertUserProfile(user?.uid ?? null, {
+        name: input.fullName.trim(),
         fullName: input.fullName.trim(),
+        phone: normalized.phoneDisplay,
         phoneDisplay: normalized.phoneDisplay,
         phoneNormalized: normalized.phoneNormalized,
-        addressText: input.addressText.trim(),
+        whatsappNumber: input.whatsappNumber?.trim() || normalized.phoneDisplay,
+        addressText: input.addressText.trim() || input.neighborhoodNote?.trim() || 'Erbil',
+        neighborhoodNote: (input.neighborhoodNote ?? input.addressText ?? '').trim(),
         buildingNotes: input.buildingNotes.trim(),
         gps: input.gps,
+        location: input.gps,
         language: input.language || language,
+        referredBy: input.referredBy ?? null,
+        onboardingCompleted: true,
         cart: cartToSave,
       });
 

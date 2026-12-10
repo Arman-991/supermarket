@@ -32,6 +32,29 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
+    },
+    optimizeDeps: {
+      // Pre-bundle all dependencies imported inside lazy chunks upfront so Vite
+      // never triggers a mid-session re-optimization that splits React's ?v= hash
+      // when DISABLE_HMR=true.
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'firebase/messaging',
+        'leaflet',
+        'xlsx',
+        '@capacitor/app',
+        '@capacitor/core',
+        '@capacitor/push-notifications',
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

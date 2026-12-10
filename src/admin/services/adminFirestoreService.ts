@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -27,6 +28,7 @@ import {
 import type {
   AdminRole,
   AdminUserRecord,
+  AppOnboardingSettings,
   AuditLogEntry,
   Banner,
   BlockedPhoneRecord,
@@ -169,6 +171,7 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     ...(typeof d.grossMarginIqd === 'number' ? { grossMarginIqd: Math.max(0, Math.round(d.grossMarginIqd)) } : {}),
     ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
+    ...(typeof d.customerStatsSynced === 'boolean' ? { customerStatsSynced: d.customerStatsSynced } : {}),
     ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
     ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
     createdAtMs: tsToMs(d.createdAt),
@@ -338,6 +341,11 @@ export async function updateOrderStatusAdmin(
       await clearCustomerCartOnOrderProgress(actor, order);
     }
 
+    // Automatically sync customer lifetime totals once when order becomes Delivered
+    if (nextStatus === 'Delivered' && order.userId) {
+      await syncCustomerDeliveredStatsAdmin(actor, order);
+    }
+
     await logAdminAction(
       actor,
       'UPDATE_ORDER_STATUS',
@@ -348,6 +356,62 @@ export async function updateOrderStatusAdmin(
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Atomically increments users/{uid} delivered totals (totalOrders, totalSpentIqd, totalSavingsIqd)
+ * guarded by orders/{orderId}.customerStatsSynced !== true so each delivered order is counted once.
+ */
+export async function syncCustomerDeliveredStatsAdmin(
+  actor: AdminActor,
+  order: OrderRecord
+): Promise<boolean> {
+  if (!order.userId || order.customerStatsSynced === true) {
+    return false;
+  }
+
+  const orderRef = doc(db, 'orders', order.id);
+  const userRef = doc(db, 'users', order.userId);
+  try {
+    const [freshOrderSnap, userSnap] = await Promise.all([
+      getDoc(orderRef),
+      getDoc(userRef),
+    ]);
+    if (freshOrderSnap.exists() && freshOrderSnap.data().customerStatsSynced === true) {
+      return false;
+    }
+
+    const spentDelta = Math.max(0, Math.round(order.grandTotal || order.subtotal || 0));
+    const savingsDelta = Math.max(0, Math.round(order.totalSavings || 0));
+
+    const batch = writeBatch(db);
+    batch.update(orderRef, {
+      customerStatsSynced: true,
+      updatedAt: serverTimestamp(),
+    });
+    if (userSnap.exists()) {
+      batch.update(userRef, {
+        totalOrders: increment(1),
+        totalSpentIqd: increment(spentDelta),
+        totalSavingsIqd: increment(savingsDelta),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+
+    await logAdminAction(
+      actor,
+      'SYNC_CUSTOMER_STATS',
+      'users',
+      order.userId,
+      `Synced delivered stats (+1 order, +${spentDelta} IQD spent, +${savingsDelta} IQD savings) from ${order.orderNumber}`,
+      { orderId: order.id, spentDelta, savingsDelta }
+    );
+    return true;
+  } catch (err) {
+    console.warn('Customer stats sync deferred:', err);
+    return false;
   }
 }
 
@@ -1120,22 +1184,57 @@ export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
     const snap = await getDocs(collection(db, 'users'));
     return snap.docs.map((s) => {
       const d = s.data();
+      const gpsObj =
+        d.gps && typeof d.gps.lat === 'number' && typeof d.gps.lng === 'number'
+          ? { lat: d.gps.lat, lng: d.gps.lng }
+          : d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
+            ? { lat: d.location.lat, lng: d.location.lng }
+            : null;
       return {
         uid: String(d.uid || s.id),
-        fullName: String(d.fullName || ''),
-        phoneDisplay: String(d.phoneDisplay || ''),
+        name: typeof d.name === 'string' && d.name.trim() ? d.name.trim() : String(d.fullName || ''),
+        fullName: String(d.fullName || d.name || ''),
+        phone: typeof d.phone === 'string' && d.phone.trim() ? d.phone.trim() : String(d.phoneDisplay || ''),
+        phoneDisplay: String(d.phoneDisplay || d.phone || ''),
         phoneNormalized: String(d.phoneNormalized || ''),
+        whatsappNumber:
+          typeof d.whatsappNumber === 'string' && d.whatsappNumber.trim()
+            ? d.whatsappNumber.trim()
+            : String(d.phoneDisplay || d.phone || ''),
         addressText: String(d.addressText || ''),
+        neighborhoodNote:
+          typeof d.neighborhoodNote === 'string'
+            ? d.neighborhoodNote
+            : String(d.addressText || ''),
         buildingNotes: String(d.buildingNotes || ''),
-        gps:
-          d.gps && typeof d.gps.lat === 'number' && typeof d.gps.lng === 'number'
-            ? { lat: d.gps.lat, lng: d.gps.lng }
-            : null,
+        gps: gpsObj,
+        location: gpsObj,
         language:
           d.language === 'ku' || d.language === 'ar' || d.language === 'en'
             ? d.language
             : 'ku',
         cart: Array.isArray(d.cart) ? d.cart : [],
+        walletBalance:
+          typeof d.walletBalance === 'number' && Number.isFinite(d.walletBalance)
+            ? Math.max(0, Math.round(d.walletBalance))
+            : 0,
+        pendingCashback:
+          typeof d.pendingCashback === 'number' && Number.isFinite(d.pendingCashback)
+            ? Math.max(0, Math.round(d.pendingCashback))
+            : 0,
+        totalOrders:
+          typeof d.totalOrders === 'number' && Number.isFinite(d.totalOrders)
+            ? Math.max(0, Math.round(d.totalOrders))
+            : 0,
+        totalSpentIqd:
+          typeof d.totalSpentIqd === 'number' && Number.isFinite(d.totalSpentIqd)
+            ? Math.max(0, Math.round(d.totalSpentIqd))
+            : 0,
+        totalSavingsIqd:
+          typeof d.totalSavingsIqd === 'number' && Number.isFinite(d.totalSavingsIqd)
+            ? Math.max(0, Math.round(d.totalSavingsIqd))
+            : 0,
+        onboardingCompleted: Boolean(d.onboardingCompleted),
         onesignalExternalId:
           typeof d.onesignalExternalId === 'string'
             ? d.onesignalExternalId
@@ -1355,6 +1454,32 @@ export async function saveRewardRulesAdmin(
       'rewardRules',
       `Updated reward rules (base ${(rules.baseCashbackRate * 100).toFixed(1)}%, free delivery ${rules.freeDeliveryThresholdIqd} IQD, bonus ${rules.bonusTierCashbackIqd} IQD)`,
       { ...rules }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveAppOnboardingSettingsAdmin(
+  actor: AdminActor,
+  settings: Pick<AppOnboardingSettings, 'installVideoUrl' | 'requireSmsOtp'>
+): Promise<void> {
+  const path = 'settings/app';
+  const cleanUrl = settings.installVideoUrl.trim().slice(0, 500);
+  const requireSmsOtp = Boolean(settings.requireSmsOtp);
+  try {
+    await setDoc(doc(db, 'settings', 'app'), {
+      installVideoUrl: cleanUrl,
+      requireSmsOtp,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'UPDATE_APP_ONBOARDING_SETTINGS',
+      'settings',
+      'app',
+      `Updated onboarding settings (videoUrl=${cleanUrl ? 'set' : 'empty'}, requireSmsOtp=${requireSmsOtp})`,
+      { installVideoUrl: cleanUrl, requireSmsOtp }
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

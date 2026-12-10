@@ -14,6 +14,8 @@ export interface AppConfig {
   readonly defaultCityId: string;
   readonly defaultZoneId: string;
   readonly supportWhatsappPhone: string;
+  readonly installVideoUrl: string;
+  readonly requireSmsOtp: boolean;
 }
 
 export const APP_CONFIG: AppConfig = {
@@ -30,4 +32,6 @@ export const APP_CONFIG: AppConfig = {
   defaultCityId: 'erbil',
   defaultZoneId: 'erbil-center',
   supportWhatsappPhone: '9647507442404',
+  installVideoUrl: '',
+  requireSmsOtp: false,
 } as const;
