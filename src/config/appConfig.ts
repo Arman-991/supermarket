@@ -3,7 +3,10 @@ import type { Language } from '../types/grocery';
 export interface AppConfig {
   readonly brandName: string;
   readonly logoUrl: string;
+  readonly splashPosterUrl: string;
+  readonly splashVideoWebmUrl: string;
   readonly splashVideoUrl: string;
+  readonly splashVideoFallbackUrl: string;
   readonly defaultLang: Language;
   readonly currency: 'IQD';
   readonly minOrderIqd: number;
@@ -15,8 +18,11 @@ export interface AppConfig {
 
 export const APP_CONFIG: AppConfig = {
   brandName: 'Snap Market',
-  logoUrl: '/assets/aistudio/Gemini_Generated_Image_x3vs0qx3vs0qx3vs_126f9797.jpeg',
-  splashVideoUrl: '/assets/aistudio/splash_03d8971e.mp4',
+  logoUrl: '/assets/snap-logo.webp',
+  splashPosterUrl: '/assets/splash-poster.webp',
+  splashVideoWebmUrl: '/assets/splash-fast.webm',
+  splashVideoUrl: '/assets/splash-fast.mp4',
+  splashVideoFallbackUrl: '/assets/aistudio/splash_03d8971e.mp4',
   defaultLang: 'ku',
   currency: 'IQD',
   minOrderIqd: 10000,

@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'snap-shell-v6';
+const SHELL_CACHE = 'snap-shell-v7';
 const IMAGE_CACHE = 'snap-images-v4';
 const MAX_CACHED_IMAGES = 120;
 
@@ -11,6 +11,8 @@ const CORE_SHELL_ASSETS = [
   '/icon-512-maskable.png',
   '/apple-touch-icon.png',
   '/badge-96.png',
+  '/assets/splash-poster.webp',
+  '/assets/snap-logo.webp',
 ];
 
 const ACTIVE_CACHES = [SHELL_CACHE, IMAGE_CACHE];

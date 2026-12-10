@@ -145,28 +145,21 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         fadingOut ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Instant logo backdrop shown cleanly while first video frame decodes */}
-      <div
+      {/* Exact Frame-0 HD WebP Poster (28 KB) renders at 0ms so video starts seamlessly with zero flash */}
+      <img
+        src={APP_CONFIG.splashPosterUrl}
+        alt={APP_CONFIG.brandName}
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 transition-opacity duration-300 ${
-          videoReady ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        <img
-          src={APP_CONFIG.logoUrl}
-          alt={APP_CONFIG.brandName}
-          className="h-28 w-28 rounded-3xl object-cover shadow-[0_18px_48px_rgba(0,0,0,0.35)] ring-4 ring-white/20"
-        />
-        <p className="font-display text-xl font-extrabold tracking-tight text-white">
-          {APP_CONFIG.brandName}
-        </p>
-      </div>
+        fetchPriority="high"
+        decoding="async"
+        className="pointer-events-none absolute inset-0 m-auto h-full w-full object-cover sm:max-w-[520px] sm:object-contain"
+      />
 
-      {/* Full-screen portrait video seamlessly blended into matching deep emerald backdrop */}
+      {/* Full-screen HD video: progressive VP9 WebM (1.1 MB) -> faststart H.264 MP4 (1.5 MB) -> original fallback */}
       <video
         ref={videoRef}
         data-testid="splash-video"
-        src={APP_CONFIG.splashVideoUrl}
+        poster={APP_CONFIG.splashPosterUrl}
         autoPlay
         muted={muted}
         playsInline
@@ -179,10 +172,14 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         onLoadedData={() => setVideoReady(true)}
         onPlaying={() => setVideoReady(true)}
         onEnded={finishSplash}
-        className={`h-full w-full object-cover sm:max-w-[520px] sm:object-contain transition-opacity duration-300 ${
+        className={`relative z-[1] h-full w-full object-cover sm:max-w-[520px] sm:object-contain transition-opacity duration-200 ${
           videoReady ? 'opacity-100' : 'opacity-0'
         }`}
-      />
+      >
+        <source src={APP_CONFIG.splashVideoWebmUrl} type="video/webm" />
+        <source src={APP_CONFIG.splashVideoUrl} type="video/mp4" />
+        <source src={APP_CONFIG.splashVideoFallbackUrl} type="video/mp4" />
+      </video>
 
       {/* Top safe-area controls: Sound toggle & Skip */}
       <div
