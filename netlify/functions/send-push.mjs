@@ -1,6 +1,4 @@
-import * as webpushModule from 'web-push';
-
-const webpush = webpushModule.default ?? webpushModule;
+import { sendNotification, setVapidDetails } from 'web-push';
 
 const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -158,8 +156,8 @@ export async function handler(event) {
   }
 
   try {
-    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-    await webpush.sendNotification(
+    setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    await sendNotification(
       subCheck.subscription,
       JSON.stringify(payload)
     );

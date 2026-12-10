@@ -33,11 +33,6 @@
     Cache-Control = "no-cache, must-revalidate"
 
 [[redirects]]
-  from = "/.netlify/functions/*"
-  to = "/.netlify/functions/:splat"
-  status = 200
-
-[[redirects]]
   from = "/.well-known/*"
   to = "/.well-known/:splat"
   status = 200

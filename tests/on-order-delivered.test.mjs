@@ -4,7 +4,7 @@ import {
   computeServerDeliveredSettlement,
   drawServerScratchCard,
   handler,
-} from './on-order-delivered.mjs';
+} from '../netlify/functions/on-order-delivered.mjs';
 
 test('on-order-delivered returns 200 on OPTIONS and 405 on GET', async () => {
   const optRes = await handler({ httpMethod: 'OPTIONS' });

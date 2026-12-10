@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanOneSignalApiKey, handler } from './send-delivered-push.mjs';
+import { cleanOneSignalApiKey, handler } from '../netlify/functions/send-delivered-push.mjs';
 
 test('cleanOneSignalApiKey strips whitespace, newlines, quotes, and leading auth prefixes', () => {
   assert.equal(cleanOneSignalApiKey('  Key os_v2_app_abc123\n'), 'os_v2_app_abc123');

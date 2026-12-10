@@ -1,4 +1,3 @@
-/.netlify/functions/*  /.netlify/functions/:splat  200
 /.well-known/*         /.well-known/:splat         200
 /push/onesignal/*      /push/onesignal/:splat      200
 /sw.js                 /sw.js                      200
