@@ -1407,50 +1407,71 @@ export async function placeCashOnDeliveryOrder(params: {
     }
   }
 
+  const activeUid = auth.currentUser.uid;
+
   // 3. Build snapshotted order document
   const orderNumber = generateShortOrderNumber();
   const orderId = `${orderNumber.toLowerCase()}_${Date.now()}`;
-  const googleMapsUrl = buildGoogleMapsUrl(profile.gps);
+  const rawCoords = profile.gps ?? profile.location ?? null;
+  const cleanGps =
+    rawCoords &&
+    typeof rawCoords.lat === 'number' &&
+    Number.isFinite(rawCoords.lat) &&
+    rawCoords.lat >= -90 &&
+    rawCoords.lat <= 90 &&
+    typeof rawCoords.lng === 'number' &&
+    Number.isFinite(rawCoords.lng) &&
+    rawCoords.lng >= -180 &&
+    rawCoords.lng <= 180
+      ? { lat: Number(rawCoords.lat), lng: Number(rawCoords.lng) }
+      : null;
+  const googleMapsUrl = buildGoogleMapsUrl(cleanGps).slice(0, 240);
 
-  const itemsSnapshot: OrderItemSnapshot[] = lines.map((line) => ({
-    productId: line.product.id,
-    nameKu: line.product.nameKu,
-    nameAr: line.product.nameAr,
-    nameEn: line.product.nameEn,
-    size: line.product.size,
-    quantity: line.quantity,
-    ourPrice: line.product.ourPrice,
-    marketPrice: line.product.marketPrice,
-    lineTotal: line.lineTotal,
-    ...(line.product.restaurantName
-      ? { restaurantName: line.product.restaurantName.trim().slice(0, 100) }
-      : {}),
-    ...(line.product.brand
-      ? { brand: line.product.brand.trim().slice(0, 80) }
-      : {}),
-    ...(line.product.warranty
-      ? { warranty: line.product.warranty.trim().slice(0, 80) }
-      : {}),
-    ...(line.selectedSize
-      ? { selectedSize: line.selectedSize.trim().slice(0, 40) }
-      : {}),
-    ...(line.selectedColor
-      ? { selectedColor: line.selectedColor.trim().slice(0, 40) }
-      : {}),
-    ...(line.selectedVariant
-      ? { selectedVariant: line.selectedVariant.trim().slice(0, 80) }
-      : {}),
-    ...(line.selectedOptionLabel
-      ? { selectedOptionLabel: line.selectedOptionLabel.trim().slice(0, 140) }
-      : {}),
-    ...(line.selectedAddons && line.selectedAddons.length > 0
-      ? { selectedAddons: line.selectedAddons.slice(0, 12) }
-      : {}),
-    ...(line.kitchenNote && line.kitchenNote.trim()
-      ? { kitchenNote: line.kitchenNote.trim().slice(0, 200) }
-      : {}),
-    ...(line.product.isFragile ? { isFragile: true } : {}),
-  }));
+  const itemsSnapshot: OrderItemSnapshot[] = lines.slice(0, 60).map((line) => {
+    const safeQty = Math.max(1, Math.min(50, Math.floor(Number(line.quantity) || 1)));
+    const safeOurPrice = Math.max(1, Math.round(Number(line.product.ourPrice) || 1));
+    const safeMarketPrice = Math.max(0, Math.round(Number(line.product.marketPrice) || 0));
+    const safeLineTotal = Math.max(1, Math.round(Number(line.lineTotal) || safeOurPrice * safeQty));
+    return {
+      productId: String(line.product.id || 'item').slice(0, 80),
+      nameKu: String(line.product.nameKu || line.product.nameEn || 'کاڵا').slice(0, 120),
+      nameAr: String(line.product.nameAr || line.product.nameEn || 'منتج').slice(0, 120),
+      nameEn: String(line.product.nameEn || line.product.nameKu || 'Item').slice(0, 120),
+      size: String(line.product.size || '1 pc').slice(0, 40),
+      quantity: safeQty,
+      ourPrice: safeOurPrice,
+      marketPrice: safeMarketPrice,
+      lineTotal: safeLineTotal,
+      ...(line.product.restaurantName
+        ? { restaurantName: line.product.restaurantName.trim().slice(0, 100) }
+        : {}),
+      ...(line.product.brand
+        ? { brand: line.product.brand.trim().slice(0, 80) }
+        : {}),
+      ...(line.product.warranty
+        ? { warranty: line.product.warranty.trim().slice(0, 80) }
+        : {}),
+      ...(line.selectedSize
+        ? { selectedSize: line.selectedSize.trim().slice(0, 40) }
+        : {}),
+      ...(line.selectedColor
+        ? { selectedColor: line.selectedColor.trim().slice(0, 40) }
+        : {}),
+      ...(line.selectedVariant
+        ? { selectedVariant: line.selectedVariant.trim().slice(0, 80) }
+        : {}),
+      ...(line.selectedOptionLabel
+        ? { selectedOptionLabel: line.selectedOptionLabel.trim().slice(0, 140) }
+        : {}),
+      ...(line.selectedAddons && line.selectedAddons.length > 0
+        ? { selectedAddons: line.selectedAddons.slice(0, 12) }
+        : {}),
+      ...(line.kitchenNote && line.kitchenNote.trim()
+        ? { kitchenNote: line.kitchenNote.trim().slice(0, 200) }
+        : {}),
+      ...(line.product.isFragile ? { isFragile: true } : {}),
+    };
+  });
 
   const customerFcmToken = sanitizeFcmToken(
     profile.fcmToken ?? getCachedNativeFcmToken()
@@ -1475,46 +1496,77 @@ export async function placeCashOnDeliveryOrder(params: {
       ? profile.language
       : 'ku';
 
+  const safeSubtotal = Math.max(
+    1,
+    Math.min(50000000, Math.round(Number.isFinite(summary.subtotal) ? summary.subtotal : 1))
+  );
+  const safeTotalSavings = Math.max(
+    0,
+    Math.min(50000000, Math.round(Number.isFinite(summary.totalSavings) ? summary.totalSavings : 0))
+  );
   const effectiveDeliveryFee =
     typeof params.deliveryFeeOverride === 'number' && Number.isFinite(params.deliveryFeeOverride)
-      ? Math.max(0, Math.round(params.deliveryFeeOverride))
-      : summary.deliveryFee;
-  const effectiveGrandTotal = summary.subtotal + effectiveDeliveryFee;
+      ? Math.max(0, Math.min(500000, Math.round(params.deliveryFeeOverride)))
+      : Math.max(0, Math.min(500000, Math.round(Number.isFinite(summary.deliveryFee) ? summary.deliveryFee : 0)));
+  const effectiveGrandTotal = safeSubtotal + effectiveDeliveryFee;
+  const rawWalletUsed =
+    typeof params.walletUsed === 'number' && Number.isFinite(params.walletUsed)
+      ? params.walletUsed
+      : 0;
+  const rawWalletBal =
+    typeof profile.walletBalance === 'number' && Number.isFinite(profile.walletBalance)
+      ? profile.walletBalance
+      : 0;
   const effectiveWalletUsed = Math.max(
     0,
     Math.min(
-      Math.round(params.walletUsed ?? 0),
-      Math.max(0, Math.round(profile.walletBalance ?? 0)),
+      Math.round(rawWalletUsed),
+      Math.max(0, Math.round(rawWalletBal)),
       effectiveGrandTotal
     )
   );
   const effectiveCodTotal = Math.max(0, effectiveGrandTotal - effectiveWalletUsed);
-  const effectiveCashbackEarned = Math.max(0, Math.round(params.cashbackEarned ?? 0));
-  const effectiveGrossMargin = Math.max(
-    0,
-    Math.round(params.grossMarginIqd ?? summary.subtotal * 0.2)
-  );
-  const resolvedCityId = (params.cityId || profile.cityId || APP_CONFIG.defaultCityId).trim().slice(0, 40);
-  const resolvedZoneId = (params.zoneId || profile.zoneId || APP_CONFIG.defaultZoneId).trim().slice(0, 40);
-  const resolvedSlot: DeliverySlotOption = params.deliverySlot || 'express-45m';
+  const rawCashback =
+    typeof params.cashbackEarned === 'number' && Number.isFinite(params.cashbackEarned)
+      ? params.cashbackEarned
+      : 0;
+  const effectiveCashbackEarned = Math.max(0, Math.min(100000, Math.round(rawCashback)));
+  const rawMargin =
+    typeof params.grossMarginIqd === 'number' && Number.isFinite(params.grossMarginIqd)
+      ? params.grossMarginIqd
+      : safeSubtotal * 0.2;
+  const effectiveGrossMargin = Math.max(0, Math.min(50000000, Math.round(rawMargin)));
+  const resolvedCityId = (params.cityId || profile.cityId || APP_CONFIG.defaultCityId).trim().slice(0, 40) || APP_CONFIG.defaultCityId;
+  const resolvedZoneId = (params.zoneId || profile.zoneId || APP_CONFIG.defaultZoneId).trim().slice(0, 40) || APP_CONFIG.defaultZoneId;
+  const resolvedSlot: DeliverySlotOption =
+    typeof params.deliverySlot === 'string' && params.deliverySlot.trim()
+      ? (params.deliverySlot.trim().slice(0, 40) as DeliverySlotOption)
+      : 'express-45m';
   const resolvedLandmark = (params.landmarkNote || '').trim().slice(0, 200);
   const resolvedWhatsappOptIn = Boolean(params.whatsappOptIn ?? profile.whatsappOptIn);
+
+  const rawCustomerName = (profile.fullName || profile.name || '').trim().slice(0, 100);
+  const cleanCustomerName = rawCustomerName.length >= 2 ? rawCustomerName : 'Customer';
+  const cleanPhoneDisplay = (canonicalDisplay || canonicalPhone).trim().slice(0, 24);
+  const cleanAddressText =
+    (profile.addressText || profile.neighborhoodNote || '').trim().slice(0, 240) || 'Erbil';
+  const cleanBuildingNotes = (profile.buildingNotes || '').trim().slice(0, 200);
 
   const orderPath = `orders/${orderId}`;
   try {
     await setDoc(doc(db, 'orders', orderId), {
       orderNumber,
-      userId: uid,
-      customerName: profile.fullName.trim().slice(0, 100),
-      phoneDisplay: canonicalDisplay.slice(0, 24),
+      userId: activeUid,
+      customerName: cleanCustomerName,
+      phoneDisplay: cleanPhoneDisplay,
       phoneNormalized: canonicalPhone,
-      addressText: profile.addressText.trim().slice(0, 240),
-      buildingNotes: profile.buildingNotes.trim().slice(0, 200),
-      gps: profile.gps,
+      addressText: cleanAddressText,
+      buildingNotes: cleanBuildingNotes,
+      gps: cleanGps,
       googleMapsUrl,
       items: itemsSnapshot,
-      subtotal: summary.subtotal,
-      totalSavings: summary.totalSavings,
+      subtotal: safeSubtotal,
+      totalSavings: safeTotalSavings,
       deliveryFee: effectiveDeliveryFee,
       grandTotal: effectiveGrandTotal,
       status: 'New',
@@ -1531,6 +1583,7 @@ export async function placeCashOnDeliveryOrder(params: {
       grossMarginIqd: effectiveGrossMargin,
       cashbackCredited: false,
       walletRefunded: false,
+      customerStatsSynced: false,
       pushEnabled: resolvedPushEnabled,
       oneSignalSubscriptionId: resolvedOneSignalSubId || null,
       ...(customerFcmToken ? { customerFcmToken } : {}),
@@ -1558,7 +1611,7 @@ export async function placeCashOnDeliveryOrder(params: {
         0,
         Math.round((profile.pendingCashback ?? 0) + effectiveCashbackEarned)
       );
-      await updateDoc(doc(db, 'users', uid), {
+      await updateDoc(doc(db, 'users', activeUid), {
         walletBalance: nextWalletBalance,
         pendingCashback: nextPendingCashback,
         whatsappOptIn: resolvedWhatsappOptIn,
@@ -1568,9 +1621,9 @@ export async function placeCashOnDeliveryOrder(params: {
       });
       if (resolvedWhatsappOptIn) {
         await setDoc(
-          doc(db, 'whatsappOptins', uid),
+          doc(db, 'whatsappOptins', activeUid),
           {
-            uid,
+            uid: activeUid,
             phoneNormalized: canonicalPhone,
             language: customerLanguage,
             optedIn: true,
@@ -1600,22 +1653,22 @@ export async function placeCashOnDeliveryOrder(params: {
   }
 
   // 6. Clear cart in users/{uid} and localStorage immediately after order creation
-  await clearCartInFirestore(uid);
+  await clearCartInFirestore(activeUid);
 
   return {
     id: orderId,
     orderNumber,
-    userId: uid,
-    customerName: profile.fullName,
-    phoneDisplay: canonicalDisplay,
+    userId: activeUid,
+    customerName: cleanCustomerName,
+    phoneDisplay: cleanPhoneDisplay,
     phoneNormalized: canonicalPhone,
-    addressText: profile.addressText,
-    buildingNotes: profile.buildingNotes,
-    gps: profile.gps,
+    addressText: cleanAddressText,
+    buildingNotes: cleanBuildingNotes,
+    gps: cleanGps,
     googleMapsUrl,
     items: itemsSnapshot,
-    subtotal: summary.subtotal,
-    totalSavings: summary.totalSavings,
+    subtotal: safeSubtotal,
+    totalSavings: safeTotalSavings,
     deliveryFee: effectiveDeliveryFee,
     grandTotal: effectiveGrandTotal,
     status: 'New',

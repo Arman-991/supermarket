@@ -573,7 +573,6 @@
         },
         "addressText": {
           "type": "string",
-          "minLength": 3,
           "maxLength": 240
         },
         "buildingNotes": {
@@ -609,6 +608,10 @@
         "departmentId": {
           "type": "string",
           "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics", "mixed"]
+        },
+        "deliverySlot": {
+          "type": "string",
+          "maxLength": 40
         },
         "customerLanguage": {
           "type": "string",

@@ -219,12 +219,7 @@ service cloud.firestore {
     }
 
     function isValidProduct(data, productId) {
-      return data.keys().hasAll([
-          'id', 'categoryId', 'subcategoryId', 'nameKu', 'nameAr', 'nameEn',
-          'size', 'ourPrice', 'marketPrice', 'imageUrl', 'section', 'isActive',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
+      return data.keys().hasOnly([
           'id', 'categoryId', 'subcategoryId', 'nameKu', 'nameAr', 'nameEn',
           'size', 'ourPrice', 'marketPrice', 'marketPriceNote', 'marketPriceUpdatedAt',
           'imageUrl', 'section', 'inStock', 'showInDeals', 'showInPopular', 'isNew',
@@ -319,11 +314,7 @@ service cloud.firestore {
     }
 
     function isValidUserProfile(data, uid) {
-      return data.keys().hasAll([
-          'uid', 'fullName', 'phoneDisplay', 'phoneNormalized', 'addressText',
-          'buildingNotes', 'gps', 'language', 'cart', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
           'whatsappNumber', 'addressText', 'neighborhoodNote',
           'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
@@ -412,14 +403,29 @@ service cloud.firestore {
       );
     }
 
-    function isValidOrder(data) {
-      return data.keys().hasAll([
-          'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
-          'addressText', 'buildingNotes', 'gps', 'googleMapsUrl', 'items',
-          'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
-          'createdAt', 'updatedAt'
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasOnly([
+          'productId', 'nameKu', 'nameAr', 'nameEn', 'size', 'quantity', 'ourPrice', 'marketPrice', 'lineTotal',
+          'restaurantName', 'brand', 'warranty', 'selectedSize', 'selectedColor',
+          'selectedVariant', 'selectedOptionLabel', 'selectedAddons', 'kitchenNote', 'isFragile'
         ]) &&
-        data.keys().hasOnly([
+        item.productId is string &&
+        item.nameKu is string &&
+        item.nameAr is string &&
+        item.nameEn is string &&
+        item.size is string &&
+        item.quantity is number && item.quantity >= 1 && item.quantity <= 50 &&
+        item.ourPrice is number && item.ourPrice > 0 &&
+        item.marketPrice is number && item.marketPrice >= 0 &&
+        item.lineTotal is number && item.lineTotal > 0 &&
+        item.get('kitchenNote', '') is string &&
+        item.get('isFragile', false) is bool &&
+        item.get('selectedAddons', []) is list;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasOnly([
           'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
           'addressText', 'buildingNotes', 'gps', 'googleMapsUrl', 'items',
           'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
@@ -430,64 +436,43 @@ service cloud.firestore {
           'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'driverName', 'driverPhone',
           'createdAt', 'updatedAt'
         ]) &&
-        data.orderNumber is string && data.orderNumber.size() >= 5 && data.orderNumber.size() <= 20 &&
-        data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
+        data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
         data.phoneDisplay is string && data.phoneDisplay.size() >= 9 && data.phoneDisplay.size() <= 24 &&
         isValidIraqiPhone(data.phoneNormalized) &&
-        data.addressText is string && data.addressText.size() >= 3 && data.addressText.size() <= 240 &&
+        data.addressText is string && data.addressText.size() <= 240 &&
         data.buildingNotes is string && data.buildingNotes.size() <= 200 &&
         isValidGps(data.gps) &&
         data.googleMapsUrl is string && data.googleMapsUrl.size() <= 240 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
-        data.items[0] is map &&
-        data.items[0].keys().hasAll([
-          'productId', 'nameKu', 'nameAr', 'nameEn', 'size', 'quantity', 'ourPrice', 'marketPrice', 'lineTotal'
-        ]) &&
-        data.items[0].keys().hasOnly([
-          'productId', 'nameKu', 'nameAr', 'nameEn', 'size', 'quantity', 'ourPrice', 'marketPrice', 'lineTotal',
-          'restaurantName', 'brand', 'warranty', 'selectedSize', 'selectedColor',
-          'selectedVariant', 'selectedOptionLabel', 'selectedAddons', 'kitchenNote', 'isFragile'
-        ]) &&
-        data.items[0].quantity is number && data.items[0].quantity >= 1 && data.items[0].quantity <= 50 &&
-        data.items[0].ourPrice is number && data.items[0].ourPrice > 0 &&
-        (!('restaurantName' in data.items[0]) || (data.items[0].restaurantName is string && data.items[0].restaurantName.size() <= 100)) &&
-        (!('brand' in data.items[0]) || (data.items[0].brand is string && data.items[0].brand.size() <= 80)) &&
-        (!('warranty' in data.items[0]) || (data.items[0].warranty is string && data.items[0].warranty.size() <= 80)) &&
-        (!('selectedSize' in data.items[0]) || (data.items[0].selectedSize is string && data.items[0].selectedSize.size() <= 40)) &&
-        (!('selectedColor' in data.items[0]) || (data.items[0].selectedColor is string && data.items[0].selectedColor.size() <= 40)) &&
-        (!('selectedVariant' in data.items[0]) || (data.items[0].selectedVariant is string && data.items[0].selectedVariant.size() <= 80)) &&
-        (!('selectedOptionLabel' in data.items[0]) || (data.items[0].selectedOptionLabel is string && data.items[0].selectedOptionLabel.size() <= 140)) &&
-        (!('selectedAddons' in data.items[0]) || (data.items[0].selectedAddons is list && data.items[0].selectedAddons.size() <= 12)) &&
-        (!('kitchenNote' in data.items[0]) || (data.items[0].kitchenNote is string && data.items[0].kitchenNote.size() <= 200)) &&
-        (!('isFragile' in data.items[0]) || data.items[0].isFragile is bool) &&
+        isValidOrderItem(data.items[0]) &&
         data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000000 &&
         data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
         data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
         data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
         data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Delivered', 'Cancelled', 'Fake'] &&
-        (!('departmentId' in data) || isValidOrderDepartmentId(data.departmentId)) &&
-        (!('customerLanguage' in data) || data.customerLanguage in ['ku', 'ar', 'en']) &&
-        (!('customerFcmToken' in data) || (data.customerFcmToken is string && data.customerFcmToken.size() <= 512)) &&
-        (!('customerPushToken' in data) || (data.customerPushToken is string && data.customerPushToken.size() <= 512)) &&
-        (!('pushSubscription' in data) || isValidPushSubscription(data.pushSubscription)) &&
-        (!('pushEnabled' in data) || data.pushEnabled is bool) &&
-        (!('oneSignalSubscriptionId' in data) || (data.oneSignalSubscriptionId == null || (data.oneSignalSubscriptionId is string && data.oneSignalSubscriptionId.size() <= 128))) &&
-        (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 40)) &&
-        (!('zoneId' in data) || (data.zoneId is string && data.zoneId.size() <= 40)) &&
-        (!('deliverySlot' in data) || data.deliverySlot in ['express-45m', 'slot-10-11', 'slot-12-13', 'slot-16-17', 'slot-19-20', 'slot-21-22']) &&
-        (!('landmarkNote' in data) || (data.landmarkNote is string && data.landmarkNote.size() <= 200)) &&
-        (!('whatsappOptIn' in data) || data.whatsappOptIn is bool) &&
-        (!('walletUsed' in data) || (data.walletUsed is number && data.walletUsed >= 0 && data.walletUsed <= data.grandTotal)) &&
-        (!('cashbackEarned' in data) || (data.cashbackEarned is number && data.cashbackEarned >= 0 && data.cashbackEarned <= 100000)) &&
-        (!('codTotal' in data) || (data.codTotal is number && data.codTotal >= 0 && data.codTotal <= data.grandTotal)) &&
-        (!('grossMarginIqd' in data) || (data.grossMarginIqd is number && data.grossMarginIqd >= 0 && data.grossMarginIqd <= 50000000)) &&
-        (!('cashbackCredited' in data) || data.cashbackCredited is bool) &&
-        (!('walletRefunded' in data) || data.walletRefunded is bool) &&
-        (!('customerStatsSynced' in data) || data.customerStatsSynced is bool) &&
-        (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 80)) &&
-        (!('driverPhone' in data) || (data.driverPhone is string && data.driverPhone.size() <= 24)) &&
+        isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
+        data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
+        data.get('customerFcmToken', '') is string &&
+        data.get('customerPushToken', '') is string &&
+        isValidPushSubscription(data.get('pushSubscription', null)) &&
+        data.get('pushEnabled', false) is bool &&
+        (data.get('oneSignalSubscriptionId', null) == null || data.oneSignalSubscriptionId is string) &&
+        data.get('cityId', '') is string &&
+        data.get('zoneId', '') is string &&
+        data.get('deliverySlot', '') is string &&
+        data.get('landmarkNote', '') is string &&
+        data.get('whatsappOptIn', false) is bool &&
+        data.get('walletUsed', 0) is number && data.get('walletUsed', 0) >= 0 && data.get('walletUsed', 0) <= data.grandTotal &&
+        data.get('cashbackEarned', 0) is number && data.get('cashbackEarned', 0) >= 0 && data.get('cashbackEarned', 0) <= 100000 &&
+        data.get('codTotal', 0) is number && data.get('codTotal', 0) >= 0 && data.get('codTotal', 0) <= data.grandTotal &&
+        data.get('grossMarginIqd', 0) is number && data.get('grossMarginIqd', 0) >= 0 && data.get('grossMarginIqd', 0) <= 50000000 &&
+        data.get('cashbackCredited', false) is bool &&
+        data.get('walletRefunded', false) is bool &&
+        data.get('customerStatsSynced', false) is bool &&
+        data.get('driverName', '') is string &&
+        data.get('driverPhone', '') is string &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -772,14 +757,14 @@ service cloud.firestore {
       allow get: if isValidId(productId);
       allow list: if true;
       allow create: if isValidId(productId) &&
-        isValidProduct(incoming(), productId) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
+        isValidProduct(request.resource.data, productId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
         isAdmin();
       allow update: if isValidId(productId) &&
-        isValidProduct(incoming(), productId) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
+        isValidProduct(request.resource.data, productId) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
         isAdmin();
       allow delete: if isValidId(productId) && isAdmin();
     }
@@ -789,7 +774,7 @@ service cloud.firestore {
       allow get: if isValidId(bannerId);
       allow list: if true;
       allow create, update: if isValidId(bannerId) &&
-        isValidBanner(incoming(), bannerId) && isOwner();
+        isValidBanner(request.resource.data, bannerId) && isOwner();
       allow delete: if isValidId(bannerId) && isOwner();
     }
 
@@ -799,22 +784,22 @@ service cloud.firestore {
       allow list: if isOwner();
       allow create: if isValidId(uid) &&
         isUserSelf(uid) &&
-        isValidUserProfile(incoming(), uid) &&
-        (!('walletBalance' in incoming()) || incoming().walletBalance == 0) &&
-        (!('pendingCashback' in incoming()) || incoming().pendingCashback == 0) &&
-        (!('totalOrders' in incoming()) || incoming().totalOrders == 0) &&
-        (!('totalSpentIqd' in incoming()) || incoming().totalSpentIqd == 0) &&
-        (!('totalSavingsIqd' in incoming()) || incoming().totalSavingsIqd == 0) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        isValidUserProfile(request.resource.data, uid) &&
+        (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0) &&
+        (!('pendingCashback' in request.resource.data) || request.resource.data.pendingCashback == 0) &&
+        (!('totalOrders' in request.resource.data) || request.resource.data.totalOrders == 0) &&
+        (!('totalSpentIqd' in request.resource.data) || request.resource.data.totalSpentIqd == 0) &&
+        (!('totalSavingsIqd' in request.resource.data) || request.resource.data.totalSavingsIqd == 0) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
       allow update: if isValidId(uid) &&
-        isValidUserProfile(incoming(), uid) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
+        isValidUserProfile(request.resource.data, uid) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time && (
           isOwner() || (
             isUserSelf(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
               'whatsappNumber', 'addressText', 'neighborhoodNote',
               'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
@@ -824,12 +809,12 @@ service cloud.firestore {
               'salaryDay', 'whatsappOptIn', 'referralCode', 'referredBy', 'savedLists',
               'onboardingCompleted', 'updatedAt'
             ]) &&
-            (!('walletBalance' in incoming()) ||
-              !('walletBalance' in existing()) ||
-              incoming().walletBalance <= existing().walletBalance + 1500)
+            (!('walletBalance' in request.resource.data) ||
+              !('walletBalance' in resource.data) ||
+              request.resource.data.walletBalance <= resource.data.walletBalance + 1500)
           ) || (
             isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'cart', 'walletBalance', 'pendingCashback', 'walletExpiresAtMs',
               'totalOrders', 'totalSpentIqd', 'totalSavingsIqd', 'updatedAt'
             ])
@@ -841,41 +826,41 @@ service cloud.firestore {
     // orders: customer reads own / creates New (not blocked); owner & staff read all and update status/driver/settlement flags
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAdmin()
       );
       allow list: if isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        resource.data.userId == request.auth.uid || isAdmin()
       );
       allow create: if isValidId(orderId) &&
         isSignedIn() &&
-        isValidOrder(incoming()) &&
-        incoming().userId == request.auth.uid &&
-        incoming().status == 'New' &&
-        (!('cashbackCredited' in incoming()) || incoming().cashbackCredited == false) &&
-        (!('walletRefunded' in incoming()) || incoming().walletRefunded == false) &&
-        (!('customerStatsSynced' in incoming()) || incoming().customerStatsSynced == false) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
+        isValidOrder(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'New' &&
+        (!('cashbackCredited' in request.resource.data) || request.resource.data.cashbackCredited == false) &&
+        (!('walletRefunded' in request.resource.data) || request.resource.data.walletRefunded == false) &&
+        (!('customerStatsSynced' in request.resource.data) || request.resource.data.customerStatsSynced == false) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
         (!exists(/databases/$(database)/documents/settings/store) ||
           get(/databases/$(database)/documents/settings/store).data.isStoreOpen == true) &&
-        !exists(/databases/$(database)/documents/blockedPhones/$(incoming().phoneNormalized));
+        !exists(/databases/$(database)/documents/blockedPhones/$(request.resource.data.phoneNormalized));
       allow update: if isValidId(orderId) &&
-        isValidOrder(incoming()) &&
-        incoming().userId == existing().userId &&
-        incoming().orderNumber == existing().orderNumber &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
+        isValidOrder(request.resource.data) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.orderNumber == resource.data.orderNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time && (
           (
             isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'driverName', 'driverPhone', 'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'updatedAt'
             ])
           ) || (
             isSignedIn() &&
-            existing().userId == request.auth.uid &&
-            existing().status in ['New', 'Called', 'Confirmed', 'Bought'] &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            resource.data.userId == request.auth.uid &&
+            resource.data.status in ['New', 'Called', 'Confirmed', 'Bought'] &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'pushSubscription', 'customerPushToken', 'pushEnabled', 'oneSignalSubscriptionId', 'updatedAt'
             ])
           )

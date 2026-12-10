@@ -115,12 +115,7 @@ export function useOrders(uid: string | null, authReady: boolean) {
           else if (err.code === 'OFFLINE') setSubmitErrorCode('OFFLINE');
           else setSubmitErrorCode('GENERIC');
         } else {
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.includes('permission-denied') || msg.includes('insufficient permissions')) {
-            setSubmitErrorCode('PHONE_BLOCKED');
-          } else {
-            setSubmitErrorCode('GENERIC');
-          }
+          setSubmitErrorCode('GENERIC');
         }
         return null;
       } finally {
