@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
+import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { auth } from '../lib/firebase';
 import {
   fetchAppOnboardingSettings,
@@ -469,15 +470,10 @@ export function OnboardingWizard({
       {/* Top Bar */}
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
-          <img
-            src={APP_CONFIG.logoUrl}
-            alt={APP_CONFIG.brandName}
-            className="h-9 w-9 rounded-xl object-cover shadow-xs ring-1 ring-emerald-200"
-          />
-          <div>
-            <p className="font-display text-sm font-extrabold leading-tight text-[#0B3B24]">
-              {APP_CONFIG.brandName}
-            </p>
+          <div className="flex flex-col items-start gap-0.5">
+            <BrandWordmarkLogo
+              fallbackClassName="text-[#0B3B24]"
+            />
             {!replayMode && (
               <p className="text-[11px] font-semibold text-emerald-700">
                 {step === 'install' ? copy.step1Badge : copy.step2Badge}

@@ -563,3 +563,103 @@ export async function sendAdminOrderDeliveredOneSignalPush(params: {
     };
   }
 }
+
+/**
+ * Triggers a OneSignal pickup notification with driver name and computed ETA
+ * when the driver taps "Confirm Pickup" on `/driver`.
+ */
+export async function sendDriverPickupOneSignalPush(params: {
+  order: OrderRecord & { shortId?: string; lang?: Language };
+  driverName: string;
+  estimatedDeliveryMinutes: number;
+  fallbackLanguage: Language;
+  brandName?: string;
+}): Promise<DeliveredPushSendResult> {
+  const userId = sanitizeOneSignalUserId(params.order.userId);
+  const subscriptionId = sanitizeOneSignalSubscriptionId(
+    params.order.oneSignalSubscriptionId
+  );
+
+  if (!userId && !subscriptionId) {
+    return {
+      ok: false,
+      status: 'no_user',
+      error: 'Order does not have a valid customer userId or OneSignal subscriptionId.',
+    };
+  }
+
+  const orderId = String(
+    params.order.shortId || params.order.orderNumber || params.order.id.slice(-5)
+  )
+    .trim()
+    .slice(0, 40);
+
+  const langCandidate =
+    params.order.lang || params.order.customerLanguage || params.fallbackLanguage || 'ku';
+  const lang: Language =
+    langCandidate === 'ku' || langCandidate === 'ar' || langCandidate === 'en'
+      ? langCandidate
+      : 'ku';
+
+  try {
+    const response = await fetch(DELIVERED_PUSH_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        eventType: 'pickup',
+        userId: userId || '',
+        ...(subscriptionId ? { subscriptionId } : {}),
+        orderId,
+        driverName: params.driverName.trim() || 'Suppermart Driver',
+        estimatedDeliveryMinutes: Math.max(
+          1,
+          Math.round(params.estimatedDeliveryMinutes || 25)
+        ),
+        lang,
+        ...(params.brandName ? { brandName: params.brandName } : {}),
+      }),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      httpStatus?: number;
+      id?: string;
+      error?: string;
+      onesignal?: unknown;
+    };
+
+    if (!response.ok || !data.ok) {
+      const msg =
+        data.error ||
+        `Push endpoint returned HTTP ${data.httpStatus ?? response.status}`;
+      const isNotConfigured =
+        response.status === 500 && /not configured|ONESIGNAL/i.test(msg);
+      return {
+        ok: false,
+        status: isNotConfigured ? 'not_configured' : 'error',
+        httpStatus: data.httpStatus ?? response.status,
+        error: msg,
+        onesignal: data.onesignal,
+      };
+    }
+
+    return {
+      ok: true,
+      status: 'sent',
+      httpStatus: data.httpStatus ?? response.status,
+      id: data.id,
+      onesignal: data.onesignal,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 'error',
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Could not reach /.netlify/functions/send-delivered-push',
+    };
+  }
+}

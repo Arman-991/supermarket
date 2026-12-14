@@ -174,6 +174,39 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     ...(typeof d.customerStatsSynced === 'boolean' ? { customerStatsSynced: d.customerStatsSynced } : {}),
     ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
     ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
+    ...(d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
+      ? { location: { lat: d.location.lat, lng: d.location.lng } }
+      : {}),
+    ...(typeof d.assignedDriverId === 'string' && d.assignedDriverId.trim()
+      ? { assignedDriverId: d.assignedDriverId }
+      : {}),
+    ...(d.pickedUpAt ? { pickedUpAtMs: tsToMs(d.pickedUpAt) } : {}),
+    ...(typeof d.estimatedDeliveryMinutes === 'number' && Number.isFinite(d.estimatedDeliveryMinutes)
+      ? { estimatedDeliveryMinutes: Math.max(1, Math.round(d.estimatedDeliveryMinutes)) }
+      : {}),
+    ...(typeof d.estimatedArrivalAt === 'number' && Number.isFinite(d.estimatedArrivalAt)
+      ? { estimatedArrivalAt: Math.round(d.estimatedArrivalAt) }
+      : {}),
+    ...(d.driverLocation &&
+    typeof d.driverLocation.lat === 'number' &&
+    typeof d.driverLocation.lng === 'number'
+      ? {
+          driverLocation: {
+            lat: d.driverLocation.lat,
+            lng: d.driverLocation.lng,
+            heading:
+              typeof d.driverLocation.heading === 'number' &&
+              Number.isFinite(d.driverLocation.heading)
+                ? d.driverLocation.heading
+                : 0,
+            updatedAt:
+              typeof d.driverLocation.updatedAt === 'number' &&
+              Number.isFinite(d.driverLocation.updatedAt)
+                ? d.driverLocation.updatedAt
+                : Date.now(),
+          },
+        }
+      : {}),
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };
@@ -761,7 +794,7 @@ export async function recordWeeklyExcelBackupAdmin(
   actor: AdminActor,
   stats: { productsCount: number; weeklyOrdersCount: number; filename: string }
 ): Promise<ExcelBackupStatus> {
-  const actorEmail = (actor.email || auth.currentUser?.email || 'owner@snapmarket.iq').slice(
+  const actorEmail = (actor.email || auth.currentUser?.email || 'owner@suppermart.iq').slice(
     0,
     160
   );

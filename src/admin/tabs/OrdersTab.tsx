@@ -60,6 +60,7 @@ const ALL_STATUSES: OrderStatus[] = [
   'Called',
   'Confirmed',
   'Bought',
+  'On the Way',
   'Delivered',
   'Cancelled',
   'Fake',
@@ -476,6 +477,7 @@ export function OrdersTab({
 
   const statusTone = (s: OrderStatus) => {
     if (s === 'New') return 'bg-[#FEF3C7] text-[#92400E]';
+    if (s === 'On the Way') return 'bg-[#D1FAE5] text-[#065F46]';
     if (s === 'Delivered') return 'bg-[#DCFCE7] text-[#166534]';
     if (s === 'Fake' || s === 'Cancelled') return 'bg-[#FEE2E2] text-[#991B1B]';
     return 'bg-[#EFF6F2] text-[#15663C]';

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
+import { APP_CONFIG } from '../config/appConfig';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { Language } from '../types/grocery';
 
@@ -33,7 +34,7 @@ const INSTALL_COPY: Record<
     hubPill: 'دابەزاندنی ئەپ (کەمتر لە 2 MB)',
     hubSubtitle: 'کردنەوەی خێرا و ئاگادارکردنەوەی گەیشتنی داواکاری بێ پلەی ستۆر',
     dismissAria: 'داخستن',
-    iosModalTitle: 'دابەزاندنی Snap Market لەسەر ئایفۆن',
+    iosModalTitle: `دابەزاندنی ${APP_CONFIG.brandName} لەسەر ئایفۆن`,
     iosModalSubtitle:
       'بۆ کردنەوەی تەواو-شاشە و وەرگرتنی ئاگادارکردنەوەی گەیشتنی داواکاری:',
     iosStep1Prefix: '١) پەنجە بنێ بە ئایکۆنی ',
@@ -50,7 +51,7 @@ const INSTALL_COPY: Record<
     hubPill: 'تثبيت التطبيق (أقل من 2 MB)',
     hubSubtitle: 'فتح سريع بملء الشاشة وإشعارات وصول الطلب بدون متجر',
     dismissAria: 'إغلاق',
-    iosModalTitle: 'تثبيت Snap Market على آيفون',
+    iosModalTitle: `تثبيت ${APP_CONFIG.brandName} على آيفون`,
     iosModalSubtitle:
       'لتفعيل وضع الشاشة الكاملة وإشعارات وصول الطلبات فوراً:',
     iosStep1Prefix: '١) اضغط على أيقونة ',
@@ -67,7 +68,7 @@ const INSTALL_COPY: Record<
     hubPill: 'Install App (Light • <2 MB)',
     hubSubtitle: 'Full-screen speed & Order Delivered alerts — no App Store needed',
     dismissAria: 'Dismiss install banner',
-    iosModalTitle: 'Install Snap Market on iPhone',
+    iosModalTitle: `Install ${APP_CONFIG.brandName} on iPhone`,
     iosModalSubtitle:
       'Unlock full-screen mode & instant Order Delivered push notifications:',
     iosStep1Prefix: '1) Tap the ',

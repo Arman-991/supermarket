@@ -127,10 +127,10 @@ test('buildCustomersExcelWorkbook generates valid .xlsx with exact columns and m
   assert.equal(s2.fakeCancelled, 1);
 
   const exportDate = new Date(2026, 11, 10);
-  assert.equal(getCustomersExportFilename(exportDate), 'SnapMarket_Customers_2026-12-10.xlsx');
+  assert.equal(getCustomersExportFilename(exportDate), 'Suppermart_Customers_2026-12-10.xlsx');
 
   const result = buildCustomersExcelWorkbook(users, orders, exportDate);
-  assert.equal(result.filename, 'SnapMarket_Customers_2026-12-10.xlsx');
+  assert.equal(result.filename, 'Suppermart_Customers_2026-12-10.xlsx');
   assert.equal(result.rowCount, 2);
 
   const wb = XLSX.read(result.bytes, { type: 'array' });

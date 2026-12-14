@@ -462,7 +462,8 @@ function CustomerAppShell({
           order.status === 'New' ||
           order.status === 'Called' ||
           order.status === 'Confirmed' ||
-          order.status === 'Bought'
+          order.status === 'Bought' ||
+          order.status === 'On the Way'
       ),
     [ordersHook.orders]
   );
@@ -633,7 +634,8 @@ function CustomerAppShell({
           order.status !== 'New' &&
           order.status !== 'Called' &&
           order.status !== 'Confirmed' &&
-          order.status !== 'Bought'
+          order.status !== 'Bought' &&
+          order.status !== 'On the Way'
         ) {
           return false;
         }
@@ -669,7 +671,8 @@ function CustomerAppShell({
           order.status !== 'New' &&
           order.status !== 'Called' &&
           order.status !== 'Confirmed' &&
-          order.status !== 'Bought'
+          order.status !== 'Bought' &&
+          order.status !== 'On the Way'
         ) {
           return false;
         }
@@ -697,7 +700,8 @@ function CustomerAppShell({
           order.status !== 'New' &&
           order.status !== 'Called' &&
           order.status !== 'Confirmed' &&
-          order.status !== 'Bought'
+          order.status !== 'Bought' &&
+          order.status !== 'On the Way'
         ) {
           return false;
         }

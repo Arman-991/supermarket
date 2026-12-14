@@ -42,6 +42,7 @@ export type OrderStatus =
   | 'Called'
   | 'Confirmed'
   | 'Bought'
+  | 'On the Way'
   | 'Delivered'
   | 'Cancelled'
   | 'Fake';
@@ -222,6 +223,13 @@ export interface GpsCoordinates {
   lng: number;
 }
 
+export interface DriverLocation {
+  lat: number;
+  lng: number;
+  heading: number;
+  updatedAt: number;
+}
+
 export interface CartItem {
   productId: string;
   quantity: number;
@@ -392,6 +400,7 @@ export interface OrderRecord {
   addressText: string;
   buildingNotes: string;
   gps: GpsCoordinates | null;
+  location?: GpsCoordinates | null;
   googleMapsUrl: string;
   items: OrderItemSnapshot[];
   subtotal: number;
@@ -405,8 +414,13 @@ export interface OrderRecord {
   deliverySlot?: string;
   landmarkNote?: string;
   whatsappOptIn?: boolean;
+  assignedDriverId?: string;
   driverName?: string;
   driverPhone?: string;
+  pickedUpAtMs?: number;
+  estimatedDeliveryMinutes?: number;
+  estimatedArrivalAt?: number;
+  driverLocation?: DriverLocation | null;
   walletUsed?: number;
   cashbackEarned?: number;
   cashbackCredited?: boolean;

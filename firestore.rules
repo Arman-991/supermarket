@@ -39,6 +39,16 @@ service cloud.firestore {
       );
     }
 
+    function isValidDriverLocation(loc) {
+      return loc == null || (
+        loc is map &&
+        loc.keys().hasOnly(['lat', 'lng', 'heading', 'updatedAt']) &&
+        loc.lat is number && loc.lat >= -90 && loc.lat <= 90 &&
+        loc.lng is number && loc.lng >= -180 && loc.lng <= 180 &&
+        loc.heading is number && loc.updatedAt is number
+      );
+    }
+
     function isNonAnonymous() {
       return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
@@ -427,13 +437,15 @@ service cloud.firestore {
     function isValidOrder(data) {
       return data.keys().hasOnly([
           'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
-          'addressText', 'buildingNotes', 'gps', 'googleMapsUrl', 'items',
+          'addressText', 'buildingNotes', 'gps', 'location', 'googleMapsUrl', 'items',
           'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
           'departmentId', 'customerLanguage', 'customerFcmToken', 'customerPushToken',
           'pushSubscription', 'pushEnabled', 'oneSignalSubscriptionId',
           'cityId', 'zoneId', 'deliverySlot', 'landmarkNote', 'whatsappOptIn',
           'walletUsed', 'cashbackEarned', 'codTotal', 'grossMarginIqd',
-          'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'driverName', 'driverPhone',
+          'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
+          'driverName', 'driverPhone', 'assignedDriverId', 'pickedUpAt',
+          'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'driverLocation',
           'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
@@ -444,6 +456,7 @@ service cloud.firestore {
         data.addressText is string && data.addressText.size() <= 240 &&
         data.buildingNotes is string && data.buildingNotes.size() <= 200 &&
         isValidGps(data.gps) &&
+        isValidGps(data.get('location', null)) &&
         data.googleMapsUrl is string && data.googleMapsUrl.size() <= 240 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
         isValidOrderItem(data.items[0]) &&
@@ -451,7 +464,7 @@ service cloud.firestore {
         data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
         data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
         data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
-        data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Delivered', 'Cancelled', 'Fake'] &&
+        data.status in ['New', 'Called', 'Confirmed', 'Bought', 'On the Way', 'Delivered', 'Cancelled', 'Fake'] &&
         isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
         data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
         data.get('customerFcmToken', '') is string &&
@@ -473,6 +486,11 @@ service cloud.firestore {
         data.get('customerStatsSynced', false) is bool &&
         data.get('driverName', '') is string &&
         data.get('driverPhone', '') is string &&
+        data.get('assignedDriverId', '') is string &&
+        (data.get('pickedUpAt', null) == null || data.pickedUpAt is timestamp) &&
+        data.get('estimatedDeliveryMinutes', 0) is number &&
+        data.get('estimatedArrivalAt', 0) is number &&
+        isValidDriverLocation(data.get('driverLocation', null)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -853,12 +871,14 @@ service cloud.firestore {
           (
             isAdmin() &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status', 'driverName', 'driverPhone', 'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'updatedAt'
+              'status', 'driverName', 'driverPhone', 'assignedDriverId',
+              'pickedUpAt', 'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'driverLocation',
+              'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'updatedAt'
             ])
           ) || (
             isSignedIn() &&
             resource.data.userId == request.auth.uid &&
-            resource.data.status in ['New', 'Called', 'Confirmed', 'Bought'] &&
+            resource.data.status in ['New', 'Called', 'Confirmed', 'Bought', 'On the Way'] &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'pushSubscription', 'customerPushToken', 'pushEnabled', 'oneSignalSubscriptionId', 'updatedAt'

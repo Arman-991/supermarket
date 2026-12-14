@@ -407,8 +407,8 @@ async function showDeliveredNotification(rawPayload = {}) {
   const msg = buildDeliveredMessage(payload);
 
   const title = isCustomPush
-    ? payload.title || 'Snap Market'
-    : payload.title || msg.title || 'Snap Market';
+    ? payload.title || 'Suppermart'
+    : payload.title || msg.title || 'Suppermart';
   const body = isCustomPush
     ? payload.body || 'Your items have arrived!'
     : payload.body || msg.body || 'Your items have arrived!';
@@ -421,7 +421,7 @@ async function showDeliveredNotification(rawPayload = {}) {
 
   const opts = {
     body,
-    icon: '/icon-192.png',
+    icon: '/logo-icon.png',
     badge: '/badge-96.png',
     tag:
       payload.tag ||
@@ -453,7 +453,7 @@ if (!self.__ONESIGNAL_SW_LOADED__) {
     event.waitUntil(
       (async () => {
         let data = {
-          title: 'Snap Market',
+          title: 'Suppermart',
           body: 'Your items have arrived!',
           url: '/',
         };
@@ -466,7 +466,7 @@ if (!self.__ONESIGNAL_SW_LOADED__) {
           } catch {
             const text = event.data.text();
             data = {
-              title: 'Snap Market',
+              title: 'Suppermart',
               body: text || 'Your items have arrived!',
               url: '/',
             };

@@ -31,7 +31,7 @@ const MAP_COPY = {
     useCurrentLocation: 'Use Current Location',
     locating: 'Locating...',
     pinnedBadge: 'Location Pinned ✓',
-    tapOrDragHint: 'Tap anywhere on the map or drag the Snap pin to your exact doorstep',
+    tapOrDragHint: `Tap anywhere on the map or drag the ${APP_CONFIG.brandName} pin to your exact doorstep`,
     gpsDenied: 'Location permission denied — tap or drag the pin directly on the map',
     loadingMap: 'Loading Erbil map...',
   },

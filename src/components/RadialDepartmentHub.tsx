@@ -28,6 +28,7 @@ import {
   createSecretTapTracker,
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
+import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { InstallAppPrompt } from './InstallAppPrompt';
 
 interface RadialDepartmentHubProps {
@@ -166,31 +167,26 @@ export function RadialDepartmentHub({
         data-testid="hub-top-header"
         className="safe-area-top sticky top-0 z-30 w-full border-b border-white/15 bg-gradient-to-b from-[#059669] to-[#047857] text-white shadow-sm"
       >
-        <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={handleCenterLogoTap}
-              className="hidden items-center gap-2.5 lg:inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <img
-                src={APP_CONFIG.logoUrl}
-                alt={APP_CONFIG.brandName}
-                className="h-9 w-9 rounded-xl border border-white/30 bg-[#09946A] object-cover shadow-xs"
-              />
-              <span
-                dir="ltr"
-                className="font-display text-lg font-extrabold tracking-tight text-white whitespace-nowrap"
-              >
-                {APP_CONFIG.brandName}
-              </span>
-            </button>
+        <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            data-testid="hub-header-logo"
+            aria-label={APP_CONFIG.brandName}
+            onClick={handleCenterLogoTap}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <BrandWordmarkLogo
+              className="ring-1 ring-white/25 shadow-2xs"
+              fallbackClassName="text-white"
+            />
+          </button>
 
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <div
               role="group"
               aria-label={t.profile.languageSection}
               data-testid="hub-lang-switcher"
-              className="inline-flex items-center rounded-full border border-white/20 bg-white/15 p-1 backdrop-blur-sm"
+              className="inline-flex items-center rounded-full border border-white/20 bg-white/15 p-0.5 backdrop-blur-sm sm:p-1"
             >
               {LANGUAGE_PILLS.map((opt) => {
                 const active = language === opt.code;
@@ -201,7 +197,7 @@ export function RadialDepartmentHub({
                     data-testid={`hub-lang-${opt.code}`}
                     aria-pressed={active}
                     onClick={() => onChangeLanguage(opt.code)}
-                    className={`min-h-[34px] rounded-full px-2.5 text-xs font-bold whitespace-nowrap transition-colors active:scale-95 sm:px-3 ${
+                    className={`min-h-[32px] rounded-full px-2 text-[11px] font-bold whitespace-nowrap transition-colors active:scale-95 sm:min-h-[34px] sm:px-3 sm:text-xs ${
                       active
                         ? 'bg-white text-emerald-800 shadow-xs'
                         : 'text-white/90 hover:text-white'
@@ -212,9 +208,6 @@ export function RadialDepartmentHub({
                 );
               })}
             </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-2.5">
             {/* Notification Bell with red unread dot */}
             <div ref={bellContainerRef} className="relative">
               <button
@@ -506,13 +499,13 @@ export function RadialDepartmentHub({
                 className="pointer-events-none absolute h-[332px] w-[332px] rounded-full border border-emerald-500/10 sm:h-[358px] sm:w-[358px] lg:h-[428px] lg:w-[428px] xl:h-[464px] xl:w-[464px]"
               />
 
-              {/* CENTER LOGO: Branded Snap Market Medallion (Secret 5-Tap/Click Admin Unlock preserved) */}
+              {/* CENTER LOGO: Branded Suppermart Medallion (Secret 5-Tap/Click Admin Unlock preserved) */}
               <button
                 type="button"
                 data-testid="hub-center-logo"
                 aria-label={APP_CONFIG.brandName}
                 onClick={handleCenterLogoTap}
-                className="animate-hub-logo-spring relative z-10 flex h-[116px] w-[116px] cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#09946A] shadow-[0_14px_36px_rgba(9,148,106,0.42)] ring-4 ring-white transition-transform duration-150 hover:scale-[1.04] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 lg:h-[136px] lg:w-[136px]"
+                className="animate-hub-logo-spring relative z-10 flex h-[116px] w-[116px] cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#0B8B4E] shadow-[0_14px_36px_rgba(9,148,106,0.42)] ring-4 ring-white transition-transform duration-150 hover:scale-[1.04] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 lg:h-[136px] lg:w-[136px]"
               >
                 <img
                   src={APP_CONFIG.logoUrl}

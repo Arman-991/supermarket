@@ -1,8 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  SplashScreen,
+  VideoSplashScreen,
   shouldShowSplashOnLaunch,
-} from './components/SplashScreen';
+} from './components/VideoSplashScreen';
 import { APP_CONFIG } from './config/appConfig';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
 import { APP_NAVIGATE_EVENT } from './utils/secretAdminUnlock';
@@ -15,6 +15,7 @@ const CustomerApp = lazy(() =>
   import('./CustomerApp').then((m) => ({ default: m.CustomerApp }))
 );
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const DriverApp = lazy(() => import('./pages/DriverApp'));
 
 function isAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -22,17 +23,26 @@ function isAdminPath(): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
+function isDriverPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname;
+  return pathname === '/driver' || pathname.startsWith('/driver/');
+}
+
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminPath);
+  const [isDriverRoute, setIsDriverRoute] = useState<boolean>(isDriverPath);
   const [showSplash, setShowSplash] = useState<boolean>(
-    () => !isAdminPath() && shouldShowSplashOnLaunch()
+    () => !isAdminPath() && !isDriverPath() && shouldShowSplashOnLaunch()
   );
 
   useEffect(() => {
     const syncRoute = () => {
       const admin = isAdminPath();
+      const driver = isDriverPath();
       setIsAdminRoute(admin);
-      if (admin) setShowSplash(false);
+      setIsDriverRoute(driver);
+      if (admin || driver) setShowSplash(false);
     };
     window.addEventListener('popstate', syncRoute);
     window.addEventListener(APP_NAVIGATE_EVENT, syncRoute);
@@ -43,10 +53,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isAdminRoute) {
+    if (isAdminRoute || isDriverRoute) {
       syncDocumentThemeColor(DEFAULT_THEME_COLOR);
     }
-  }, [isAdminRoute]);
+  }, [isAdminRoute, isDriverRoute]);
 
   if (isAdminRoute) {
     return (
@@ -62,16 +72,30 @@ export default function App() {
     );
   }
 
-  return (
-    <FlyToBasketProvider>
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+  if (isDriverRoute) {
+    return (
       <Suspense
         fallback={
-          <div className="flex min-h-dvh flex-col items-center justify-center bg-[#073F28] p-6">
+          <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F5] p-6">
+            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+          </div>
+        }
+      >
+        <DriverApp />
+      </Suspense>
+    );
+  }
+
+  return (
+    <FlyToBasketProvider>
+      {showSplash && <VideoSplashScreen onFinish={() => setShowSplash(false)} />}
+      <Suspense
+        fallback={
+          <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">
             <img
               src={APP_CONFIG.logoUrl}
               alt={APP_CONFIG.brandName}
-              className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/20"
+              className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
             />
           </div>
         }

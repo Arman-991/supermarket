@@ -433,7 +433,7 @@ test('weekly backup workbook creates 3 sheets, filters orders to 7 days, and san
     now
   );
 
-  assert.equal(backup.filename, 'SnapMarket_Backup_2026-12-01.xlsx');
+  assert.equal(backup.filename, 'Suppermart_Backup_2026-12-01.xlsx');
   assert.equal(backup.weeklyOrdersCount, 1);
 
   const wb = XLSX.read(backup.bytes, { type: 'array' });

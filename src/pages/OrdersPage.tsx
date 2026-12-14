@@ -1,7 +1,9 @@
+import { Suspense, lazy } from 'react';
 import {
   Check,
   ClipboardList,
   Clock,
+  Loader2,
   Phone,
   RotateCcw,
   Truck,
@@ -28,6 +30,12 @@ import type {
   SurpriseScratchCard,
 } from '../types/grocery';
 import { mapCustomerVisibleStatus } from '../utils/supermarketLogic';
+
+const LiveDriverTrackerMap = lazy(() =>
+  import('../components/LiveDriverTrackerMap').then((m) => ({
+    default: m.LiveDriverTrackerMap,
+  }))
+);
 
 interface OrdersPageProps {
   t: TranslationDictionary;
@@ -81,7 +89,7 @@ const ORDER_PRO_COPY = {
 
 function getFourStepIndex(visibleStatus: string): number {
   if (visibleStatus === 'Delivered') return 3;
-  if (visibleStatus === 'Bought') return 2;
+  if (visibleStatus === 'Bought' || visibleStatus === 'On the Way') return 2;
   if (visibleStatus === 'Confirmed') return 1;
   return 0; // New / Called
 }
@@ -210,9 +218,11 @@ export function OrdersPage({
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                           isCancelled
                             ? 'bg-[#FDF2F0] text-[#9A2E20]'
-                            : visibleStatus === 'Delivered'
-                              ? 'bg-[#EFF6F2] text-[#15663C]'
-                              : 'bg-[#F3F5F2] text-[#141A15]'
+                            : visibleStatus === 'On the Way'
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : visibleStatus === 'Delivered'
+                                ? 'bg-[#EFF6F2] text-[#15663C]'
+                                : 'bg-[#F3F5F2] text-[#141A15]'
                         }`}
                       >
                         {t.orders.statuses[visibleStatus]}
@@ -326,8 +336,27 @@ export function OrdersPage({
                   </ol>
                 )}
 
-                {/* Assigned Driver + 1-Tap Call Driver CTA */}
-                {(order.driverName || order.driverPhone) && !isCancelled && (
+                {/* Live Motorcycle Driver Map Tracker when Order is 'On the Way' */}
+                {visibleStatus === 'On the Way' && (
+                  <Suspense
+                    fallback={
+                      <div className="mt-4 flex h-60 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-xs font-semibold text-emerald-800">
+                        <Loader2
+                          className="h-5 w-5 animate-spin text-emerald-600"
+                          aria-hidden="true"
+                        />
+                        <span>{t.orders.statuses['On the Way']}…</span>
+                      </div>
+                    }
+                  >
+                    <LiveDriverTrackerMap order={order} language={language} />
+                  </Suspense>
+                )}
+
+                {/* Assigned Driver + 1-Tap Call Driver CTA (for non-live statuses) */}
+                {visibleStatus !== 'On the Way' &&
+                  (order.driverName || order.driverPhone) &&
+                  !isCancelled && (
                   <div
                     data-testid={`order-driver-card-${order.id}`}
                     className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5"
@@ -335,7 +364,7 @@ export function OrdersPage({
                     <div className="flex items-center gap-2 text-xs font-bold text-emerald-950">
                       <Truck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                       <span>
-                        {oc.driverLabel}: {order.driverName || 'Snap Driver'}
+                        {oc.driverLabel}: {order.driverName || 'Suppermart Driver'}
                       </span>
                     </div>
                     {order.driverPhone && (

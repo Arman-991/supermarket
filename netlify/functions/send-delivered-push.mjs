@@ -220,6 +220,47 @@ export function buildDeliveredNotificationCopy({
   };
 }
 
+export function buildPickupNotificationCopy({
+  orderId,
+  driverName,
+  estimatedDeliveryMinutes,
+  lang,
+  brandName,
+}) {
+  const safeLang = lang === 'ar' || lang === 'en' ? lang : 'ku';
+  const safeDriver =
+    typeof driverName === 'string' && driverName.trim()
+      ? driverName.trim().slice(0, 60)
+      : 'Suppermart Driver';
+  const minsNum = Number(estimatedDeliveryMinutes || 25);
+  const safeMins =
+    Number.isFinite(minsNum) && minsNum >= 1 ? Math.round(minsNum) : 25;
+  const safeBrand =
+    typeof brandName === 'string' && brandName.trim()
+      ? brandName.trim().slice(0, 60)
+      : 'Suppermart';
+  const orderTag = orderId ? ` #${orderId}` : '';
+
+  if (safeLang === 'ar') {
+    return {
+      title: `🛵 السائق في الطريق إليك${orderTag} — ${safeBrand}`,
+      body: `استلم السائق ${safeDriver} طلبك! الوصول المتوقع خلال ~${safeMins} دقيقة.`,
+    };
+  }
+
+  if (safeLang === 'en') {
+    return {
+      title: `🛵 Driver On the Way${orderTag} — ${safeBrand}`,
+      body: `Your driver ${safeDriver} picked up your order! Estimated arrival in ~${safeMins} mins.`,
+    };
+  }
+
+  return {
+    title: `🛵 شۆفێرەکەت لە ڕێگادایە${orderTag} — ${safeBrand}`,
+    body: `شۆفێرەکەت ${safeDriver} داواکارییەکەتی هەڵگرت! کاتی گەیشتن نزیکەی ~${safeMins} خولەکە.`,
+  };
+}
+
 export async function handler(event) {
   const headers = buildResponseHeaders(event);
   const method = String((event && event.httpMethod) || '').toUpperCase();
@@ -313,12 +354,21 @@ export async function handler(event) {
     };
   }
 
-  const { title, body: messageBody } = buildDeliveredNotificationCopy({
-    orderId,
-    departmentId,
-    savings,
-    lang,
-  });
+  const isPickupEvent = body.eventType === 'pickup';
+  const { title, body: messageBody } = isPickupEvent
+    ? buildPickupNotificationCopy({
+        orderId,
+        driverName: body.driverName,
+        estimatedDeliveryMinutes: body.estimatedDeliveryMinutes,
+        lang,
+        brandName: body.brandName,
+      })
+    : buildDeliveredNotificationCopy({
+        orderId,
+        departmentId,
+        savings,
+        lang,
+      });
 
   const reqHeaders = (event && event.headers) || {};
   const requestOrigin = String(reqHeaders.origin || reqHeaders.Origin || '').trim();
@@ -329,7 +379,9 @@ export async function handler(event) {
       ? requestOrigin
       : APP_BASE_URL;
 
-  const targetUrl = `${safeBaseUrl}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
+  const targetUrl = isPickupEvent
+    ? `${safeBaseUrl}/?tab=orders&tracking=${encodeURIComponent(orderId)}`
+    : `${safeBaseUrl}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
 
   const payload = {
     app_id: appId,

@@ -19,6 +19,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
+import { APP_CONFIG } from '../config/appConfig';
 import { DEFAULT_STORE_SETTINGS } from '../data/erbilSeedData';
 import { auth } from '../lib/firebase';
 import {
@@ -452,12 +454,20 @@ export default function AdminApp() {
         </div>
 
         <div className="mb-3 flex w-full max-w-md items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#15663C] text-white">
-            <ShieldCheck className="h-5 w-5" />
+          <img
+            src={APP_CONFIG.logoUrl}
+            alt={APP_CONFIG.brandName}
+            className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs"
+          />
+          <div className="flex flex-col items-start gap-0.5">
+            <BrandWordmarkLogo
+              heightClassName="h-8"
+              fallbackClassName="text-[#141A15]"
+            />
+            <span className="text-xs font-bold text-[#5B665D]">
+              {t.panelTitle}
+            </span>
           </div>
-          <span className="text-sm font-bold text-[#141A15]">
-            {t.panelTitle}
-          </span>
         </div>
 
         <div className="w-full max-w-md rounded-xl border border-[#E4E7E2] bg-white p-6 sm:p-8">
@@ -489,7 +499,7 @@ export default function AdminApp() {
                 autoComplete="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="owner@snapmarket.iq"
+                placeholder="owner@suppermart.iq"
                 className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
               />
             </div>
@@ -584,15 +594,18 @@ export default function AdminApp() {
     <div dir={dir} className="flex min-h-screen bg-[#F6F7F5] text-[#141A15]">
       {/* Desktop Fixed Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-e border-[#E4E7E2] bg-white lg:flex">
-        <div className="flex h-16 items-center gap-3 border-b border-[#E4E7E2] px-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#15663C] text-white">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
+        <div className="flex h-16 items-center gap-2.5 border-b border-[#E4E7E2] px-4">
+          <img
+            src={APP_CONFIG.logoUrl}
+            alt={APP_CONFIG.brandName}
+            className="h-9 w-9 shrink-0 rounded-lg object-cover shadow-2xs"
+          />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[#141A15]">
-              {t.panelTitle}
-            </p>
-            <p className="truncate text-xs text-[#5B665D]">{adminUser.email}</p>
+            <BrandWordmarkLogo
+              heightClassName="h-6"
+              fallbackClassName="text-[#141A15]"
+            />
+            <p className="mt-0.5 truncate text-[11px] text-[#5B665D]">{adminUser.email}</p>
           </div>
         </div>
 
@@ -619,9 +632,17 @@ export default function AdminApp() {
           />
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
             <div className="flex h-16 items-center justify-between border-b border-[#E4E7E2] px-4">
-              <span className="truncate text-sm font-bold text-[#141A15]">
-                {t.panelTitle}
-              </span>
+              <div className="flex min-w-0 items-center gap-2">
+                <img
+                  src={APP_CONFIG.logoUrl}
+                  alt={APP_CONFIG.brandName}
+                  className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                />
+                <BrandWordmarkLogo
+                  heightClassName="h-7"
+                  fallbackClassName="text-[#141A15]"
+                />
+              </div>
               <button
                 type="button"
                 aria-label={t.closeMenu}

@@ -1266,7 +1266,7 @@ export function buildWeeklyBackupWorkbook(
   nowMs = Date.now()
 ): WeeklyBackupWorkbookResult {
   const dateStr = new Date(nowMs).toISOString().slice(0, 10);
-  const filename = `SnapMarket_Backup_${dateStr}.xlsx`;
+  const filename = `Suppermart_Backup_${dateStr}.xlsx`;
   const cutoffMs = nowMs - SEVEN_DAYS_MS;
 
   const productRows = [...products]

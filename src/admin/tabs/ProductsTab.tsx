@@ -422,7 +422,7 @@ export function ProductsTab({
 
   const handleDownloadExcelTemplate = () => {
     const bytes = buildProductsExcelTemplateWorkbook(categories);
-    downloadExcelBytes('SnapMarket_Products_Template.xlsx', bytes);
+    downloadExcelBytes('Suppermart_Products_Template.xlsx', bytes);
   };
 
   const handleCommitExcelImport = async () => {
@@ -614,7 +614,7 @@ export function ProductsTab({
             type="button"
             onClick={() =>
               downloadTextFile(
-                `snap-market-products-${new Date().toISOString().slice(0, 10)}.csv`,
+                `suppermart-products-${new Date().toISOString().slice(0, 10)}.csv`,
                 generateProductsCsv(products)
               )
             }

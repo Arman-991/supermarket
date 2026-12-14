@@ -603,7 +603,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["New", "Called", "Confirmed", "Bought", "Delivered", "Cancelled", "Fake"]
+          "enum": ["New", "Called", "Confirmed", "Bought", "On the Way", "Delivered", "Cancelled", "Fake"]
         },
         "departmentId": {
           "type": "string",
@@ -644,6 +644,32 @@
         "customerStatsSynced": {
           "type": "boolean",
           "description": "Idempotency flag ensuring delivered order totals are synced to users/{uid} exactly once."
+        },
+        "location": {
+          "type": "object",
+          "description": "Optional customer doorstep GPS coordinates mirror ({ lat, lng })."
+        },
+        "assignedDriverId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Assigned motorcycle driver UID or identifier."
+        },
+        "pickedUpAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the driver confirmed order pickup."
+        },
+        "estimatedDeliveryMinutes": {
+          "type": "number",
+          "description": "Calculated delivery ETA in minutes from driver GPS to customer doorstep."
+        },
+        "estimatedArrivalAt": {
+          "type": "number",
+          "description": "Epoch milliseconds timestamp of estimated customer arrival."
+        },
+        "driverLocation": {
+          "type": "object",
+          "description": "Live throttled motorcycle driver GPS coordinates ({ lat, lng, heading, updatedAt })."
         },
         "createdAt": {
           "type": "string",

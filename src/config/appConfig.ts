@@ -3,6 +3,7 @@ import type { Language } from '../types/grocery';
 export interface AppConfig {
   readonly brandName: string;
   readonly logoUrl: string;
+  readonly logoTextUrl: string;
   readonly splashPosterUrl: string;
   readonly splashVideoWebmUrl: string;
   readonly splashVideoUrl: string;
@@ -19,12 +20,13 @@ export interface AppConfig {
 }
 
 export const APP_CONFIG: AppConfig = {
-  brandName: 'Snap Market',
-  logoUrl: '/assets/snap-logo.webp',
+  brandName: 'Suppermart',
+  logoUrl: '/logo-icon.png',
+  logoTextUrl: '/logo-text.png',
   splashPosterUrl: '/assets/splash-poster.webp',
-  splashVideoWebmUrl: '/assets/splash-fast.webm',
-  splashVideoUrl: '/assets/splash-fast.mp4',
-  splashVideoFallbackUrl: '/assets/aistudio/splash_03d8971e.mp4',
+  splashVideoWebmUrl: '/splash.mp4',
+  splashVideoUrl: '/splash.mp4',
+  splashVideoFallbackUrl: '/assets/aistudio/splash_3_492e9c4c.mp4',
   defaultLang: 'ku',
   currency: 'IQD',
   minOrderIqd: 10000,

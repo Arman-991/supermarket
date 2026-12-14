@@ -29,6 +29,7 @@ import {
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
 import { getDepartmentHeaderGradientClass } from '../utils/themeColor';
+import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 
 interface HeaderProps {
   t: TranslationDictionary;
@@ -153,6 +154,7 @@ export function Header({
   const isLegacyOrDefaultBrand =
     !trimmedStoreName ||
     trimmedStoreName.toLowerCase() === 'bazar fresh' ||
+    trimmedStoreName.toLowerCase() === 'snap market' ||
     trimmedStoreName.toLowerCase() === APP_CONFIG.brandName.toLowerCase() ||
     trimmedStoreName === 'بازار فريش' ||
     trimmedStoreName === 'بازاڕ فرێش';
@@ -195,23 +197,36 @@ export function Header({
           <button
             type="button"
             data-testid="header-brand-logo"
+            aria-label={brandLabel}
             onClick={handleLogoTap}
             className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 overflow-hidden text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex-initial"
           >
-            <img
-              src={!logoFailed && logoUrl?.trim() ? logoUrl : APP_CONFIG.logoUrl}
-              alt={brandLabel}
-              onError={() => {
-                if (!logoFailed) setLogoFailed(true);
-              }}
-              className="h-8 w-8 shrink-0 rounded-xl border border-white/30 bg-[#09946A] object-cover shadow-2xs md:h-9 md:w-9"
-            />
-            <span
-              data-testid={departmentTitle ? 'header-department-title' : undefined}
-              className="truncate font-display text-[15px] font-extrabold tracking-tight text-white md:text-base"
-            >
-              {departmentTitle || brandLabel}
-            </span>
+            {!logoFailed &&
+            logoUrl?.trim() &&
+            !logoUrl.includes('snap-logo') &&
+            logoUrl !== APP_CONFIG.logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={brandLabel}
+                onError={() => {
+                  if (!logoFailed) setLogoFailed(true);
+                }}
+                className="h-8 w-auto max-w-[165px] shrink-0 rounded-lg object-contain select-none sm:h-9"
+              />
+            ) : (
+              <BrandWordmarkLogo
+                className="ring-1 ring-white/25 shadow-2xs"
+                fallbackClassName="text-white"
+              />
+            )}
+            {departmentTitle && (
+              <span
+                data-testid="header-department-title"
+                className="truncate border-s border-white/25 ps-2 font-display text-[13px] font-extrabold tracking-tight text-white/95 sm:text-sm"
+              >
+                {departmentTitle}
+              </span>
+            )}
           </button>
         </div>
 

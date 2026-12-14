@@ -64,7 +64,7 @@ export function getCustomersExportFilename(date: Date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
-  return `SnapMarket_Customers_${y}-${m}-${d}.xlsx`;
+  return `Suppermart_Customers_${y}-${m}-${d}.xlsx`;
 }
 
 export function formatJoinedDateIso(createdAt: UserProfile['createdAt']): string {

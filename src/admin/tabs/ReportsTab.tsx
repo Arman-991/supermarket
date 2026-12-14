@@ -85,6 +85,7 @@ const STATUS_LIST: OrderStatus[] = [
   'Called',
   'Confirmed',
   'Bought',
+  'On the Way',
   'Delivered',
   'Cancelled',
   'Fake',
@@ -134,7 +135,10 @@ export function ReportsTab({ t, language, fallbackOrders }: ReportsTabProps) {
       (o) =>
         o.createdAtMs >= bounds.startMs &&
         o.createdAtMs <= bounds.endMs &&
-        (o.status === 'Confirmed' || o.status === 'Bought' || o.status === 'Delivered')
+        (o.status === 'Confirmed' ||
+          o.status === 'Bought' ||
+          o.status === 'On the Way' ||
+          o.status === 'Delivered')
     );
     let grossMarginIqd = 0;
     let cashbackCostIqd = 0;

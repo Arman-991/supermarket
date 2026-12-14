@@ -1715,7 +1715,8 @@ export async function attachPushSubscriptionToActiveOrders(
         (order.status === 'New' ||
           order.status === 'Called' ||
           order.status === 'Confirmed' ||
-          order.status === 'Bought') &&
+          order.status === 'Bought' ||
+          order.status === 'On the Way') &&
         order.pushSubscription?.endpoint !== cleanSub.endpoint
     )
     .slice(0, 5);
@@ -1758,7 +1759,8 @@ export async function attachWebPushTokenToActiveOrders(
         (order.status === 'New' ||
           order.status === 'Called' ||
           order.status === 'Confirmed' ||
-          order.status === 'Bought') &&
+          order.status === 'Bought' ||
+          order.status === 'On the Way') &&
         order.customerPushToken !== cleanToken
     )
     .slice(0, 5);
@@ -1806,7 +1808,8 @@ export async function attachOneSignalPushToActiveOrders(
         (order.status === 'New' ||
           order.status === 'Called' ||
           order.status === 'Confirmed' ||
-          order.status === 'Bought') &&
+          order.status === 'Bought' ||
+          order.status === 'On the Way') &&
         (Boolean(order.pushEnabled) !== enabled ||
           (cleanSubId && order.oneSignalSubscriptionId !== cleanSubId))
     )
@@ -1879,6 +1882,39 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
     ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
     ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
+    ...(d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
+      ? { location: { lat: d.location.lat, lng: d.location.lng } }
+      : {}),
+    ...(typeof d.assignedDriverId === 'string' && d.assignedDriverId.trim()
+      ? { assignedDriverId: d.assignedDriverId }
+      : {}),
+    ...(d.pickedUpAt ? { pickedUpAtMs: timestampToMs(d.pickedUpAt) } : {}),
+    ...(typeof d.estimatedDeliveryMinutes === 'number' && Number.isFinite(d.estimatedDeliveryMinutes)
+      ? { estimatedDeliveryMinutes: Math.max(1, Math.round(d.estimatedDeliveryMinutes)) }
+      : {}),
+    ...(typeof d.estimatedArrivalAt === 'number' && Number.isFinite(d.estimatedArrivalAt)
+      ? { estimatedArrivalAt: Math.round(d.estimatedArrivalAt) }
+      : {}),
+    ...(d.driverLocation &&
+    typeof d.driverLocation.lat === 'number' &&
+    typeof d.driverLocation.lng === 'number'
+      ? {
+          driverLocation: {
+            lat: d.driverLocation.lat,
+            lng: d.driverLocation.lng,
+            heading:
+              typeof d.driverLocation.heading === 'number' &&
+              Number.isFinite(d.driverLocation.heading)
+                ? d.driverLocation.heading
+                : 0,
+            updatedAt:
+              typeof d.driverLocation.updatedAt === 'number' &&
+              Number.isFinite(d.driverLocation.updatedAt)
+                ? d.driverLocation.updatedAt
+                : Date.now(),
+          },
+        }
+      : {}),
     pushEnabled: Boolean(d.pushEnabled || mappedOneSignalSubId),
     oneSignalSubscriptionId: mappedOneSignalSubId,
     ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),

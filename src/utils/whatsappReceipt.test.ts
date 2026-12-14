@@ -48,7 +48,7 @@ describe('whatsappReceipt', () => {
   it('builds English transactional receipt with Cash Bank applied and exact COD amount', () => {
     const receipt = buildTransactionalWhatsAppReceipt(sampleOrder, 'en');
     assert.equal(receipt.customerPhoneNormalized, '9647507442404');
-    assert.match(receipt.text, /Snap Market Order Receipt/);
+    assert.match(receipt.text, /Suppermart Order Receipt/);
     assert.match(receipt.text, /Cash Bank Applied: -2,000 IQD/);
     assert.match(receipt.text, /Cash to Pay Driver \(COD\): 18,000 IQD/);
     assert.match(receipt.text, /Verified Savings: 3,500 IQD/);

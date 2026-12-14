@@ -1,4 +1,4 @@
-// Unified root Service Worker for OneSignal Web Push (SDK v16) + Snap Market PWA caching.
+// Unified root Service Worker for OneSignal Web Push (SDK v16) + Suppermart PWA caching.
 // OneSignalSDK.sw.js is loaded first so OneSignal owns closed-app Web Push delivery,
 // while /sw.js provides fast shell & capped 120-image offline caching at scope '/'.
 try {

@@ -149,3 +149,51 @@ test('handler falls back to ONESIGNAL_API_KEY, targets external_id when no subsc
     else delete process.env.ONESIGNAL_API_KEY;
   }
 });
+
+test('handler supports driver pickup ETA push with exact English message and tracking URL', async () => {
+  const prevRest = process.env.ONESIGNAL_REST_API_KEY;
+  const prevFetch = globalThis.fetch;
+
+  process.env.ONESIGNAL_REST_API_KEY = 'os_v2_pickup_key';
+  let capturedBody = null;
+
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: 'notif-pickup-1', recipients: 1 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  try {
+    const res = await handler({
+      httpMethod: 'POST',
+      headers: { origin: 'https://supermarket-bxpf.netlify.app' },
+      body: JSON.stringify({
+        eventType: 'pickup',
+        userId: 'uid_customer_77',
+        subscriptionId: 'sub_pickup_77',
+        orderId: 'SM-777',
+        driverName: 'Karwan',
+        estimatedDeliveryMinutes: 14,
+        lang: 'en',
+        brandName: 'Suppermart',
+      }),
+    });
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(
+      capturedBody.contents.en,
+      'Your driver Karwan picked up your order! Estimated arrival in ~14 mins.'
+    );
+    assert.equal(
+      capturedBody.url,
+      'https://supermarket-bxpf.netlify.app/?tab=orders&tracking=SM-777'
+    );
+    assert.deepEqual(capturedBody.include_subscription_ids, ['sub_pickup_77']);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevRest !== undefined) process.env.ONESIGNAL_REST_API_KEY = prevRest;
+    else delete process.env.ONESIGNAL_REST_API_KEY;
+  }
+});

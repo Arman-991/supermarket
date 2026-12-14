@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../config/appConfig';
 import { getDeliveryHoursByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { Language, StoreSettings } from '../types/grocery';
+import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface FooterProps {
@@ -15,13 +16,16 @@ export function Footer({ t, language, settings }: FooterProps) {
   const isLegacyOrDefaultBrand =
     !trimmedStoreName ||
     trimmedStoreName.toLowerCase() === 'bazar fresh' ||
+    trimmedStoreName.toLowerCase() === 'snap market' ||
     trimmedStoreName.toLowerCase() === APP_CONFIG.brandName.toLowerCase() ||
     trimmedStoreName === 'بازار فريش' ||
     trimmedStoreName === 'بازاڕ فرێش';
   const brandLabel = isLegacyOrDefaultBrand
     ? APP_CONFIG.brandName
     : trimmedStoreName;
-  const brandLogo = settings.logoUrl?.trim() || APP_CONFIG.logoUrl;
+  const rawLogo = settings.logoUrl?.trim();
+  const brandLogo =
+    rawLogo && !rawLogo.includes('snap-logo') ? rawLogo : APP_CONFIG.logoUrl;
 
   return (
     <footer className="mt-10 w-full border-t border-gray-200/80 bg-white py-6 sm:py-8">
@@ -32,11 +36,12 @@ export function Footer({ t, language, settings }: FooterProps) {
               <img
                 src={brandLogo}
                 alt={brandLabel}
-                className="h-7 w-7 shrink-0 rounded-lg bg-[#09946A] object-cover shadow-2xs"
+                className="h-8 w-8 shrink-0 rounded-lg bg-[#0B8B4E] object-cover shadow-2xs"
               />
-              <p className="font-display text-sm font-extrabold text-[#141A15] sm:text-base">
-                {brandLabel}
-              </p>
+              <BrandWordmarkLogo
+                heightClassName="h-7 sm:h-8"
+                fallbackClassName="text-[#141A15]"
+              />
             </div>
             <p className="text-xs leading-relaxed text-gray-500">
               {t.footer.tagline}
