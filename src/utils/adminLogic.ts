@@ -16,6 +16,7 @@ export const OWNER_TABS: AdminTabId[] = [
   'orders',
   'products',
   'categories',
+  'media',
   'customers',
   'home',
   'settings',

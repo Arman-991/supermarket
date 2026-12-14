@@ -32,6 +32,7 @@ import type {
   AuditLogEntry,
   Banner,
   BlockedPhoneRecord,
+  BrandingSettings,
   Category,
   CityConfig,
   CmsTranslationsDoc,
@@ -63,6 +64,8 @@ import {
   findMissingDefaultCategories,
   normalizeIraqiPhone,
 } from '../../utils/supermarketLogic';
+import { mergeBrandingSettings } from '../../utils/storefrontCatalogLogic';
+import { saveCachedBrandingSettings } from '../../services/firestoreService';
 
 function tsToMs(val: unknown): number {
   if (!val) return Date.now();
@@ -112,6 +115,76 @@ export async function logAdminAction(
     });
   } catch (err) {
     console.warn('Audit log write warning:', err);
+  }
+}
+
+/**
+ * Bumps settings/catalogMeta.version whenever media/catalog assets change so
+ * clients invalidate cached branding/catalog thumbnails automatically.
+ */
+export async function bumpCatalogMetaVersionAdmin(actor: AdminActor): Promise<void> {
+  if (!auth.currentUser || actor.role !== 'owner') return;
+  try {
+    await setDoc(doc(db, 'settings', 'catalogMeta'), {
+      version: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Catalog meta bump skipped:', err);
+  }
+}
+
+export async function fetchBrandingSettingsAdmin(): Promise<BrandingSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'branding'));
+    if (!snap.exists()) {
+      return mergeBrandingSettings();
+    }
+    const d = snap.data();
+    return mergeBrandingSettings({
+      logoTextUrl: typeof d.logoTextUrl === 'string' ? d.logoTextUrl : undefined,
+      logoIconUrl: typeof d.logoIconUrl === 'string' ? d.logoIconUrl : undefined,
+      splashVideoUrl: typeof d.splashVideoUrl === 'string' ? d.splashVideoUrl : undefined,
+      installVideoUrl: typeof d.installVideoUrl === 'string' ? d.installVideoUrl : undefined,
+      updatedAtMs: d.updatedAt ? tsToMs(d.updatedAt) : undefined,
+    });
+  } catch {
+    return mergeBrandingSettings();
+  }
+}
+
+export async function saveBrandingSettingsAdmin(
+  actor: AdminActor,
+  branding: BrandingSettings
+): Promise<BrandingSettings> {
+  const path = 'settings/branding';
+  const clean = mergeBrandingSettings({
+    logoTextUrl: branding.logoTextUrl.trim().slice(0, 90000),
+    logoIconUrl: branding.logoIconUrl.trim().slice(0, 90000),
+    splashVideoUrl: branding.splashVideoUrl.trim().slice(0, 500),
+    installVideoUrl: branding.installVideoUrl.trim().slice(0, 500),
+    updatedAtMs: Date.now(),
+  });
+  try {
+    await setDoc(doc(db, 'settings', 'branding'), {
+      logoTextUrl: clean.logoTextUrl,
+      logoIconUrl: clean.logoIconUrl,
+      splashVideoUrl: clean.splashVideoUrl,
+      installVideoUrl: clean.installVideoUrl,
+      updatedAt: serverTimestamp(),
+    });
+    saveCachedBrandingSettings(clean);
+    await bumpCatalogMetaVersionAdmin(actor);
+    await logAdminAction(
+      actor,
+      'UPDATE_BRANDING_MEDIA',
+      'settings',
+      'branding',
+      'Updated app logos and splash/install video URLs'
+    );
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -668,6 +741,7 @@ export async function saveProductAdmin(
         await setDoc(ref, buildProductWritePayload(product, true));
       }
     }
+    await bumpCatalogMetaVersionAdmin(actor);
     await logAdminAction(
       actor,
       isNewRecord ? 'CREATE_PRODUCT' : 'UPDATE_PRODUCT',
@@ -835,6 +909,9 @@ export async function fetchAllCategoriesAdmin(): Promise<Category[]> {
           nameEn: String(d.nameEn || ''),
           icon: String(d.icon || '🛒'),
           imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : '',
+          ...(typeof d.bgColor === 'string' && d.bgColor.trim()
+            ? { bgColor: d.bgColor.trim() }
+            : {}),
           subcategories: Array.isArray(d.subcategories) ? d.subcategories : [],
           sortOrder: Number(d.sortOrder || 0),
           isActive: Boolean(d.isActive),
@@ -865,6 +942,9 @@ function buildCategoryPayload(category: Category, sortOrderOverride?: number) {
   if (typeof category.imageUrl === 'string') {
     payload.imageUrl = category.imageUrl.trim().slice(0, 90000);
   }
+  if (typeof category.bgColor === 'string' && category.bgColor.trim()) {
+    payload.bgColor = category.bgColor.trim().slice(0, 40);
+  }
   return payload;
 }
 
@@ -877,6 +957,7 @@ export async function saveCategoryAdmin(
   const departmentId = resolveDepartmentId(category.departmentId);
   try {
     await setDoc(doc(db, 'categories', category.id), buildCategoryPayload(category));
+    await bumpCatalogMetaVersionAdmin(actor);
     await logAdminAction(
       actor,
       isNew ? 'CREATE_CATEGORY' : 'UPDATE_CATEGORY',
@@ -1057,6 +1138,7 @@ export async function saveBannerAdmin(
       sortOrder: Math.max(0, Math.min(100, Math.round(banner.sortOrder))),
       isActive: Boolean(banner.isActive),
     });
+    await bumpCatalogMetaVersionAdmin(actor);
     await logAdminAction(
       actor,
       isNew ? 'CREATE_BANNER' : 'UPDATE_BANNER',
@@ -1069,12 +1151,45 @@ export async function saveBannerAdmin(
   }
 }
 
+export async function reorderBannersAdmin(
+  actor: AdminActor,
+  orderedBanners: Banner[]
+): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    orderedBanners.forEach((banner, idx) => {
+      batch.set(doc(db, 'banners', banner.id), {
+        id: banner.id.trim().slice(0, 64),
+        titleKu: (banner.titleKu.trim() || banner.titleEn.trim() || 'ئۆفەر').slice(0, 140),
+        titleAr: (banner.titleAr.trim() || banner.titleEn.trim() || 'عروض').slice(0, 140),
+        titleEn: (banner.titleEn.trim() || banner.titleKu.trim() || 'Offer').slice(0, 140),
+        imageUrl: (banner.imageUrl || '').slice(0, 90000),
+        linkCategoryId: (banner.linkCategoryId || '').slice(0, 64),
+        sortOrder: idx + 1,
+        isActive: Boolean(banner.isActive),
+      });
+    });
+    await batch.commit();
+    await bumpCatalogMetaVersionAdmin(actor);
+    await logAdminAction(
+      actor,
+      'REORDER_BANNERS',
+      'banners',
+      'order',
+      `Reordered ${orderedBanners.length} hero banners`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'banners');
+  }
+}
+
 export async function deleteBannerAdmin(
   actor: AdminActor,
   banner: Banner
 ): Promise<void> {
   try {
     await deleteDoc(doc(db, 'banners', banner.id));
+    await bumpCatalogMetaVersionAdmin(actor);
     await logAdminAction(
       actor,
       'DELETE_BANNER',

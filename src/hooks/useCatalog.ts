@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { DEFAULT_15_CATEGORIES } from '../data/defaultCategories';
+import {
+  ALL_19_CATEGORIES,
+  findCategoryByIdOrAlias,
+  resolveStorefront19Categories,
+} from '../data/categories';
 import {
   DEFAULT_STORE_SETTINGS,
   SEED_BANNERS,
-  SEED_CATEGORIES,
   SEED_PRODUCTS,
 } from '../data/erbilSeedData';
 import {
@@ -19,14 +22,17 @@ import {
   fetchActiveProductsPage,
   fetchAllActiveProducts,
   fetchAllCategoriesForStorefront,
+  fetchBrandingSettings,
   fetchCmsTranslations,
   fetchDepartmentsSettings,
   fetchStoreSettings,
+  loadCachedBrandingSettings,
   seedSampleCatalogToFirestore,
 } from '../services/firestoreService';
 import type {
   AsyncStatus,
   Banner,
+  BrandingSettings,
   Category,
   CmsTranslationsDoc,
   DepartmentsSettingsDoc,
@@ -37,20 +43,24 @@ import type {
 import { matchesProductSectionFlag } from '../utils/adminLogic';
 import { filterByDepartment } from '../utils/departmentsLogic';
 import {
-  matchesProductSearch,
-  resolveStorefrontCategories,
-} from '../utils/supermarketLogic';
+  matchesCategoryOrAlias,
+  mergeBrandingSettings,
+} from '../utils/storefrontCatalogLogic';
+import { matchesProductSearch } from '../utils/supermarketLogic';
 
 const PAGE_SIZE = 16;
 
 export function useCatalog() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [branding, setBranding] = useState<BrandingSettings>(() =>
+    loadCachedBrandingSettings()
+  );
   const [departmentsSettings, setDepartmentsSettings] =
     useState<DepartmentsSettingsDoc | null>(null);
   const [cms, setCms] = useState<CmsTranslationsDoc>({});
   const [banners, setBanners] = useState<Banner[]>([]);
   const [allDepartmentsCategories, setAllDepartmentsCategories] = useState<Category[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(ALL_19_CATEGORIES);
   const [pagedProducts, setPagedProducts] = useState<Product[]>([]);
   const [allDepartmentsProducts, setAllDepartmentsProducts] = useState<Product[]>([]);
   const [allActiveProducts, setAllActiveProducts] = useState<Product[]>([]);
@@ -75,6 +85,7 @@ export function useCatalog() {
     try {
       const [
         liveSettings,
+        liveBranding,
         liveDepartmentsSettings,
         liveCms,
         liveBanners,
@@ -83,6 +94,7 @@ export function useCatalog() {
         allProducts,
       ] = await Promise.all([
         fetchStoreSettings().catch(() => DEFAULT_STORE_SETTINGS),
+        fetchBrandingSettings().catch(() => mergeBrandingSettings()),
         fetchDepartmentsSettings().catch(() => null),
         fetchCmsTranslations().catch(() => ({})),
         fetchActiveBanners().catch(() => []),
@@ -92,18 +104,19 @@ export function useCatalog() {
       ]);
 
       setSettings(liveSettings);
+      setBranding(liveBranding);
       setDepartmentsSettings(liveDepartmentsSettings);
       setCms(liveCms);
 
       if (liveAllCategories.length === 0 && firstPage.products.length === 0) {
-        // Firestore has not been seeded yet — show first-run seed utility & local Erbil sample preview
+        // Firestore has not been seeded yet — show local 19-category catalog & Erbil sample preview
         setIsFirestoreEmpty(true);
         setBanners(SEED_BANNERS);
         setAllDepartmentsCategories([
-          ...SEED_CATEGORIES,
+          ...ALL_19_CATEGORIES,
           ...DEPARTMENT_SEED_CATEGORIES,
         ]);
-        setCategories(SEED_CATEGORIES);
+        setCategories(ALL_19_CATEGORIES);
         setAllDepartmentsProducts([
           ...SEED_PRODUCTS,
           ...DEPARTMENT_SEED_PRODUCTS,
@@ -117,10 +130,8 @@ export function useCatalog() {
         setIsFirestoreEmpty(false);
         setBanners(liveBanners.length > 0 ? liveBanners : SEED_BANNERS);
         const groceryLiveCategories = filterByDepartment(liveAllCategories, 'grocery');
-        const resolvedGroceryCategories = resolveStorefrontCategories(
-          groceryLiveCategories,
-          DEFAULT_15_CATEGORIES
-        );
+        const resolvedGroceryCategories =
+          resolveStorefront19Categories(groceryLiveCategories);
         const otherDeptCategories = liveAllCategories.filter(
           (cat) => cat.isActive && cat.departmentId && cat.departmentId !== 'grocery'
         );
@@ -231,7 +242,10 @@ export function useCatalog() {
   );
 
   const selectedCategory = useMemo(
-    () => categories.find((c) => c.id === selectedCategoryId) ?? null,
+    () =>
+      selectedCategoryId === 'all'
+        ? null
+        : findCategoryByIdOrAlias(categories, selectedCategoryId),
     [categories, selectedCategoryId]
   );
 
@@ -244,8 +258,14 @@ export function useCatalog() {
   const visibleProducts = useMemo(() => {
     const source = isFiltering ? allActiveProducts : pagedProducts;
     return source.filter((product) => {
-      if (selectedCategoryId !== 'all' && product.categoryId !== selectedCategoryId) {
-        return false;
+      if (selectedCategoryId !== 'all') {
+        if (selectedCategory) {
+          if (!matchesCategoryOrAlias(product.categoryId, selectedCategory)) {
+            return false;
+          }
+        } else if (product.categoryId !== selectedCategoryId) {
+          return false;
+        }
       }
       if (
         selectedSubcategoryId !== 'all' &&
@@ -269,6 +289,7 @@ export function useCatalog() {
     isFiltering,
     pagedProducts,
     searchQuery,
+    selectedCategory,
     selectedCategoryId,
     selectedSection,
     selectedSubcategoryId,
@@ -288,6 +309,7 @@ export function useCatalog() {
 
   return {
     settings,
+    branding,
     departmentsSettings,
     cms,
     banners,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   ClipboardList,
   FolderTree,
   Globe,
+  Image as ImageIcon,
   LayoutTemplate,
   Lock,
   LogOut,
@@ -40,6 +41,7 @@ import type {
   AuditLogEntry,
   Banner,
   BlockedPhoneRecord,
+  BrandingSettings,
   Category,
   CmsTranslationsDoc,
   ExcelBackupStatus,
@@ -66,11 +68,13 @@ import {
   fetchAllUsersAdmin,
   fetchAuditLogsAdmin,
   fetchBlockedPhonesAdmin,
+  fetchBrandingSettingsAdmin,
   fetchExcelBackupStatusAdmin,
   recordWeeklyExcelBackupAdmin,
   subscribeToAllOrdersAdmin,
   type AdminActor,
 } from './services/adminFirestoreService';
+import { mergeBrandingSettings } from '../utils/storefrontCatalogLogic';
 import { AdminUsersTab } from './tabs/AdminUsersTab';
 import { AuditLogTab } from './tabs/AuditLogTab';
 import { CategoriesTab } from './tabs/CategoriesTab';
@@ -80,6 +84,12 @@ import { OrdersTab } from './tabs/OrdersTab';
 import { ProductsTab } from './tabs/ProductsTab';
 import { ReportsTab } from './tabs/ReportsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+
+const AdminMediaManager = lazy(() =>
+  import('../components/admin/AdminMediaManager').then((m) => ({
+    default: m.AdminMediaManager,
+  }))
+);
 
 type AuthGateState = 'checking' | 'login' | 'denied' | 'authorized';
 
@@ -93,6 +103,7 @@ const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
   orders: ClipboardList,
   products: Package,
   categories: FolderTree,
+  media: ImageIcon,
   customers: Users,
   home: LayoutTemplate,
   settings: Settings,
@@ -120,6 +131,9 @@ export default function AdminApp() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
+  const [branding, setBranding] = useState<BrandingSettings>(() =>
+    mergeBrandingSettings()
+  );
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [cms, setCms] = useState<CmsTranslationsDoc>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
@@ -218,6 +232,7 @@ export default function AdminApp() {
       if (adminUser.role === 'owner') {
         const [
           liveSettings,
+          liveBranding,
           liveBanners,
           liveUsers,
           liveBlocked,
@@ -226,6 +241,7 @@ export default function AdminApp() {
           liveBackupStatus,
         ] = await Promise.all([
           fetchStoreSettings(),
+          fetchBrandingSettingsAdmin(),
           fetchAllBannersAdmin(),
           fetchAllUsersAdmin(),
           fetchBlockedPhonesAdmin(),
@@ -234,6 +250,7 @@ export default function AdminApp() {
           fetchExcelBackupStatusAdmin(),
         ]);
         setSettings(liveSettings);
+        setBranding(liveBranding);
         setBanners(liveBanners);
         setUsers(liveUsers);
         setBlockedPhones(liveBlocked);
@@ -785,6 +802,23 @@ export default function AdminApp() {
               loading={dataLoading}
               onRefresh={loadCatalogAndSettings}
             />
+          )}
+
+          {activeTab === 'media' && adminUser.role === 'owner' && (
+            <Suspense
+              fallback={
+                <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+              }
+            >
+              <AdminMediaManager
+                language={language}
+                actor={actor}
+                branding={branding}
+                banners={banners}
+                categories={categories}
+                onRefresh={loadCatalogAndSettings}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'customers' && adminUser.role === 'owner' && (

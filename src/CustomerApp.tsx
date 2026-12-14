@@ -1442,6 +1442,9 @@ function CustomerAppShell({
             initialStep="install"
             replayMode={replayInstallGuideOpen}
             initialReferralCode={pendingRefCode}
+            brandingInstallVideoUrl={catalog.branding.installVideoUrl}
+            logoTextUrl={catalog.branding.logoTextUrl}
+            logoIconUrl={catalog.branding.logoIconUrl}
             onSaveProfile={handleSaveProfile}
             onComplete={() => {
               setReplayInstallGuideOpen(false);
@@ -1454,6 +1457,16 @@ function CustomerAppShell({
       <FloatingBasketFAB
         t={t}
         activeDepartment={activeDepartment}
+        activeView={activeView}
+        hasActiveCategoryOrFilter={Boolean(
+          catalog.selectedCategoryId !== 'all' ||
+            catalog.searchQuery.trim().length > 0 ||
+            catalog.selectedSection !== 'all'
+        )}
+        isSplashVisible={!splashDone}
+        isOnboardingVisible={Boolean(
+          shouldShowFirstTimeOnboarding || replayInstallGuideOpen
+        )}
         isCartOpen={isCartOpen}
         isCheckoutOpen={Boolean(confirmedOrder || orderCompleteOrder)}
         onOpenCart={handleOpenCart}
@@ -1479,6 +1492,8 @@ function CustomerAppShell({
           onSelectNotification={handleSelectNotification}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           onSelectDepartment={handleSelectDepartment}
+          logoTextUrl={catalog.branding.logoTextUrl}
+          logoIconUrl={catalog.branding.logoIconUrl}
         />
         {sharedModals}
       </>
@@ -1500,6 +1515,7 @@ function CustomerAppShell({
           storeName={catalog.settings.storeName}
           departmentTitle={activeDeptTitle}
           logoUrl={catalog.settings.logoUrl}
+          logoTextUrl={catalog.branding.logoTextUrl}
           notifications={notifications}
           browserAlertStatus={browserAlerts.status}
           onToggleBrowserAlerts={browserAlerts.toggleAlerts}
@@ -1577,6 +1593,7 @@ function CustomerAppShell({
         departmentId="grocery"
         storeName={catalog.settings.storeName}
         logoUrl={catalog.settings.logoUrl}
+        logoTextUrl={catalog.branding.logoTextUrl}
         notifications={notifications}
         browserAlertStatus={browserAlerts.status}
         onToggleBrowserAlerts={browserAlerts.toggleAlerts}
@@ -1648,6 +1665,7 @@ function CustomerAppShell({
               t={t}
               language={language}
               settings={catalog.settings}
+              logoTextUrl={catalog.branding.logoTextUrl}
               banners={catalog.banners}
               categories={catalog.categories}
               allActiveProducts={catalog.allActiveProducts}
@@ -1693,6 +1711,7 @@ function CustomerAppShell({
               categories={catalog.categories}
               allProducts={catalog.allActiveProducts}
               selectedCategoryId={selectedVisualCategoryId}
+              logoTextUrl={catalog.branding.logoTextUrl}
               lowBandwidthMode={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
               getQuantity={cart.getQuantity}
               isFavorite={favorites.isFavorite}

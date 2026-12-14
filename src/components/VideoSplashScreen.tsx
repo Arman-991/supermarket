@@ -2,14 +2,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 import type { Language } from '../types/grocery';
 import {
+  SPLASH_DURATION_BUFFER_MS,
+  SPLASH_FADE_OUT_MS,
+  SPLASH_STARTUP_GUARD_MS,
+  computeSplashBackupTimeoutMs,
+  shouldStartupGuardAdvance,
+} from '../utils/splashPlaybackLogic';
+import {
   DEFAULT_THEME_COLOR,
   syncDocumentThemeColor,
 } from '../utils/themeColor';
 
 const LANGUAGE_STORAGE_KEY = 'bazar_fresh_lang_v2';
+const BRANDING_CACHE_KEY = 'suppermart_branding_v1';
 const SPLASH_THEME_COLOR = '#0B8B4E';
-const SPLASH_MAX_DURATION_MS = 5000;
-const SPLASH_FADE_MS = 300;
+
+function readCachedSplashVideoUrl(): string {
+  if (typeof window === 'undefined') return APP_CONFIG.splashVideoUrl;
+  try {
+    const raw = window.localStorage.getItem(BRANDING_CACHE_KEY);
+    if (!raw) return APP_CONFIG.splashVideoUrl;
+    const parsed = JSON.parse(raw) as { splashVideoUrl?: string };
+    if (typeof parsed.splashVideoUrl === 'string' && parsed.splashVideoUrl.trim()) {
+      return parsed.splashVideoUrl.trim();
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return APP_CONFIG.splashVideoUrl;
+}
 
 function readInitialLanguage(): Language {
   if (typeof window === 'undefined') return 'ku';
@@ -40,29 +61,97 @@ export function shouldShowSplashOnLaunch(): boolean {
 
 interface VideoSplashScreenProps {
   onFinish: () => void;
+  splashVideoUrl?: string;
 }
 
-export function VideoSplashScreen({ onFinish }: VideoSplashScreenProps) {
+export function VideoSplashScreen({
+  onFinish,
+  splashVideoUrl: splashVideoUrlProp,
+}: VideoSplashScreenProps) {
   const [fadingOut, setFadingOut] = useState(false);
+  const [resolvedVideoUrl] = useState<string>(
+    () => splashVideoUrlProp?.trim() || readCachedSplashVideoUrl() || '/splash.mp4'
+  );
+  const [language] = useState<Language>(readInitialLanguage);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const onFinishRef = useRef(onFinish);
   const finishedRef = useRef(false);
+  const hasStartedPlayingRef = useRef(false);
+  const startupTimerRef = useRef<number | null>(null);
+  const durationGuardTimerRef = useRef<number | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
-  const language = readInitialLanguage();
+
+  onFinishRef.current = onFinish;
+
   const dir = language === 'en' ? 'ltr' : 'rtl';
   const skipLabel = SKIP_LABELS[language] ?? SKIP_LABELS.en;
 
-  const triggerFinish = useCallback(() => {
+  const clearGuardTimers = useCallback(() => {
+    if (startupTimerRef.current !== null) {
+      window.clearTimeout(startupTimerRef.current);
+      startupTimerRef.current = null;
+    }
+    if (durationGuardTimerRef.current !== null) {
+      window.clearTimeout(durationGuardTimerRef.current);
+      durationGuardTimerRef.current = null;
+    }
+  }, []);
+
+  const handleComplete = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    clearGuardTimers();
     setFadingOut(true);
     syncDocumentThemeColor(DEFAULT_THEME_COLOR);
     fadeTimerRef.current = window.setTimeout(() => {
-      onFinish();
-    }, SPLASH_FADE_MS);
-  }, [onFinish]);
+      onFinishRef.current();
+    }, SPLASH_FADE_OUT_MS);
+  }, [clearGuardTimers]);
+
+  const scheduleDynamicDurationGuard = useCallback(() => {
+    if (finishedRef.current || !hasStartedPlayingRef.current) return;
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+
+    const backupMs = computeSplashBackupTimeoutMs(
+      videoEl.duration,
+      videoEl.currentTime,
+      SPLASH_DURATION_BUFFER_MS
+    );
+    if (backupMs === null) return;
+
+    if (durationGuardTimerRef.current !== null) {
+      window.clearTimeout(durationGuardTimerRef.current);
+    }
+    durationGuardTimerRef.current = window.setTimeout(() => {
+      handleComplete();
+    }, backupMs);
+  }, [handleComplete]);
+
+  const handlePlaying = useCallback(() => {
+    if (finishedRef.current) return;
+    hasStartedPlayingRef.current = true;
+
+    // Video is actively playing: cancel the 4s startup-blocked guard immediately
+    if (startupTimerRef.current !== null) {
+      window.clearTimeout(startupTimerRef.current);
+      startupTimerRef.current = null;
+    }
+
+    // Set dynamic backup guard based on real video duration + 1.5s buffer
+    scheduleDynamicDurationGuard();
+  }, [scheduleDynamicDurationGuard]);
 
   useEffect(() => {
     syncDocumentThemeColor(SPLASH_THEME_COLOR);
+
+    // Startup guard: advance after 4s ONLY if playback never started (e.g. autoplay blocked or broken file)
+    startupTimerRef.current = window.setTimeout(() => {
+      if (shouldStartupGuardAdvance(hasStartedPlayingRef.current)) {
+        handleComplete();
+      }
+    }, SPLASH_STARTUP_GUARD_MS);
 
     const videoEl = videoRef.current;
     if (videoEl) {
@@ -71,20 +160,19 @@ export function VideoSplashScreen({ onFinish }: VideoSplashScreenProps) {
       const playPromise = videoEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // 5-second max timeout guarantees user proceeds smoothly even if autoplay is blocked
+          // Autoplay blocked (e.g. iOS Low Power Mode): 4s startup guard will advance smoothly
         });
       }
     }
 
-    const maxTimer = window.setTimeout(triggerFinish, SPLASH_MAX_DURATION_MS);
-
     return () => {
-      window.clearTimeout(maxTimer);
+      clearGuardTimers();
       if (fadeTimerRef.current !== null) {
         window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
       }
     };
-  }, [triggerFinish]);
+  }, [clearGuardTimers, handleComplete]);
 
   return (
     <div
@@ -98,14 +186,17 @@ export function VideoSplashScreen({ onFinish }: VideoSplashScreenProps) {
       <video
         ref={videoRef}
         data-testid="splash-video"
-        src={APP_CONFIG.splashVideoUrl}
+        src={resolvedVideoUrl}
         poster={APP_CONFIG.splashPosterUrl}
         autoPlay
         muted
         playsInline
         preload="auto"
-        onEnded={triggerFinish}
-        onError={triggerFinish}
+        onPlaying={handlePlaying}
+        onLoadedMetadata={scheduleDynamicDurationGuard}
+        onDurationChange={scheduleDynamicDurationGuard}
+        onEnded={handleComplete}
+        onError={handleComplete}
         className="h-full w-full object-cover sm:max-w-[520px] sm:object-contain"
       />
 
@@ -113,7 +204,7 @@ export function VideoSplashScreen({ onFinish }: VideoSplashScreenProps) {
         type="button"
         data-testid="splash-skip-btn"
         aria-label={skipLabel}
-        onClick={triggerFinish}
+        onClick={handleComplete}
         className="fixed end-4 top-[calc(env(safe-area-inset-top,0px)+16px)] z-10 min-h-[38px] rounded-full border border-white/25 bg-black/35 px-4 py-1.5 text-xs font-bold tracking-wide text-white backdrop-blur-md transition-all hover:bg-black/55 active:scale-95"
       >
         {skipLabel}

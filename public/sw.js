@@ -1,5 +1,5 @@
 const SHELL_CACHE = 'snap-shell-v8';
-const IMAGE_CACHE = 'snap-images-v4';
+const IMAGE_CACHE = 'snap-images-v5';
 const MAX_CACHED_IMAGES = 120;
 
 const CORE_SHELL_ASSETS = [

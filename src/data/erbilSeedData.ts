@@ -1,12 +1,14 @@
 import { APP_CONFIG } from '../config/appConfig';
 import type { Banner, Category, Product, StoreSettings } from '../types/grocery';
+import { DEFAULT_HERO_BANNERS } from './categories';
 import { DEFAULT_15_CATEGORIES } from './defaultCategories';
 
-export const HERO_IMAGE = '/src/assets/images/hero_fresh_market_1795087971030.jpg';
+export const HERO_IMAGE = '/banners/banner-deals.png';
 const IMG_TOMATOES = '/src/assets/images/prod_vine_tomatoes_1795087970471.jpg';
 const IMG_POMEGRANATES = '/src/assets/images/prod_pomegranates_1795087970182.jpg';
 const IMG_CUCUMBERS = '/src/assets/images/prod_cucumbers_1795087971662.jpg';
 const IMG_YOGURT = '/src/assets/images/prod_mountain_yogurt_1795087970641.jpg';
+const IMG_MILK_DAIRY = '/products/whole-milk-dairy.jpg';
 const IMG_FLATBREAD = '/src/assets/images/prod_sesame_flatbread_1795087971803.jpg';
 const IMG_OLIVE_OIL = '/src/assets/images/prod_olive_oil_1795087970555.jpg';
 const IMG_HONEY = '/src/assets/images/prod_wildflower_honey_1795087970611.jpg';
@@ -77,38 +79,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   ],
 };
 
-export const SEED_BANNERS: Banner[] = [
-  {
-    id: 'banner-erbil-fresh',
-    titleKu: 'سەوزە و میوەی تازەی بەیانیان بە نرخی هەرزانتر لە بازاڕ',
-    titleAr: 'خضار وفواكه الصباح الطازجة بأسعار أقل من السوق',
-    titleEn: 'Morning-picked Erbil produce below market price',
-    imageUrl: HERO_IMAGE,
-    linkCategoryId: 'produce',
-    sortOrder: 1,
-    isActive: true,
-  },
-  {
-    id: 'banner-kurdish-breakfast',
-    titleKu: 'خوانی بەیانی کوردەواری: ماستی کوێستانی و هەنگوینی زاگرۆس',
-    titleAr: 'فطور صباحي أصيل: لبن جبلي وعسل زاغروس',
-    titleEn: 'Highland breakfast staples: mountain yogurt & Zagros honey',
-    imageUrl: IMG_HONEY,
-    linkCategoryId: 'breakfast',
-    sortOrder: 2,
-    isActive: true,
-  },
-  {
-    id: 'banner-pantry-deals',
-    titleKu: 'داشکاندنی هەفتانە لەسەر زەیت، برنج و چای سیلانی',
-    titleAr: 'عروض أسبوعية على زيت الزيتون والأرز والشاي السيلاني',
-    titleEn: 'Weekly pantry savings on olive oil, rice & cardamom tea',
-    imageUrl: IMG_OLIVE_OIL,
-    linkCategoryId: 'groceries',
-    sortOrder: 3,
-    isActive: true,
-  },
-];
+export const SEED_BANNERS: Banner[] = DEFAULT_HERO_BANNERS;
 
 export const SEED_CATEGORIES: Category[] = DEFAULT_15_CATEGORIES;
 
@@ -116,18 +87,21 @@ type SeedProductInput = Omit<Product, 'isActive'>;
 
 const RAW_SEED_PRODUCTS: SeedProductInput[] = [
   // 1. Fresh Produce (5)
-  { id: 'prod-01', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'تەماتەی لقی هەولێر', nameAr: 'طماطم عنقودية أربيل', nameEn: 'Erbil Vine Tomatoes', size: '1 kg', ourPrice: 1250, marketPrice: 1750, imageUrl: IMG_TOMATOES, section: 'deals' },
-  { id: 'prod-02', categoryId: 'produce', subcategoryId: 'fruits', nameKu: 'هەناری سووری هەڵەبجە', nameAr: 'رمان حلبجة الأحمر', nameEn: 'Halabja Ruby Pomegranates', size: '1.5 kg', ourPrice: 3500, marketPrice: 4500, imageUrl: IMG_POMEGRANATES, section: 'popular' },
-  { id: 'prod-03', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'خەیاری وردی شەقڵاوە', nameAr: 'خيار بلدي شقلاوة', nameEn: 'Shaqlawa Crisp Cucumbers', size: '1 kg', ourPrice: 1000, marketPrice: 1500, imageUrl: IMG_CUCUMBERS, section: 'popular' },
-  { id: 'prod-04', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'پەتاتەی زەردی خۆماڵی', nameAr: 'بطاطا صفراء محلية', nameEn: 'Local Yellow Potatoes', size: '2 kg', ourPrice: 1500, marketPrice: 2000, imageUrl: HERO_IMAGE, section: 'deals' },
+  { id: 'prod-01', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'تەماتەی فرێش ١ کگم', nameAr: 'طماطم طازجة 1 كغم', nameEn: 'Fresh Tomatoes 1kg', size: '1 kg', ourPrice: 1250, marketPrice: 1750, referencePrice: 1750, imageUrl: IMG_TOMATOES, section: 'deals', showInDeals: true },
+  { id: 'prod-02', categoryId: 'produce', subcategoryId: 'fruits', nameKu: 'هەناری سووری هەڵەبجە', nameAr: 'رمان حلبجة الأحمر', nameEn: 'Halabja Ruby Pomegranates', size: '1.5 kg', ourPrice: 3500, marketPrice: 4500, referencePrice: 4500, imageUrl: IMG_POMEGRANATES, section: 'popular' },
+  { id: 'prod-03', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'خەیاری وردی شەقڵاوە', nameAr: 'خيار بلدي شقلاوة', nameEn: 'Shaqlawa Crisp Cucumbers', size: '1 kg', ourPrice: 1000, marketPrice: 1500, referencePrice: 1500, imageUrl: IMG_CUCUMBERS, section: 'popular' },
+  { id: 'prod-04', categoryId: 'produce', subcategoryId: 'vegetables', nameKu: 'پەتاتەی زەردی خۆماڵی', nameAr: 'بطاطا صفراء محلية', nameEn: 'Local Yellow Potatoes', size: '2 kg', ourPrice: 1500, marketPrice: 2000, referencePrice: 2000, imageUrl: '/categories/fruits-veg.png', section: 'deals', showInDeals: true },
   { id: 'prod-05', categoryId: 'produce', subcategoryId: 'herbs', nameKu: 'دەستەی نەعنا و کەرەوز و ڕێحان', nameAr: 'باقة نعناع وكرفس وريحان', nameEn: 'Fresh Mint, Parsley & Basil Bundle', size: '3 bunches', ourPrice: 750, marketPrice: 1000, imageUrl: IMG_CUCUMBERS, section: 'recommended' },
 
-  // 2. Dairy & Eggs (5)
-  { id: 'prod-06', categoryId: 'dairy', subcategoryId: 'yogurt', nameKu: 'ماستی پاڵێوراوی کوێستانی', nameAr: 'لبن جبلي مصفى', nameEn: 'Strained Mountain Yogurt', size: '750 g', ourPrice: 3250, marketPrice: 4000, imageUrl: IMG_YOGURT, section: 'popular' },
-  { id: 'prod-07', categoryId: 'dairy', subcategoryId: 'cheese', nameKu: 'پەنیری سپی کوردی خۆماڵی', nameAr: 'جبن عربي أبيض محلي', nameEn: 'Fresh Local White Cheese', size: '500 g', ourPrice: 4000, marketPrice: 4750, imageUrl: IMG_YOGURT, section: 'recommended' },
-  { id: 'prod-08', categoryId: 'dairy', subcategoryId: 'eggs', nameKu: 'تەبەقی هێلکەی تازە', nameAr: 'طبق بيض طازج', nameEn: 'Farm Fresh Eggs Tray', size: '30 pcs', ourPrice: 5250, marketPrice: 6000, imageUrl: IMG_YOGURT, section: 'deals' },
-  { id: 'prod-09', categoryId: 'dairy', subcategoryId: 'eggs', nameKu: 'شیری پڕچەوری تازە', nameAr: 'حليب طازج كامل الدسم', nameEn: 'Full Cream Fresh Milk', size: '1 L', ourPrice: 1750, marketPrice: 2000, imageUrl: IMG_YOGURT, section: 'popular' },
-  { id: 'prod-10', categoryId: 'dairy', subcategoryId: 'cheese', nameKu: 'قەیماغی بەیانی هەولێر', nameAr: 'قيمر صباحي أربيل', nameEn: 'Erbil Morning Clotted Cream', size: '250 g', ourPrice: 3500, marketPrice: 4000, imageUrl: IMG_YOGURT, section: 'new' },
+  // 2. Dairy & Ice Cream (8)
+  { id: 'prod-06', categoryId: 'dairy', subcategoryId: 'yogurt', nameKu: 'ماستی یۆنانی ١ کگم', nameAr: 'لبن يوناني 1 كغم', nameEn: 'Greek Yogurt 1kg', size: '1 kg', ourPrice: 3250, marketPrice: 4000, referencePrice: 4000, imageUrl: IMG_YOGURT, section: 'popular' },
+  { id: 'prod-07', categoryId: 'dairy', subcategoryId: 'yogurt', nameKu: 'لابنەی تورکی ٥٠٠ گرام', nameAr: 'لبنة تركية 500 غرام', nameEn: 'Turkish Labneh 500g', size: '500 g', ourPrice: 2750, marketPrice: 3500, referencePrice: 3500, imageUrl: IMG_MILK_DAIRY, section: 'deals', showInDeals: true },
+  { id: 'prod-08', categoryId: 'meat', subcategoryId: 'eggs', nameKu: 'تەبەقی هێلکەی تازە ٣٠ دانە', nameAr: 'طبق بيض مزرعة 30 بيضة', nameEn: 'Farm Eggs 30pcs', size: '30 pcs', ourPrice: 5250, marketPrice: 6250, referencePrice: 6250, imageUrl: '/categories/meat-eggs.png', section: 'deals', showInDeals: true },
+  { id: 'prod-09', categoryId: 'dairy', subcategoryId: 'milk', nameKu: 'شیری پڕچەوری تازە ١ لیتر', nameAr: 'حليب كامل الدسم 1 لتر', nameEn: 'Whole Milk 1L', size: '1 L', ourPrice: 1750, marketPrice: 2250, referencePrice: 2250, imageUrl: IMG_MILK_DAIRY, section: 'deals', showInDeals: true },
+  { id: 'prod-10', categoryId: 'dairy', subcategoryId: 'cheese', nameKu: 'پەنیری چیدەر ٢٠٠ گرام', nameAr: 'جبنة شيدر 200 غرام', nameEn: 'Cheddar Cheese 200g', size: '200 g', ourPrice: 3000, marketPrice: 3750, referencePrice: 3750, imageUrl: '/categories/dairy.png', section: 'popular' },
+  { id: 'prod-61', categoryId: 'dairy', subcategoryId: 'cheese', nameKu: 'کەرەی خوێدار ٢٠٠ گرام', nameAr: 'زبدة مملحة 200 غرام', nameEn: 'Salted Butter 200g', size: '200 g', ourPrice: 2500, marketPrice: 3000, referencePrice: 3000, imageUrl: IMG_MILK_DAIRY, section: 'popular' },
+  { id: 'prod-62', categoryId: 'dairy', subcategoryId: 'milk', nameKu: 'خامەی چێشتلێنان ٥٠٠ مل', nameAr: 'كريمة طبخ 500 مل', nameEn: 'Cooking Cream 500ml', size: '500 ml', ourPrice: 3500, marketPrice: 4250, referencePrice: 4250, imageUrl: '/categories/dairy.png', section: 'new' },
+  { id: 'prod-63', categoryId: 'dairy', subcategoryId: 'cheese', nameKu: 'پەنیری کرێمی کیری', nameAr: 'جبنة كيري كريمية', nameEn: 'Kiri Cream Cheese', size: '216 g', ourPrice: 3750, marketPrice: 4500, referencePrice: 4500, imageUrl: IMG_YOGURT, section: 'deals', showInDeals: true },
 
   // 3. Bakery (5)
   { id: 'prod-11', categoryId: 'bakery', subcategoryId: 'flatbread', nameKu: 'نانی گەرمی کونجی تەنوور', nameAr: 'خبز تنور بالسمسم', nameEn: 'Stone-Baked Sesame Flatbread', size: '3 loaves', ourPrice: 1000, marketPrice: 1250, imageUrl: IMG_FLATBREAD, section: 'popular' },
@@ -193,11 +167,19 @@ const RAW_SEED_PRODUCTS: SeedProductInput[] = [
   { id: 'prod-55', categoryId: 'personal_care', subcategoryId: 'oral_care', nameKu: 'هەویری ددانی تازەبەخش', nameAr: 'معجون أسنان منعش', nameEn: 'Fresh Mint Toothpaste', size: '100 ml', ourPrice: 2000, marketPrice: 2500, imageUrl: IMG_YOGURT, section: 'popular' },
 
   // 12. Cleaning & Home Kitchen (5)
-  { id: 'prod-56', categoryId: 'cleaning', subcategoryId: 'detergents', nameKu: 'شۆرەری قاپ بە لیمۆی سروشتی', nameAr: 'سائل جلي بالليمون الطبيعي', nameEn: 'Lemon Dishwashing Liquid', size: '750 ml', ourPrice: 2000, marketPrice: 2500, imageUrl: IMG_OLIVE_OIL, section: 'deals' },
-  { id: 'prod-57', categoryId: 'cleaning', subcategoryId: 'detergents', nameKu: 'تایتی جلشۆری ئۆتۆماتیک', nameAr: 'مسحوق غسيل أوتوماتيك', nameEn: 'Automatic Laundry Detergent', size: '3 kg', ourPrice: 8500, marketPrice: 9750, imageUrl: IMG_YOGURT, section: 'deals' },
-  { id: 'prod-58', categoryId: 'cleaning', subcategoryId: 'paper', nameKu: 'کلینیکسی چێشتخانەی ٣ چین', nameAr: 'مناديل مطبخ 3 طبقات', nameEn: '3-Ply Kitchen Paper Towels', size: '4 rolls', ourPrice: 3000, marketPrice: 3500, imageUrl: IMG_YOGURT, section: 'popular' },
-  { id: 'prod-59', categoryId: 'cleaning', subcategoryId: 'paper', nameKu: 'پاکەتی کلینیکسی دەموچاو', nameAr: 'عبوة مناديل وجه ناعمة', nameEn: 'Soft Facial Tissue Pack', size: '5 boxes', ourPrice: 4500, marketPrice: 5250, imageUrl: IMG_YOGURT, section: 'recommended' },
-  { id: 'prod-60', categoryId: 'home_kitchen', subcategoryId: 'storage', nameKu: 'کیسی خۆڵی ئەستووری قایم', nameAr: 'أكياس نفايات سميكة قوية', nameEn: 'Heavy-Duty Kitchen Trash Bags', size: '30 bags', ourPrice: 1750, marketPrice: 2000, imageUrl: IMG_TEA, section: 'new' },
+  { id: 'prod-56', categoryId: 'cleaning', subcategoryId: 'detergents', nameKu: 'شۆرەری قاپ بە لیمۆی سروشتی', nameAr: 'سائل جلي بالليمون الطبيعي', nameEn: 'Lemon Dishwashing Liquid', size: '750 ml', ourPrice: 2000, marketPrice: 2500, referencePrice: 2500, imageUrl: '/categories/detergents.png', section: 'deals', showInDeals: true },
+  { id: 'prod-57', categoryId: 'cleaning', subcategoryId: 'detergents', nameKu: 'تایتی جلشۆری ئۆتۆماتیک', nameAr: 'مسحوق غسيل أوتوماتيك', nameEn: 'Automatic Laundry Detergent', size: '3 kg', ourPrice: 8500, marketPrice: 9750, referencePrice: 9750, imageUrl: '/categories/detergents.png', section: 'deals', showInDeals: true },
+  { id: 'prod-58', categoryId: 'cleaning', subcategoryId: 'paper', nameKu: 'کلینیکسی چێشتخانەی ٣ چین', nameAr: 'مناديل مطبخ 3 طبقات', nameEn: '3-Ply Kitchen Paper Towels', size: '4 rolls', ourPrice: 3000, marketPrice: 3500, imageUrl: '/categories/detergents.png', section: 'popular' },
+  { id: 'prod-59', categoryId: 'cleaning', subcategoryId: 'paper', nameKu: 'پاکەتی کلینیکسی دەموچاو', nameAr: 'عبوة مناديل وجه ناعمة', nameEn: 'Soft Facial Tissue Pack', size: '5 boxes', ourPrice: 4500, marketPrice: 5250, imageUrl: '/categories/detergents.png', section: 'recommended' },
+  { id: 'prod-60', categoryId: 'home_kitchen', subcategoryId: 'storage', nameKu: 'کیسی خۆڵی ئەستووری قایم', nameAr: 'أكياس نفايات سميكة قوية', nameEn: 'Heavy-Duty Kitchen Trash Bags', size: '30 bags', ourPrice: 1750, marketPrice: 2000, imageUrl: '/categories/home.png', section: 'new' },
+
+  // 13. Extra Core Grocery & New 19-Category Items (Cola, Chips, Petshop, Fashion, Electrical, Tobacco)
+  { id: 'prod-64', categoryId: 'beverages', subcategoryId: 'soft_drinks', nameKu: 'کۆلا ١.٥ لیتر', nameAr: 'كولا 1.5 لتر', nameEn: 'Cola 1.5L', size: '1.5 L', ourPrice: 1250, marketPrice: 1500, referencePrice: 1500, imageUrl: '/categories/beverages.png', section: 'deals', showInDeals: true },
+  { id: 'prod-65', categoryId: 'snacks', subcategoryId: 'chips', nameKu: 'چیپسی پەتاتەی خوێدار', nameAr: 'شيبس بطاطا مملح', nameEn: 'Salted Potato Chips', size: '160 g', ourPrice: 1500, marketPrice: 2000, referencePrice: 2000, imageUrl: '/categories/snacks.png', section: 'deals', showInDeals: true },
+  { id: 'prod-66', categoryId: 'petshop', subcategoryId: 'cat_food', nameKu: 'خواردنی وشکی پشیلە ١ کگم', nameAr: 'طعام قطط جاف 1 كغم', nameEn: 'Dry Cat Food 1kg', size: '1 kg', ourPrice: 5500, marketPrice: 6500, referencePrice: 6500, imageUrl: '/categories/petshop.png', section: 'popular' },
+  { id: 'prod-67', categoryId: 'fashion-apparel', subcategoryId: 'basics', nameKu: 'گۆرەوی لۆکەی ڕۆژانە ٣ جووت', nameAr: 'جوارب قطنية يومية 3 أزواج', nameEn: 'Everyday Cotton Socks 3-Pack', size: '3 pairs', ourPrice: 4000, marketPrice: 5000, imageUrl: '/categories/fashion.png', section: 'recommended' },
+  { id: 'prod-68', categoryId: 'electrical-digital', subcategoryId: 'batteries', nameKu: 'پاتری قەڵەمی AA پاکەتی ٨ دانە', nameAr: 'بطاريات AA عبوة 8 قطع', nameEn: 'Alkaline AA Batteries 8-Pack', size: '8 pcs', ourPrice: 3500, marketPrice: 4250, referencePrice: 4250, imageUrl: '/categories/electrical.png', section: 'popular' },
+  { id: 'prod-69', categoryId: 'tobacco', subcategoryId: 'lighters', nameKu: 'چەرخی گازی قایم ٢ دانە', nameAr: 'ولاعات غاز عملية 2 قطعة', nameEn: 'Classic Windproof Lighters 2-Pack', size: '2 pcs', ourPrice: 1500, marketPrice: 2000, imageUrl: '/categories/tobacco.png', section: 'recommended' },
 ];
 
 export const SEED_PRODUCTS: Product[] = RAW_SEED_PRODUCTS.map((item) => ({

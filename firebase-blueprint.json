@@ -98,6 +98,28 @@
       },
       "required": ["installVideoUrl", "requireSmsOtp"]
     },
+    "BrandingSettings": {
+      "title": "BrandingSettings",
+      "description": "Owner-editable logos and splash/install video URLs managed via Admin Photos & Media Manager (stored at settings/branding).",
+      "type": "object",
+      "properties": {
+        "logoTextUrl": { "type": "string", "maxLength": 90000 },
+        "logoIconUrl": { "type": "string", "maxLength": 90000 },
+        "splashVideoUrl": { "type": "string", "maxLength": 500 },
+        "installVideoUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CatalogMeta": {
+      "title": "CatalogMeta",
+      "description": "Monotonic catalog media version timestamp bumped whenever banners, categories, branding, or product photos change (stored at settings/catalogMeta).",
+      "type": "object",
+      "properties": {
+        "version": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version"]
+    },
     "ReferralCode": {
       "title": "ReferralCode",
       "description": "Public-safe referral code lookup mapping a short code to a referrer UID without exposing PII.",
@@ -168,6 +190,10 @@
         "imageUrl": {
           "type": "string",
           "maxLength": 90000
+        },
+        "bgColor": {
+          "type": "string",
+          "maxLength": 40
         },
         "subcategories": {
           "type": "array"
@@ -998,7 +1024,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta)."
     },
     "/cities/{cityId}": {
       "schema": { "$ref": "#/entities/City" },

@@ -1,4 +1,4 @@
-import type { DepartmentId } from '../types/grocery';
+import type { AppView, DepartmentId } from '../types/grocery';
 
 export interface Point2D {
   x: number;
@@ -7,9 +7,14 @@ export interface Point2D {
 
 export interface FloatingBasketVisibilityInput {
   isAdminRoute: boolean;
+  isDriverRoute?: boolean;
+  isSplashVisible?: boolean;
+  isOnboardingVisible?: boolean;
   isCartOpen: boolean;
   isCheckoutOpen?: boolean;
   activeDepartment: DepartmentId | null;
+  activeView?: AppView;
+  hasActiveCategoryOrFilter?: boolean;
   totalItems: number;
 }
 
@@ -26,26 +31,43 @@ export const FLY_THUMB_SIZE_PX = 48; // w-12 h-12
 const activeBounceTimers = new WeakMap<HTMLElement, number>();
 
 /**
- * Pure visibility rule for the root-level FloatingBasketFAB:
- * - Hidden ONLY on `/admin`, Checkout, and while the Cart drawer is open.
- * - Visible on ALL 6 department pages (`grocery`, `food-restaurants`, `clothes`,
- *   `cosmetics`, `home`, `electronics`).
- * - Visible on the Radial Hub (`activeDepartment === null`) whenever `totalItems > 0`.
+ * Pure visibility rule for the single bottom FloatingBasketFAB (`#floating-basket-fab`):
+ * - Always hidden on Splash Screen, First-Time Onboarding, Main Launch Hub (`activeDepartment === null`),
+ *   `/admin`, `/driver`, open Cart drawer / Checkout modal, and empty basket (`totalItems <= 0`).
+ * - Shown (`totalItems > 0`) on ALL open store & shopping views:
+ *   - Supermarket (`activeDepartment === 'grocery'`, including the Supermarket store view with Flash Deals & categories,
+ *     CategoryView, Search results, Categories, and Lists)
+ *   - Any of the other 5 departments (`food-restaurants`, `clothes`, `cosmetics`, `home`, `electronics`).
  */
 export function shouldShowFloatingBasketFAB({
   isAdminRoute,
+  isDriverRoute = false,
+  isSplashVisible = false,
+  isOnboardingVisible = false,
   isCartOpen,
   isCheckoutOpen = false,
   activeDepartment,
   totalItems,
 }: FloatingBasketVisibilityInput): boolean {
-  if (isAdminRoute || isCartOpen || isCheckoutOpen) {
+  if (
+    isAdminRoute ||
+    isDriverRoute ||
+    isSplashVisible ||
+    isOnboardingVisible ||
+    isCartOpen ||
+    isCheckoutOpen ||
+    totalItems <= 0
+  ) {
     return false;
   }
-  if (activeDepartment !== null) {
-    return true;
+
+  // Main Launch Hub (root 6-department selector): never show floating basket even if cartCount > 0
+  if (activeDepartment === null) {
+    return false;
   }
-  return totalItems > 0;
+
+  // Open Supermarket ('grocery') or any of the other 5 departments: show when totalItems > 0
+  return true;
 }
 
 /**

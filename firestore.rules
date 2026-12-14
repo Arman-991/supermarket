@@ -213,7 +213,7 @@ service cloud.firestore {
           'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'subcategories', 'sortOrder', 'isActive'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'imageUrl', 'subcategories', 'sortOrder', 'isActive', 'departmentId'
+          'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'imageUrl', 'bgColor', 'subcategories', 'sortOrder', 'isActive', 'departmentId'
         ]) &&
         data.id == categoryId &&
         data.nameKu is string && data.nameKu.size() >= 1 && data.nameKu.size() <= 80 &&
@@ -221,6 +221,7 @@ service cloud.firestore {
         data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80 &&
         data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 90000 &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 90000)) &&
+        (!('bgColor' in data) || (data.bgColor is string && data.bgColor.size() <= 40)) &&
         data.subcategories is list && data.subcategories.size() <= 20 &&
         (data.subcategories.size() == 0 || data.subcategories[0] is map) &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
@@ -684,6 +685,24 @@ service cloud.firestore {
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidBrandingSettings(data) {
+      return data.keys().hasOnly([
+          'logoTextUrl', 'logoIconUrl', 'splashVideoUrl', 'installVideoUrl', 'updatedAt'
+        ]) &&
+        (!('logoTextUrl' in data) || (data.logoTextUrl is string && data.logoTextUrl.size() <= 90000)) &&
+        (!('logoIconUrl' in data) || (data.logoIconUrl is string && data.logoIconUrl.size() <= 90000)) &&
+        (!('splashVideoUrl' in data) || (data.splashVideoUrl is string && data.splashVideoUrl.size() <= 500)) &&
+        (!('installVideoUrl' in data) || (data.installVideoUrl is string && data.installVideoUrl.size() <= 500)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidCatalogMeta(data) {
+      return data.keys().hasAll(['version']) &&
+        data.keys().hasOnly(['version', 'updatedAt']) &&
+        data.version is number && data.version >= 0 &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     function isValidReferralCodeDoc(data, codeId) {
       return data.keys().hasAll(['code', 'uid', 'createdAt']) &&
         data.keys().hasOnly(['code', 'uid', 'createdAt', 'updatedAt']) &&
@@ -714,10 +733,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // settings/store, settings/departments, settings/rewardRules, settings/app: public read, owner-only write
+    // settings/store, settings/departments, settings/rewardRules, settings/app, settings/branding, settings/catalogMeta: public read, owner-only write
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && (
-        settingId == 'store' || settingId == 'departments' || settingId == 'rewardRules' || settingId == 'app'
+        settingId == 'store' ||
+        settingId == 'departments' ||
+        settingId == 'rewardRules' ||
+        settingId == 'app' ||
+        settingId == 'branding' ||
+        settingId == 'catalogMeta'
       );
       allow list: if false;
       allow create, update: if isValidId(settingId) && isOwner() && (
@@ -730,6 +754,12 @@ service cloud.firestore {
           (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
         (settingId == 'app' &&
           isValidAppSettings(incoming()) &&
+          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+        (settingId == 'branding' &&
+          isValidBrandingSettings(incoming()) &&
+          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+        (settingId == 'catalogMeta' &&
+          isValidCatalogMeta(incoming()) &&
           (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
       );
       allow delete: if false;

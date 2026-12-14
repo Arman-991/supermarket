@@ -44,6 +44,7 @@ import type {
   AdminUserRecord,
   AppOnboardingSettings,
   Banner,
+  BrandingSettings,
   CartItem,
   CashBankLedgerEntry,
   Category,
@@ -106,6 +107,7 @@ import {
   generateShortOrderNumber,
   normalizeIraqiPhone,
 } from '../utils/supermarketLogic';
+import { mergeBrandingSettings } from '../utils/storefrontCatalogLogic';
 
 export const CART_STORAGE_KEY = 'bazar_fresh_cart_v2';
 
@@ -452,6 +454,52 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
   }
 }
 
+export const BRANDING_CACHE_STORAGE_KEY = 'suppermart_branding_v1';
+
+export function loadCachedBrandingSettings(): BrandingSettings {
+  if (typeof window === 'undefined') return mergeBrandingSettings();
+  try {
+    const raw = window.localStorage.getItem(BRANDING_CACHE_STORAGE_KEY);
+    if (!raw) return mergeBrandingSettings();
+    const parsed = JSON.parse(raw) as Partial<BrandingSettings>;
+    return mergeBrandingSettings(parsed);
+  } catch {
+    return mergeBrandingSettings();
+  }
+}
+
+export function saveCachedBrandingSettings(branding: BrandingSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(BRANDING_CACHE_STORAGE_KEY, JSON.stringify(branding));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function fetchBrandingSettings(): Promise<BrandingSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'branding'));
+    if (!snap.exists()) {
+      const defaults = mergeBrandingSettings();
+      saveCachedBrandingSettings(defaults);
+      return defaults;
+    }
+    const d = snap.data();
+    const merged = mergeBrandingSettings({
+      logoTextUrl: typeof d.logoTextUrl === 'string' ? d.logoTextUrl : undefined,
+      logoIconUrl: typeof d.logoIconUrl === 'string' ? d.logoIconUrl : undefined,
+      splashVideoUrl: typeof d.splashVideoUrl === 'string' ? d.splashVideoUrl : undefined,
+      installVideoUrl: typeof d.installVideoUrl === 'string' ? d.installVideoUrl : undefined,
+      updatedAtMs: d.updatedAt ? timestampToMs(d.updatedAt) : undefined,
+    });
+    saveCachedBrandingSettings(merged);
+    return merged;
+  } catch {
+    return loadCachedBrandingSettings();
+  }
+}
+
 export async function fetchDepartmentsSettings(): Promise<DepartmentsSettingsDoc | null> {
   try {
     const snap = await getDoc(doc(db, 'settings', 'departments'));
@@ -564,6 +612,9 @@ export async function fetchAllCategoriesForStorefront(): Promise<Category[]> {
           nameEn: String(d.nameEn || ''),
           icon: String(d.icon || 'Package'),
           imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : '',
+          ...(typeof d.bgColor === 'string' && d.bgColor.trim()
+            ? { bgColor: d.bgColor.trim() }
+            : {}),
           subcategories: Array.isArray(d.subcategories) ? d.subcategories : [],
           sortOrder: Number(d.sortOrder || 0),
           isActive: Boolean(d.isActive),

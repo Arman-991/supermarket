@@ -55,12 +55,21 @@ export type AdminTabId =
   | 'orders'
   | 'products'
   | 'categories'
+  | 'media'
   | 'customers'
   | 'home'
   | 'settings'
   | 'reports'
   | 'audit'
   | 'admins';
+
+export interface BrandingSettings {
+  logoTextUrl: string;
+  logoIconUrl: string;
+  splashVideoUrl: string;
+  installVideoUrl: string;
+  updatedAtMs?: number;
+}
 
 export interface DeliveryHoursText {
   ku: string;
@@ -144,6 +153,8 @@ export interface Category {
   nameEn: string;
   icon: string;
   imageUrl?: string;
+  bgColor?: string;
+  legacyCategoryIds?: string[];
   subcategories: Subcategory[];
   sortOrder: number;
   isActive: boolean;

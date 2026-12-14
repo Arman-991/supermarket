@@ -64,6 +64,9 @@ export interface OnboardingWizardProps {
   initialStep?: 'install' | 'profile';
   replayMode?: boolean;
   initialReferralCode?: string | null;
+  brandingInstallVideoUrl?: string;
+  logoTextUrl?: string;
+  logoIconUrl?: string;
   onSaveProfile: (input: ProfileFormInput) => Promise<void>;
   onComplete: () => void;
 }
@@ -232,6 +235,9 @@ export function OnboardingWizard({
   initialStep = 'install',
   replayMode = false,
   initialReferralCode = null,
+  brandingInstallVideoUrl,
+  logoTextUrl,
+  logoIconUrl,
   onSaveProfile,
   onComplete,
 }: OnboardingWizardProps) {
@@ -304,8 +310,11 @@ export function OnboardingWizard({
   }, []);
 
   const videoSource = useMemo(
-    () => resolveInstallVideoSource(appSettings.installVideoUrl),
-    [appSettings.installVideoUrl]
+    () =>
+      resolveInstallVideoSource(
+        brandingInstallVideoUrl?.trim() || appSettings.installVideoUrl
+      ),
+    [appSettings.installVideoUrl, brandingInstallVideoUrl]
   );
 
   const handleSkipOrClose = () => {
@@ -472,6 +481,7 @@ export function OnboardingWizard({
         <div className="flex items-center gap-2.5">
           <div className="flex flex-col items-start gap-0.5">
             <BrandWordmarkLogo
+              src={logoTextUrl}
               fallbackClassName="text-[#0B3B24]"
             />
             {!replayMode && (
@@ -567,7 +577,7 @@ export function OnboardingWizard({
                   >
                     <div className="relative mb-3 flex items-center justify-center">
                       <img
-                        src={APP_CONFIG.logoUrl}
+                        src={logoIconUrl?.trim() || APP_CONFIG.logoUrl}
                         alt={APP_CONFIG.brandName}
                         className="h-16 w-16 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
                       />

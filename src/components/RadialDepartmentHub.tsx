@@ -45,6 +45,8 @@ interface RadialDepartmentHubProps {
   onSelectNotification: (item: CustomerNotificationItem) => void;
   onMarkAllNotificationsRead: () => void;
   onSelectDepartment: (departmentId: DepartmentId) => void;
+  logoTextUrl?: string;
+  logoIconUrl?: string;
 }
 
 const LANGUAGE_PILLS: Array<{ code: Language; label: string }> = [
@@ -103,6 +105,8 @@ export function RadialDepartmentHub({
   onSelectNotification,
   onMarkAllNotificationsRead,
   onSelectDepartment,
+  logoTextUrl,
+  logoIconUrl,
 }: RadialDepartmentHubProps) {
   const [selectedDeptId, setSelectedDeptId] = useState<DepartmentId | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -176,6 +180,7 @@ export function RadialDepartmentHub({
             className="inline-flex min-h-[40px] shrink-0 items-center gap-2 transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <BrandWordmarkLogo
+              src={logoTextUrl}
               className="ring-1 ring-white/25 shadow-2xs"
               fallbackClassName="text-white"
             />
@@ -508,7 +513,7 @@ export function RadialDepartmentHub({
                 className="animate-hub-logo-spring relative z-10 flex h-[116px] w-[116px] cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#0B8B4E] shadow-[0_14px_36px_rgba(9,148,106,0.42)] ring-4 ring-white transition-transform duration-150 hover:scale-[1.04] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 lg:h-[136px] lg:w-[136px]"
               >
                 <img
-                  src={APP_CONFIG.logoUrl}
+                  src={logoIconUrl?.trim() || APP_CONFIG.logoUrl}
                   alt={APP_CONFIG.brandName}
                   className="h-full w-full object-cover"
                 />

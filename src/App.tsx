@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   VideoSplashScreen,
   shouldShowSplashOnLaunch,
@@ -35,6 +35,10 @@ export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(
     () => !isAdminPath() && !isDriverPath() && shouldShowSplashOnLaunch()
   );
+
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+  }, []);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -88,7 +92,7 @@ export default function App() {
 
   return (
     <FlyToBasketProvider>
-      {showSplash && <VideoSplashScreen onFinish={() => setShowSplash(false)} />}
+      {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
       <Suspense
         fallback={
           <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">

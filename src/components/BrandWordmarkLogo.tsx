@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 
 interface BrandWordmarkLogoProps {
+  /** Optional custom wordmark image URL (defaults to APP_CONFIG.logoTextUrl) */
+  src?: string;
   /** Additional classes for the image/fallback wrapper */
   className?: string;
   /** Text fallback color class when the wordmark image fails to load */
@@ -11,15 +13,21 @@ interface BrandWordmarkLogoProps {
 }
 
 /**
- * Renders the Suppermart wordmark text logo (`/logo-text.png`) with an automatic
- * accessible bold text fallback if the image fails to load.
+ * Renders the Suppermart wordmark text logo (`/logo-text.png` or admin override) with
+ * an automatic accessible bold text fallback if the image fails to load.
  */
 export function BrandWordmarkLogo({
+  src,
   className = '',
   fallbackClassName = 'text-white',
   heightClassName = 'h-8 sm:h-9',
 }: BrandWordmarkLogoProps) {
+  const resolvedSrc = src?.trim() || APP_CONFIG.logoTextUrl;
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
 
   if (failed) {
     return (
@@ -35,7 +43,7 @@ export function BrandWordmarkLogo({
 
   return (
     <img
-      src={APP_CONFIG.logoTextUrl}
+      src={resolvedSrc}
       alt={APP_CONFIG.brandName}
       data-testid="brand-wordmark-logo"
       onError={() => setFailed(true)}

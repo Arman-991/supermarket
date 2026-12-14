@@ -37,6 +37,7 @@ interface HeaderProps {
   departmentId?: DepartmentId | null;
   storeName: string;
   logoUrl?: string;
+  logoTextUrl?: string;
   notifications: CustomerNotificationItem[];
   onChangeLanguage: (lang: Language) => void;
   onSelectNotification: (item: CustomerNotificationItem) => void;
@@ -74,6 +75,7 @@ export function Header({
   departmentId = 'grocery',
   storeName,
   logoUrl,
+  logoTextUrl,
   notifications,
   onChangeLanguage,
   onSelectNotification,
@@ -215,6 +217,7 @@ export function Header({
               />
             ) : (
               <BrandWordmarkLogo
+                src={logoTextUrl}
                 className="ring-1 ring-white/25 shadow-2xs"
                 fallbackClassName="text-white"
               />
