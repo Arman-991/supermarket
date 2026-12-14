@@ -40,6 +40,8 @@ import type {
   DepartmentId,
   DepartmentOverride,
   DepartmentsSettingsDoc,
+  DriverAccountRecord,
+  DriverRateConfig,
   ExcelBackupStatus,
   OrderAdminNote,
   OrderRecord,
@@ -56,6 +58,12 @@ import {
   resolveDepartmentId,
   resolveOrderDepartmentId,
 } from '../../utils/departmentsLogic';
+import {
+  DEFAULT_DRIVER_RATE_CONFIG,
+  normalizeDriverIdentifier,
+  normalizeDriverPin,
+  normalizeDriverRateConfig,
+} from '../../utils/driverMetrics';
 import { sanitizePushSubscription } from '../../utils/webPushSubscription';
 import { sanitizeWebPushToken } from '../../utils/fcmWebPush';
 import { sanitizeOneSignalSubscriptionId } from '../../utils/oneSignalPush';
@@ -253,7 +261,34 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     ...(typeof d.assignedDriverId === 'string' && d.assignedDriverId.trim()
       ? { assignedDriverId: d.assignedDriverId }
       : {}),
+    ...(typeof d.orderCode === 'string' && d.orderCode ? { orderCode: d.orderCode } : {}),
+    ...(d.acceptedAt ? { acceptedAtMs: tsToMs(d.acceptedAt) } : {}),
     ...(d.pickedUpAt ? { pickedUpAtMs: tsToMs(d.pickedUpAt) } : {}),
+    ...(d.deliveredAt ? { deliveredAtMs: tsToMs(d.deliveredAt) } : {}),
+    ...(typeof d.actualDurationMinutes === 'number' && Number.isFinite(d.actualDurationMinutes)
+      ? { actualDurationMinutes: Math.round(d.actualDurationMinutes) }
+      : {}),
+    ...(typeof d.targetDurationMinutes === 'number' && Number.isFinite(d.targetDurationMinutes)
+      ? { targetDurationMinutes: Math.round(d.targetDurationMinutes) }
+      : {}),
+    ...(typeof d.timeVarianceMinutes === 'number' && Number.isFinite(d.timeVarianceMinutes)
+      ? { timeVarianceMinutes: Math.round(d.timeVarianceMinutes) }
+      : {}),
+    ...(typeof d.earlyMinutes === 'number' && Number.isFinite(d.earlyMinutes)
+      ? { earlyMinutes: Math.round(d.earlyMinutes) }
+      : {}),
+    ...(typeof d.delayMinutes === 'number' && Number.isFinite(d.delayMinutes)
+      ? { delayMinutes: Math.round(d.delayMinutes) }
+      : {}),
+    ...(d.timingStatus === 'Early / On-Time' || d.timingStatus === 'Delayed'
+      ? { timingStatus: d.timingStatus }
+      : {}),
+    ...(typeof d.distanceKm === 'number' && Number.isFinite(d.distanceKm)
+      ? { distanceKm: Number(d.distanceKm.toFixed(1)) }
+      : {}),
+    ...(typeof d.feePerOrderIqd === 'number' && Number.isFinite(d.feePerOrderIqd)
+      ? { feePerOrderIqd: Math.round(d.feePerOrderIqd) }
+      : {}),
     ...(typeof d.estimatedDeliveryMinutes === 'number' && Number.isFinite(d.estimatedDeliveryMinutes)
       ? { estimatedDeliveryMinutes: Math.max(1, Math.round(d.estimatedDeliveryMinutes)) }
       : {}),
@@ -1976,4 +2011,180 @@ export async function refundOrderWalletOnCancelAdmin(
     return { refunded: false, refundedIqd: 0 };
   }
 }
+
+export async function fetchDriverRatesAdmin(): Promise<DriverRateConfig> {
+  const path = 'settings/driverRates';
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'driverRates'));
+    if (!snap.exists()) return { ...DEFAULT_DRIVER_RATE_CONFIG };
+    const d = snap.data();
+    return normalizeDriverRateConfig({
+      baseFeeIqd: Number(d.baseFeeIqd ?? DEFAULT_DRIVER_RATE_CONFIG.baseFeeIqd),
+      perKmRateIqd: Number(d.perKmRateIqd ?? DEFAULT_DRIVER_RATE_CONFIG.perKmRateIqd),
+      targetDurationMinutes: Number(
+        d.targetDurationMinutes ?? DEFAULT_DRIVER_RATE_CONFIG.targetDurationMinutes
+      ),
+      fastArrivalBonusIqd: Number(
+        d.fastArrivalBonusIqd ?? DEFAULT_DRIVER_RATE_CONFIG.fastArrivalBonusIqd
+      ),
+      storeLat: typeof d.storeLat === 'number' ? d.storeLat : DEFAULT_DRIVER_RATE_CONFIG.storeLat,
+      storeLng: typeof d.storeLng === 'number' ? d.storeLng : DEFAULT_DRIVER_RATE_CONFIG.storeLng,
+      updatedAtMs: tsToMs(d.updatedAt),
+    });
+  } catch (error) {
+    console.warn('Could not load driver rates, falling back to defaults:', error);
+    return { ...DEFAULT_DRIVER_RATE_CONFIG };
+  }
+}
+
+export async function saveDriverRatesAdmin(
+  actor: AdminActor,
+  rates: DriverRateConfig
+): Promise<DriverRateConfig> {
+  const path = 'settings/driverRates';
+  const normalized = normalizeDriverRateConfig(rates);
+  try {
+    await setDoc(doc(db, 'settings', 'driverRates'), {
+      baseFeeIqd: normalized.baseFeeIqd,
+      perKmRateIqd: normalized.perKmRateIqd,
+      targetDurationMinutes: normalized.targetDurationMinutes,
+      fastArrivalBonusIqd: normalized.fastArrivalBonusIqd,
+      storeLat: normalized.storeLat ?? DEFAULT_DRIVER_RATE_CONFIG.storeLat,
+      storeLng: normalized.storeLng ?? DEFAULT_DRIVER_RATE_CONFIG.storeLng,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      actor,
+      'UPDATE_DRIVER_RATES',
+      'settings',
+      'driverRates',
+      `Updated driver rates: Base ${normalized.baseFeeIqd} IQD, ${normalized.perKmRateIqd} IQD/km, Target ${normalized.targetDurationMinutes}m, Fast Bonus ${normalized.fastArrivalBonusIqd} IQD`
+    );
+    return { ...normalized, updatedAtMs: Date.now() };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    return normalized;
+  }
+}
+
+export async function fetchAllDriversAdmin(): Promise<DriverAccountRecord[]> {
+  const path = 'drivers';
+  try {
+    const snap = await getDocs(query(collection(db, 'drivers'), limit(150)));
+    return snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          id: docSnap.id,
+          name: String(d.name || ''),
+          phone: String(d.phone || ''),
+          phoneNormalized: String(d.phoneNormalized || docSnap.id),
+          driverCode: String(d.driverCode || ''),
+          pin: String(d.pin || ''),
+          vehicle: typeof d.vehicle === 'string' ? d.vehicle : '',
+          isActive: d.isActive !== false,
+          createdAtMs: tsToMs(d.createdAt),
+          updatedAtMs: tsToMs(d.updatedAt),
+        } as DriverAccountRecord;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch (error) {
+    console.warn('Could not load drivers roster:', error);
+    return [];
+  }
+}
+
+export async function saveDriverAccountAdmin(
+  actor: AdminActor,
+  input: {
+    id?: string;
+    name: string;
+    phone: string;
+    driverCode?: string;
+    pin: string;
+    vehicle?: string;
+    isActive?: boolean;
+  }
+): Promise<DriverAccountRecord> {
+  const normalizedPhone = normalizeDriverIdentifier(input.phone);
+  const driverId = (input.id?.trim() || normalizedPhone || `drv_${Date.now()}`).replace(
+    /[^a-zA-Z0-9_-]/g,
+    ''
+  );
+  const cleanPin = normalizeDriverPin(input.pin);
+  if (cleanPin.length !== 4) {
+    throw new Error('Driver PIN must be exactly 4 digits.');
+  }
+  const cleanName = input.name.trim().slice(0, 80);
+  if (cleanName.length < 2) {
+    throw new Error('Driver name must be at least 2 characters.');
+  }
+  const cleanPhone = input.phone.trim().slice(0, 24);
+  const cleanCode = (input.driverCode?.trim() || `DRV-${driverId.slice(-4)}`).slice(0, 32);
+  const cleanVehicle = (input.vehicle?.trim() || 'Motorcycle').slice(0, 60);
+  const isActive = input.isActive !== false;
+
+  const path = `drivers/${driverId}`;
+  try {
+    const ref = doc(db, 'drivers', driverId);
+    const existing = await getDoc(ref);
+    await setDoc(
+      ref,
+      {
+        id: driverId,
+        name: cleanName,
+        phone: cleanPhone,
+        phoneNormalized: normalizedPhone.slice(0, 32),
+        driverCode: cleanCode,
+        pin: cleanPin,
+        vehicle: cleanVehicle,
+        isActive,
+        ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await logAdminAction(
+      actor,
+      existing.exists() ? 'UPDATE_DRIVER' : 'CREATE_DRIVER',
+      'drivers',
+      driverId,
+      `${existing.exists() ? 'Updated' : 'Created'} driver ${cleanName} (${cleanPhone})`
+    );
+    return {
+      id: driverId,
+      name: cleanName,
+      phone: cleanPhone,
+      phoneNormalized: normalizedPhone,
+      driverCode: cleanCode,
+      pin: cleanPin,
+      vehicle: cleanVehicle,
+      isActive,
+      updatedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+
+export async function deleteDriverAccountAdmin(
+  actor: AdminActor,
+  driver: DriverAccountRecord
+): Promise<void> {
+  const path = `drivers/${driver.id}`;
+  try {
+    await deleteDoc(doc(db, 'drivers', driver.id));
+    await logAdminAction(
+      actor,
+      'DELETE_DRIVER',
+      'drivers',
+      driver.id,
+      `Deleted driver ${driver.name} (${driver.phone})`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 

@@ -89,7 +89,7 @@ const ORDER_PRO_COPY = {
 
 function getFourStepIndex(visibleStatus: string): number {
   if (visibleStatus === 'Delivered') return 3;
-  if (visibleStatus === 'Bought' || visibleStatus === 'On the Way') return 2;
+  if (visibleStatus === 'Bought' || visibleStatus === 'Accepted' || visibleStatus === 'On the Way') return 2;
   if (visibleStatus === 'Confirmed') return 1;
   return 0; // New / Called
 }

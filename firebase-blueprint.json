@@ -1015,6 +1015,36 @@
         "optedIn": { "type": "boolean" }
       },
       "required": ["uid", "phoneNormalized", "optedIn"]
+    },
+    "DriverRateConfig": {
+      "title": "DriverRateConfig",
+      "description": "Admin-configurable driver delivery fee rates and target duration settings.",
+      "type": "object",
+      "properties": {
+        "baseFeeIqd": { "type": "number" },
+        "perKmRateIqd": { "type": "number" },
+        "targetDurationMinutes": { "type": "number" },
+        "fastArrivalBonusIqd": { "type": "number" },
+        "storeLat": { "type": "number" },
+        "storeLng": { "type": "number" }
+      },
+      "required": ["baseFeeIqd", "perKmRateIqd", "targetDurationMinutes", "fastArrivalBonusIqd"]
+    },
+    "DriverAccount": {
+      "title": "DriverAccount",
+      "description": "Suppermart delivery driver roster record with Phone/ID and 4-digit PIN.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "phoneNormalized": { "type": "string", "maxLength": 32 },
+        "driverCode": { "type": "string", "maxLength": 32 },
+        "pin": { "type": "string", "pattern": "^[0-9]{4}$" },
+        "vehicle": { "type": "string", "maxLength": 60 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "phone", "pin", "isActive"]
     }
   },
   "firestore": {
@@ -1024,7 +1054,11 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates)."
+    },
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/DriverAccount" },
+      "description": "Delivery driver roster accounts with Phone/ID and 4-digit PIN for /driver login."
     },
     "/cities/{cityId}": {
       "schema": { "$ref": "#/entities/City" },

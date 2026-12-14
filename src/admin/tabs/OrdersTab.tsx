@@ -60,6 +60,7 @@ const ALL_STATUSES: OrderStatus[] = [
   'Called',
   'Confirmed',
   'Bought',
+  'Accepted',
   'On the Way',
   'Delivered',
   'Cancelled',

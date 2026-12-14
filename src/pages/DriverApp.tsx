@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
-  signInWithEmailAndPassword,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   type User,
@@ -21,27 +21,32 @@ import {
 import {
   Bike,
   CheckCircle2,
+  Clock,
   ExternalLink,
+  FileSpreadsheet,
+  KeyRound,
   Loader2,
   LogOut,
   MapPin,
+  MessageCircle,
   Navigation,
   Phone,
   Radio,
+  Route,
   ShieldCheck,
   Sun,
-  User as UserIcon,
+  Timer,
+  Wallet,
 } from 'lucide-react';
 import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
+import { LiveDriverTrackerMap } from '../components/LiveDriverTrackerMap';
 import { APP_CONFIG } from '../config/appConfig';
-import { auth, db } from '../lib/firebase';
 import { useLanguage } from '../hooks/useLanguage';
-import { DELIVERY_TRACKING_AR } from '../i18n/ar';
-import { DELIVERY_TRACKING_EN } from '../i18n/en';
-import { DELIVERY_TRACKING_KU, type DeliveryTrackingCopy } from '../i18n/ku';
-import { formatIqd, formatOrderTimestamp } from '../i18n/format';
+import { formatIqd } from '../i18n/format';
+import { auth, db } from '../lib/firebase';
 import type {
   DriverLocation,
+  DriverRateConfig,
   Language,
   OrderRecord,
   OrderStatus,
@@ -49,25 +54,45 @@ import type {
 import {
   DRIVER_GPS_THROTTLE_MS,
   calculateEtaMinutes,
+  haversineDistanceKm,
   resolveOrderCustomerLocation,
   sanitizeDriverLocation,
   shouldThrottleGpsWrite,
 } from '../utils/deliveryTrackingLogic';
+import {
+  DEFAULT_DRIVER_RATE_CONFIG,
+  DEFAULT_STORE_PICKUP_COORDS,
+  calculateDriverFeeIqd,
+  computeDriverScorecard,
+  computeLiveElapsedState,
+  computeTripTelemetry,
+  filterCompletedTripsByRange,
+  formatDisplayOrderCode,
+  normalizeDriverIdentifier,
+  normalizeDriverPin,
+  normalizeDriverRateConfig,
+  resolveCompletedOrderTelemetry,
+  resolveOrderCode,
+  resolveOrderDistanceKm,
+  type DriverReportRange,
+} from '../utils/driverMetrics';
+import {
+  buildDriverExcelTripRows,
+  downloadDriverExcelReport,
+} from '../utils/exportDriverExcel';
 import { sendDriverPickupOneSignalPush } from '../utils/oneSignalPush';
-import { LiveDriverTrackerMap } from '../components/LiveDriverTrackerMap';
 
-const DRIVER_PROFILE_STORAGE_KEY = 'snap_driver_profile_v1';
+const DRIVER_SESSION_STORAGE_KEY = 'suppermart_driver_session_v2';
+const DEMO_ORDERS_STORAGE_KEY = 'suppermart_driver_demo_orders_v2';
 const BOOTSTRAPPED_OWNER_EMAIL = 'arevan.dg@gmail.com';
 
-const COPY_BY_LANG: Record<Language, DeliveryTrackingCopy> = {
-  ku: DELIVERY_TRACKING_KU,
-  ar: DELIVERY_TRACKING_AR,
-  en: DELIVERY_TRACKING_EN,
-};
-
-interface DriverProfile {
+interface DriverSession {
+  driverId: string;
   name: string;
   phone: string;
+  driverCode: string;
+  mode: 'demo' | 'pin' | 'staff';
+  loggedInAtMs: number;
 }
 
 interface WakeLockSentinelLike {
@@ -75,17 +100,437 @@ interface WakeLockSentinelLike {
   release: () => Promise<void>;
 }
 
-function loadSavedDriverProfile(): DriverProfile {
+type DriverTab = 'active' | 'done' | 'excel';
+
+const DRIVER_COPY = {
+  ku: {
+    appTitle: 'ئەپی شۆفێر',
+    loginSubtitle: 'بە ژمارەی مۆبایل و کۆدی ٤ ژمارەیی (PIN) بچۆ ژوورەوە',
+    phoneOrIdLabel: 'ژمارەی مۆبایل یان کۆدی شۆفێر',
+    phoneOrIdPlaceholder: '0750 123 4567 یان DRV-01',
+    pinLabel: 'کۆدی ٤ ژمارەیی (PIN)',
+    signInBtn: 'چوونەژوورەوە',
+    demoBtn: 'تاقیکردنەوەی خێرا (شۆفێری دێمۆ)',
+    demoHint: 'بە یەک کرتە داواکاری چالاک، کاتژمێری گەشت و ڕاپۆرتی ئێکسل تاقی بکەرەوە',
+    staffGoogleBtn: 'چوونەژوورەوەی ستاف / بەڕێوەبەر بە Google',
+    invalidPin: 'ژمارەی شۆفێر یان کۆدی PIN هەڵەیە. تکایە دووبارە هەوڵبدەرەوە.',
+    todayToggle: 'ئەمڕۆ',
+    allTimeToggle: 'هەمووی',
+    statOrdersDone: 'کردارە تەواوبووەکان',
+    statDistance: 'کۆی مەودا (کم)',
+    statFees: 'کرێی دەستکەوتوو',
+    statFastOnTime: 'لە کاتی خۆیدا',
+    tabActive: 'داواکاری چالاک',
+    tabDone: 'تەواوبووەکان',
+    tabExcel: 'ڕاپۆرتی ئێکسل',
+    orderCodeLabel: 'کۆدی داواکاری (پیشانی فرۆشگا و کڕیار بدە)',
+    metricDistance: 'مەودا (سەرەتا تا کۆتایی)',
+    metricTarget: 'کاتی دیاریکراو',
+    metricFee: 'کرێی ئەم گەشتە',
+    metricCod: 'پارەی وەرگرتن (COD)',
+    minsUnit: 'خولەک',
+    kmUnit: 'کم',
+    elapsedLabel: 'کاتی تێپەڕیو لە وەرگرتنەوە',
+    fasterThanTarget: '{mins} خولەک کەمتر لە کاتی دیاریکراو',
+    onTargetNow: 'لە کاتی دیاریکراودایت',
+    delayBadge: 'دواکەوتن: +{mins} خولەک',
+    step1Accept: '١. وەرگرتنی داواکاری',
+    step2Pickup: '٢. وەرگرتن لە فرۆشگا ({code})',
+    step3Deliver: '٣. گەیشتە دەستی کڕیار',
+    openMap: 'کردنەوەی نەخشە',
+    callBtn: 'تەلەفۆن',
+    whatsappBtn: 'واتساپ',
+    whatsappCallLabel: 'واتساپ / تەلەفۆن',
+    gpsLive: 'شوێنپێی GPS چالاکە',
+    wakeLockOn: 'شاشە کراوەیە',
+    showMap: 'پیشاندانی نەخشەی زیندوو',
+    hideMap: 'شاردنەوەی نەخشە',
+    noActiveOrders: 'ئێستا هیچ داواکارییەکی چالاک نییە.',
+    resetDemoOrders: 'گەڕاندنەوەی داواکارییە دێمۆکان',
+    noDoneOrders: 'هێشتا هیچ گەشتێکت تەواو نەکردووە.',
+    startToEndTime: 'وەرگرتن ← گەیاندن',
+    excelTitle: 'ڕاپۆرتی شیتی ئێکسل (.xlsx)',
+    excelSubtitle: 'پێش داگرتن خشتەی گەشتە تەواوبووەکانت ببینە',
+    rangeToday: 'ئەمڕۆ',
+    rangeWeek: 'ئەم هەفتەیە',
+    rangeMonth: 'ئەم مانگە',
+    rangeAll: 'هەموو تەواوبووەکان',
+    downloadExcelBtn: 'داگرتنی شیتی ئێکسل (.xlsx)',
+    toastAccepted: 'داواکاری {code} وەرگیرا! بڕۆ بۆ فرۆشگا بۆ هەڵگرتن.',
+    toastPickedUp: 'وەرگرتن تۆمارکرا! کاتژمێر و GPS چالاک بوون.',
+    toastDelivered: 'ئافەرین! {code} گەیەندرا — کرێ: {fee}',
+    toastExcelDone: 'فایلی ئێکسل دابەزێنرا: {file}',
+    demoBanner: 'دۆخی دێمۆ — هەموو هەنگاوەکان و ئێکسل بە تەواوی کار دەکەن',
+    itemsCount: '{n} بەرهەم',
+    signOut: 'دەرچوون',
+  },
+  ar: {
+    appTitle: 'تطبيق السائق',
+    loginSubtitle: 'سجل الدخول برقم الهاتف ورمز PIN من 4 أرقام',
+    phoneOrIdLabel: 'رقم الهاتف أو معرف السائق',
+    phoneOrIdPlaceholder: '0750 123 4567 أو DRV-01',
+    pinLabel: 'رمز PIN (4 أرقام)',
+    signInBtn: 'تسجيل الدخول',
+    demoBtn: 'دخول تجريبي سريع (سائق تجريبي)',
+    demoHint: 'جرب خطوات التوصيل والعداد المباشر وتصدير الإكسل بنقرة واحدة',
+    staffGoogleBtn: 'دخول الموظف / الإدارة عبر Google',
+    invalidPin: 'رقم السائق أو رمز PIN غير صحيح.',
+    todayToggle: 'اليوم',
+    allTimeToggle: 'الكل',
+    statOrdersDone: 'الطلبات المكتملة',
+    statDistance: 'إجمالي المسافة (كم)',
+    statFees: 'الأجور المكتسبة',
+    statFastOnTime: 'سريع / في الوقت',
+    tabActive: 'الطلب النشط',
+    tabDone: 'المكتملة',
+    tabExcel: 'تقرير إكسل',
+    orderCodeLabel: 'رمز الطلب (أظهره للمتجر والعميل)',
+    metricDistance: 'المسافة (من البداية للنهاية)',
+    metricTarget: 'الوقت المستهدف',
+    metricFee: 'أجر هذا الطلب',
+    metricCod: 'المبلغ المطلوب (COD)',
+    minsUnit: 'دقيقة',
+    kmUnit: 'كم',
+    elapsedLabel: 'الوقت المنقضي منذ الاستلام',
+    fasterThanTarget: 'أسرع من الهدف بـ {mins} دقيقة',
+    onTargetNow: 'ضمن الوقت المستهدف',
+    delayBadge: 'تأخير: +{mins} دقيقة',
+    step1Accept: '1. قبول الطلب',
+    step2Pickup: '2. تأكيد الاستلام ({code})',
+    step3Deliver: '3. تم التوصيل للعميل',
+    openMap: 'فتح الخريطة',
+    callBtn: 'اتصال',
+    whatsappBtn: 'واتساب',
+    whatsappCallLabel: 'واتساب / اتصال',
+    gpsLive: 'تتبع GPS مباشر مفعل',
+    wakeLockOn: 'الشاشة مضاءة',
+    showMap: 'عرض الخريطة المباشرة',
+    hideMap: 'إخفاء الخريطة',
+    noActiveOrders: 'لا توجد طلبات نشطة حالياً.',
+    resetDemoOrders: 'استعادة الطلبات التجريبية',
+    noDoneOrders: 'لم تكمل أي رحلات بعد.',
+    startToEndTime: 'الاستلام ← التوصيل',
+    excelTitle: 'تقرير شيت إكسل (.xlsx)',
+    excelSubtitle: 'راجع رحلاتك المكتملة قبل التحميل بنقرة واحدة',
+    rangeToday: 'اليوم',
+    rangeWeek: 'هذا الأسبوع',
+    rangeMonth: 'هذا الشهر',
+    rangeAll: 'كل المكتملة',
+    downloadExcelBtn: 'تحميل شيت إكسل (.xlsx)',
+    toastAccepted: 'تم قبول الطلب {code}! توجه للمتجر للاستلام.',
+    toastPickedUp: 'تم تأكيد الاستلام! بدأ العداد وتتبع GPS.',
+    toastDelivered: 'أحسنت! تم توصيل {code} — الأجر: {fee}',
+    toastExcelDone: 'تم تحميل ملف الإكسل: {file}',
+    demoBanner: 'الوضع التجريبي — جميع الخطوات وتصدير الإكسل تعمل مباشرة',
+    itemsCount: '{n} منتج',
+    signOut: 'خروج',
+  },
+  en: {
+    appTitle: 'Driver App',
+    loginSubtitle: 'Sign in with your Driver Phone/ID and 4-digit PIN',
+    phoneOrIdLabel: 'Driver Phone or ID',
+    phoneOrIdPlaceholder: '0750 123 4567 or DRV-01',
+    pinLabel: '4-Digit PIN',
+    signInBtn: 'Sign In',
+    demoBtn: '1-Tap Demo Driver Login',
+    demoHint: 'Test the 3-step delivery flow, live timer, and Excel export instantly',
+    staffGoogleBtn: 'Staff / Admin Google Sign-In',
+    invalidPin: 'Invalid driver phone/ID or 4-digit PIN.',
+    todayToggle: 'Today',
+    allTimeToggle: 'All Time',
+    statOrdersDone: 'Orders Done',
+    statDistance: 'Total Distance',
+    statFees: 'Earned Fees',
+    statFastOnTime: 'Fast / On-Time',
+    tabActive: 'Active Order',
+    tabDone: 'Done Orders',
+    tabExcel: 'Excel Report',
+    orderCodeLabel: 'Order Code (Show at store & handover)',
+    metricDistance: 'Distance (Start-to-End)',
+    metricTarget: 'Target Time',
+    metricFee: 'Fee Per Order',
+    metricCod: 'Cash to Collect (COD)',
+    minsUnit: 'mins',
+    kmUnit: 'km',
+    elapsedLabel: 'Live Trip Stopwatch',
+    fasterThanTarget: '{mins} mins faster than target',
+    onTargetNow: 'Right on target time',
+    delayBadge: 'Delay: +{mins} mins',
+    step1Accept: '1. Accept Order',
+    step2Pickup: '2. Confirm Pickup (Code {code})',
+    step3Deliver: '3. Mark Delivered',
+    openMap: 'Open Map',
+    callBtn: 'Call',
+    whatsappBtn: 'WhatsApp',
+    whatsappCallLabel: 'WhatsApp / Call',
+    gpsLive: 'Live GPS Active',
+    wakeLockOn: 'Screen Awake',
+    showMap: 'Show Live Route Map',
+    hideMap: 'Hide Map',
+    noActiveOrders: 'No active deliveries right now.',
+    resetDemoOrders: 'Load Sample Delivery Orders',
+    noDoneOrders: 'No completed orders yet.',
+    startToEndTime: 'Pickup → Delivered',
+    excelTitle: 'Excel Report (.xlsx)',
+    excelSubtitle: 'Preview your completed deliveries before downloading',
+    rangeToday: 'Today',
+    rangeWeek: 'This Week',
+    rangeMonth: 'This Month',
+    rangeAll: 'All Completed Orders',
+    downloadExcelBtn: 'Download Excel Sheet (.xlsx)',
+    toastAccepted: 'Order {code} accepted! Head to store for pickup.',
+    toastPickedUp: 'Pickup confirmed! Stopwatch & live GPS started.',
+    toastDelivered: 'Delivered {code} — Earned {fee}',
+    toastExcelDone: 'Downloaded Excel report: {file}',
+    demoBanner: 'Demo Driver Mode — 3-step deliveries & Excel export work live',
+    itemsCount: '{n} items',
+    signOut: 'Sign Out',
+  },
+} as const;
+
+function loadSavedDriverSession(): DriverSession | null {
   try {
-    const raw = window.localStorage.getItem(DRIVER_PROFILE_STORAGE_KEY);
-    if (!raw) return { name: 'Karwan', phone: '0750 123 4567' };
-    const parsed = JSON.parse(raw) as Partial<DriverProfile>;
+    const raw = window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DriverSession>;
+    if (!parsed.driverId || !parsed.name || !parsed.mode) return null;
     return {
-      name: (parsed.name || 'Karwan').trim(),
-      phone: (parsed.phone || '0750 123 4567').trim(),
+      driverId: String(parsed.driverId),
+      name: String(parsed.name),
+      phone: String(parsed.phone || ''),
+      driverCode: String(parsed.driverCode || 'DRV-01'),
+      mode: parsed.mode,
+      loggedInAtMs: Number(parsed.loggedInAtMs || Date.now()),
     };
   } catch {
-    return { name: 'Karwan', phone: '0750 123 4567' };
+    return null;
+  }
+}
+
+function saveDriverSession(session: DriverSession | null): void {
+  try {
+    if (!session) {
+      window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(DRIVER_SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function createInitialDemoOrders(): OrderRecord[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'demo-sm-1042',
+      orderNumber: 'SM-1042',
+      orderCode: 'SM-1042',
+      userId: 'demo-cust-1',
+      customerName: 'Dara Karim',
+      phoneDisplay: '0750 441 8821',
+      phoneNormalized: '9647504418821',
+      zoneId: 'Empire World',
+      addressText: 'Empire World, Building B',
+      buildingNotes: 'Floor 4, Apt 12',
+      gps: { lat: 36.2089, lng: 43.9896 },
+      location: { lat: 36.2089, lng: 43.9896 },
+      googleMapsUrl: 'https://maps.google.com/?q=36.2089,43.9896',
+      items: [
+        {
+          productId: 'p-1',
+          nameKu: 'تەماتەی تازە',
+          nameAr: 'طماطم طازجة',
+          nameEn: 'Fresh Erbil Tomatoes',
+          size: '2 kg',
+          quantity: 2,
+          ourPrice: 1500,
+          marketPrice: 2000,
+          lineTotal: 3000,
+        },
+        {
+          productId: 'p-2',
+          nameKu: 'برنجی بەسمەتی',
+          nameAr: 'أرز بسمتي',
+          nameEn: 'Basmati Rice',
+          size: '5 kg',
+          quantity: 1,
+          ourPrice: 12000,
+          marketPrice: 14000,
+          lineTotal: 12000,
+        },
+      ],
+      subtotal: 15000,
+      totalSavings: 3000,
+      deliveryFee: 2000,
+      grandTotal: 17000,
+      codTotal: 17000,
+      status: 'Bought',
+      departmentId: 'grocery',
+      customerLanguage: 'ku',
+      createdAtMs: now - 10 * 60_000,
+      updatedAtMs: now - 3 * 60_000,
+    },
+    {
+      id: 'demo-sm-1043',
+      orderNumber: 'SM-1043',
+      orderCode: 'SM-1043',
+      userId: 'demo-cust-2',
+      customerName: 'Sara Hawler',
+      phoneDisplay: '0750 882 3100',
+      phoneNormalized: '9647508823100',
+      zoneId: 'Ankawa',
+      addressText: 'Ankawa, Near Mar Yousif Church',
+      buildingNotes: 'House 18, White Gate',
+      gps: { lat: 36.2281, lng: 43.9974 },
+      location: { lat: 36.2281, lng: 43.9974 },
+      googleMapsUrl: 'https://maps.google.com/?q=36.2281,43.9974',
+      items: [
+        {
+          productId: 'p-3',
+          nameKu: 'شیری تازەی المراعی',
+          nameAr: 'حليب المراعي طازج',
+          nameEn: 'Almarai Fresh Milk',
+          size: '1 L',
+          quantity: 3,
+          ourPrice: 2000,
+          marketPrice: 2500,
+          lineTotal: 6000,
+        },
+      ],
+      subtotal: 6000,
+      totalSavings: 1500,
+      deliveryFee: 2000,
+      grandTotal: 8000,
+      codTotal: 8000,
+      status: 'Confirmed',
+      departmentId: 'grocery',
+      customerLanguage: 'ku',
+      createdAtMs: now - 18 * 60_000,
+      updatedAtMs: now - 8 * 60_000,
+    },
+    {
+      id: 'demo-sm-1039',
+      orderNumber: 'SM-1039',
+      orderCode: 'SM-1039',
+      userId: 'demo-cust-3',
+      customerName: 'Aram Azad',
+      phoneDisplay: '0750 311 2200',
+      phoneNormalized: '9647503112200',
+      zoneId: 'Italian Village 1',
+      addressText: 'Italian Village 1, Villa 204',
+      buildingNotes: 'Near West Gate',
+      gps: { lat: 36.2194, lng: 43.9721 },
+      location: { lat: 36.2194, lng: 43.9721 },
+      googleMapsUrl: 'https://maps.google.com/?q=36.2194,43.9721',
+      items: [
+        {
+          productId: 'p-4',
+          nameKu: 'پاکێجی خواردنی ماڵەوە',
+          nameAr: 'سلة تموين منزلية',
+          nameEn: 'Weekly Pantry Pack',
+          size: '1 box',
+          quantity: 1,
+          ourPrice: 22000,
+          marketPrice: 26000,
+          lineTotal: 22000,
+        },
+      ],
+      subtotal: 22000,
+      totalSavings: 4000,
+      deliveryFee: 2000,
+      grandTotal: 24000,
+      codTotal: 24000,
+      status: 'Delivered',
+      departmentId: 'grocery',
+      customerLanguage: 'ku',
+      assignedDriverId: 'demo-driver-1',
+      driverName: 'Karwan Ali',
+      driverPhone: '0750 123 4567',
+      pickedUpAtMs: now - 95 * 60_000,
+      deliveredAtMs: now - 72 * 60_000, // 23 mins (12 mins faster than 35m)
+      actualDurationMinutes: 23,
+      targetDurationMinutes: 35,
+      timeVarianceMinutes: -12,
+      earlyMinutes: 12,
+      delayMinutes: 0,
+      timingStatus: 'Early / On-Time',
+      distanceKm: 4.6,
+      feePerOrderIqd: 3250,
+      createdAtMs: now - 110 * 60_000,
+      updatedAtMs: now - 72 * 60_000,
+    },
+    {
+      id: 'demo-sm-1037',
+      orderNumber: 'SM-1037',
+      orderCode: 'SM-1037',
+      userId: 'demo-cust-4',
+      customerName: 'Nadia Salih',
+      phoneDisplay: '0750 712 9090',
+      phoneNormalized: '9647507129090',
+      zoneId: 'Dream City',
+      addressText: 'Dream City, Street 14',
+      buildingNotes: 'House 88',
+      gps: { lat: 36.2038, lng: 43.9567 },
+      location: { lat: 36.2038, lng: 43.9567 },
+      googleMapsUrl: 'https://maps.google.com/?q=36.2038,43.9567',
+      items: [
+        {
+          productId: 'p-5',
+          nameKu: 'میوە و سەوزە',
+          nameAr: 'فواكه وخضار',
+          nameEn: 'Fresh Produce Box',
+          size: '3 kg',
+          quantity: 1,
+          ourPrice: 11000,
+          marketPrice: 13500,
+          lineTotal: 11000,
+        },
+      ],
+      subtotal: 11000,
+      totalSavings: 2500,
+      deliveryFee: 2000,
+      grandTotal: 13000,
+      codTotal: 13000,
+      status: 'Delivered',
+      departmentId: 'grocery',
+      customerLanguage: 'ku',
+      assignedDriverId: 'demo-driver-1',
+      driverName: 'Karwan Ali',
+      driverPhone: '0750 123 4567',
+      pickedUpAtMs: now - 180 * 60_000,
+      deliveredAtMs: now - 141 * 60_000, // 39 mins (+4 mins delayed)
+      actualDurationMinutes: 39,
+      targetDurationMinutes: 35,
+      timeVarianceMinutes: 4,
+      earlyMinutes: 0,
+      delayMinutes: 4,
+      timingStatus: 'Delayed',
+      distanceKm: 5.0,
+      feePerOrderIqd: 2750,
+      createdAtMs: now - 195 * 60_000,
+      updatedAtMs: now - 141 * 60_000,
+    },
+  ];
+}
+
+function loadDemoOrders(): OrderRecord[] {
+  try {
+    const raw = window.localStorage.getItem(DEMO_ORDERS_STORAGE_KEY);
+    if (!raw) return createInitialDemoOrders();
+    const parsed = JSON.parse(raw) as OrderRecord[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    return createInitialDemoOrders();
+  } catch {
+    return createInitialDemoOrders();
+  }
+}
+
+function saveDemoOrders(orders: OrderRecord[]): void {
+  try {
+    window.localStorage.setItem(DEMO_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -111,213 +556,184 @@ function getCurrentDriverPosition(): Promise<DriverLocation | null> {
         );
       },
       () => resolve(null),
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 15_000 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 15_000 }
     );
   });
 }
 
-function createDemoDriverOrders(): OrderRecord[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'demo-order-ready',
-      orderNumber: 'SM-8421',
-      userId: 'demo-customer-1',
-      customerName: 'Dara Karim',
-      phoneDisplay: '0750 441 8821',
-      phoneNormalized: '9647504418821',
-      addressText: 'Empire World, Building B',
-      buildingNotes: 'Floor 4, Apt 12',
-      gps: { lat: 36.2089, lng: 43.9896 },
-      location: { lat: 36.2089, lng: 43.9896 },
-      googleMapsUrl: 'https://maps.google.com/?q=36.2089,43.9896',
-      items: [
-        {
-          productId: 'p-1',
-          nameKu: 'تەماتەی هەولێر',
-          nameAr: 'طماطم أربيل',
-          nameEn: 'Erbil Vine Tomatoes',
-          size: '2 kg',
-          quantity: 2,
-          ourPrice: 1250,
-          marketPrice: 1750,
-          lineTotal: 2500,
-        },
-        {
-          productId: 'p-2',
-          nameKu: 'برنجی بەسمەتی',
-          nameAr: 'أرز بسمتي',
-          nameEn: 'Basmati Rice',
-          size: '5 kg',
-          quantity: 1,
-          ourPrice: 11500,
-          marketPrice: 13500,
-          lineTotal: 11500,
-        },
-      ],
-      subtotal: 14000,
-      totalSavings: 3000,
-      deliveryFee: 2000,
-      grandTotal: 16000,
-      codTotal: 16000,
-      status: 'Bought',
-      departmentId: 'grocery',
-      customerLanguage: 'ku',
-      createdAtMs: now - 14 * 60_000,
-      updatedAtMs: now - 4 * 60_000,
-    },
-    {
-      id: 'demo-order-live',
-      orderNumber: 'SM-8419',
-      userId: 'demo-customer-2',
-      customerName: 'Sara Hawler',
-      phoneDisplay: '0750 882 3100',
-      phoneNormalized: '9647508823100',
-      addressText: 'Ankawa, Near Mar Yousif Church',
-      buildingNotes: 'House 18, White Gate',
-      gps: { lat: 36.2281, lng: 43.9974 },
-      location: { lat: 36.2281, lng: 43.9974 },
-      googleMapsUrl: 'https://maps.google.com/?q=36.2281,43.9974',
-      items: [
-        {
-          productId: 'p-3',
-          nameKu: 'شیر و ماست',
-          nameAr: 'حليب ولبن',
-          nameEn: 'Fresh Erbil Dairy Pack',
-          size: '1 pack',
-          quantity: 1,
-          ourPrice: 8500,
-          marketPrice: 10000,
-          lineTotal: 8500,
-        },
-      ],
-      subtotal: 8500,
-      totalSavings: 1500,
-      deliveryFee: 2000,
-      grandTotal: 10500,
-      codTotal: 10500,
-      status: 'On the Way',
-      departmentId: 'grocery',
-      customerLanguage: 'ku',
-      assignedDriverId: 'demo-driver-1',
-      driverName: 'Karwan',
-      driverPhone: '0750 123 4567',
-      pickedUpAtMs: now - 3 * 60_000,
-      estimatedDeliveryMinutes: 12,
-      estimatedArrivalAt: now + 12 * 60_000,
-      driverLocation: {
-        lat: 36.2095,
-        lng: 44.0032,
-        heading: 342,
-        updatedAt: now,
-      },
-      createdAtMs: now - 25 * 60_000,
-      updatedAtMs: now - 2 * 60_000,
-    },
-  ];
+function formatClockHm(epochMs: number | undefined): string {
+  if (!epochMs || !Number.isFinite(epochMs)) return '--:--';
+  const d = new Date(epochMs);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export default function DriverApp() {
-  const { language, setLanguage } = useLanguage();
-  const copy = COPY_BY_LANG[language] ?? COPY_BY_LANG.ku;
+  const { language, setLanguage, t } = useLanguage();
+  const c = DRIVER_COPY[language] ?? DRIVER_COPY.ku;
+  const dir = language === 'en' ? 'ltr' : 'rtl';
 
-  const isDemoMode = useMemo(() => {
+  const urlDemoMode = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('demo') === '1';
   }, []);
 
-  const [authLoading, setAuthLoading] = useState(!isDemoMode);
-  const [user, setUser] = useState<User | null>(null);
-  const [isAuthorizedDriver, setIsAuthorizedDriver] = useState(isDemoMode);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [emailInput, setEmailInput] = useState('');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [signingIn, setSigningIn] = useState(false);
+  const [session, setSession] = useState<DriverSession | null>(() => {
+    if (urlDemoMode) {
+      return {
+        driverId: 'demo-driver-1',
+        name: 'Karwan Ali',
+        phone: '0750 123 4567',
+        driverCode: 'DRV-01',
+        mode: 'demo',
+        loggedInAtMs: Date.now(),
+      };
+    }
+    return loadSavedDriverSession();
+  });
 
-  const [driverProfile, setDriverProfile] = useState<DriverProfile>(
-    loadSavedDriverProfile
+  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+
+  // Login form state
+  const [phoneOrIdInput, setPhoneOrIdInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  // Driver rates (from Firestore `settings/driverRates`)
+  const [driverRates, setDriverRates] = useState<DriverRateConfig>(
+    DEFAULT_DRIVER_RATE_CONFIG
   );
-  const [profileSavedToast, setProfileSavedToast] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'ready' | 'active'>('ready');
+  // UI tabs & filters
+  const [activeTab, setActiveTab] = useState<DriverTab>('active');
+  const [scoreScope, setScoreScope] = useState<'today' | 'all'>('today');
+  const [excelRange, setExcelRange] = useState<DriverReportRange>('all');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [showLiveMap, setShowLiveMap] = useState(false);
+
+  // Orders state (live Firestore for staff, or interactive persisted demo orders)
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    isDemoMode ? createDemoDriverOrders() : []
+    loadDemoOrders()
   );
-  const [ordersLoading, setOrdersLoading] = useState(!isDemoMode);
+  const [ordersLoading, setOrdersLoading] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Live stopwatch tick (1 second)
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // GPS & Wake Lock telemetry
   const [gpsStreamingActive, setGpsStreamingActive] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
-  const [latestDriverPos, setLatestDriverPos] = useState<DriverLocation | null>(
-    null
-  );
+  const [trackedRouteKmByOrder, setTrackedRouteKmByOrder] = useState<
+    Record<string, number>
+  >({});
 
   const lastGpsWriteMsRef = useRef<number>(0);
+  const lastTrackedPosRef = useRef<DriverLocation | null>(null);
   const activeOrdersRef = useRef<OrderRecord[]>([]);
   const wakeLockSentinelRef = useRef<WakeLockSentinelLike | null>(null);
 
-  // Verify driver/admin Firebase Auth
-  useEffect(() => {
-    if (isDemoMode) return;
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      setUser(fbUser);
-      setAuthError(null);
+  const isLiveFirestoreMode = Boolean(session && isFirebaseAdmin && session.mode !== 'demo');
 
-      if (!fbUser || fbUser.isAnonymous) {
-        setIsAuthorizedDriver(false);
-        setAuthLoading(false);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Monitor Firebase Auth for staff/owner live Firestore access
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFbUser(user);
+      if (!user || user.isAnonymous) {
+        setIsFirebaseAdmin(false);
         return;
       }
-
       try {
         if (
-          fbUser.email?.toLowerCase() === BOOTSTRAPPED_OWNER_EMAIL &&
-          fbUser.emailVerified
+          user.email?.toLowerCase() === BOOTSTRAPPED_OWNER_EMAIL &&
+          user.emailVerified
         ) {
-          setIsAuthorizedDriver(true);
+          setIsFirebaseAdmin(true);
         } else {
-          const adminSnap = await getDoc(doc(db, 'admins', fbUser.uid));
-          setIsAuthorizedDriver(adminSnap.exists());
+          const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+          setIsFirebaseAdmin(adminSnap.exists());
         }
       } catch {
-        setIsAuthorizedDriver(false);
-      } finally {
-        setAuthLoading(false);
+        setIsFirebaseAdmin(false);
       }
     });
     return () => unsub();
-  }, [isDemoMode]);
+  }, []);
 
-  // Subscribe to Firestore orders queue for authorized drivers
+  // Load admin-configurable driver rates from Firestore `settings/driverRates`
   useEffect(() => {
-    if (isDemoMode || !isAuthorizedDriver) return;
+    let active = true;
+    void getDoc(doc(db, 'settings', 'driverRates'))
+      .then((snap) => {
+        if (!active || !snap.exists()) return;
+        const d = snap.data();
+        setDriverRates(
+          normalizeDriverRateConfig({
+            baseFeeIqd: Number(d.baseFeeIqd),
+            perKmRateIqd: Number(d.perKmRateIqd),
+            targetDurationMinutes: Number(d.targetDurationMinutes),
+            fastArrivalBonusIqd: Number(d.fastArrivalBonusIqd),
+            storeLat: typeof d.storeLat === 'number' ? d.storeLat : undefined,
+            storeLng: typeof d.storeLng === 'number' ? d.storeLng : undefined,
+          })
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Subscribe to Firestore orders when logged in as authorized staff/admin
+  useEffect(() => {
+    if (!session) return;
+    if (!isLiveFirestoreMode) {
+      setOrders(loadDemoOrders());
+      setOrdersLoading(false);
+      return;
+    }
+
     setOrdersLoading(true);
     const q = query(
       collection(db, 'orders'),
       orderBy('createdAt', 'desc'),
-      limit(120)
+      limit(150)
     );
 
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const next: OrderRecord[] = snap.docs
+        const tsToMs = (val: unknown): number => {
+          if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
+            return (val as { toMillis: () => number }).toMillis();
+          }
+          return typeof val === 'number' ? val : 0;
+        };
+
+        const mapped: OrderRecord[] = snap.docs
           .map((docSnap) => {
             const d = docSnap.data();
-            const tsToMs = (val: unknown): number => {
-              if (val && typeof (val as { toMillis?: () => number }).toMillis === 'function') {
-                return (val as { toMillis: () => number }).toMillis();
-              }
-              return typeof val === 'number' ? val : Date.now();
-            };
             return {
               id: docSnap.id,
               orderNumber: String(d.orderNumber || docSnap.id),
+              orderCode: typeof d.orderCode === 'string' ? d.orderCode : undefined,
               userId: String(d.userId || ''),
               customerName: String(d.customerName || ''),
               phoneDisplay: String(d.phoneDisplay || ''),
               phoneNormalized: String(d.phoneNormalized || ''),
+              zoneId: typeof d.zoneId === 'string' ? d.zoneId : undefined,
               addressText: String(d.addressText || ''),
               buildingNotes: String(d.buildingNotes || ''),
               gps:
@@ -355,6 +771,33 @@ export default function DriverApp() {
               driverPhone: typeof d.driverPhone === 'string' ? d.driverPhone : undefined,
               assignedDriverId:
                 typeof d.assignedDriverId === 'string' ? d.assignedDriverId : undefined,
+              acceptedAtMs: tsToMs(d.acceptedAt) || undefined,
+              pickedUpAtMs: tsToMs(d.pickedUpAt) || undefined,
+              deliveredAtMs: tsToMs(d.deliveredAt) || undefined,
+              actualDurationMinutes:
+                typeof d.actualDurationMinutes === 'number'
+                  ? d.actualDurationMinutes
+                  : undefined,
+              targetDurationMinutes:
+                typeof d.targetDurationMinutes === 'number'
+                  ? d.targetDurationMinutes
+                  : undefined,
+              timeVarianceMinutes:
+                typeof d.timeVarianceMinutes === 'number'
+                  ? d.timeVarianceMinutes
+                  : undefined,
+              earlyMinutes:
+                typeof d.earlyMinutes === 'number' ? d.earlyMinutes : undefined,
+              delayMinutes:
+                typeof d.delayMinutes === 'number' ? d.delayMinutes : undefined,
+              timingStatus:
+                d.timingStatus === 'Delayed' || d.timingStatus === 'Early / On-Time'
+                  ? d.timingStatus
+                  : undefined,
+              distanceKm:
+                typeof d.distanceKm === 'number' ? d.distanceKm : undefined,
+              feePerOrderIqd:
+                typeof d.feePerOrderIqd === 'number' ? d.feePerOrderIqd : undefined,
               estimatedDeliveryMinutes:
                 typeof d.estimatedDeliveryMinutes === 'number'
                   ? d.estimatedDeliveryMinutes
@@ -364,18 +807,20 @@ export default function DriverApp() {
                   ? d.estimatedArrivalAt
                   : undefined,
               driverLocation: sanitizeDriverLocation(d.driverLocation),
-              createdAtMs: tsToMs(d.createdAt),
-              updatedAtMs: tsToMs(d.updatedAt),
+              createdAtMs: tsToMs(d.createdAt) || Date.now(),
+              updatedAtMs: tsToMs(d.updatedAt) || Date.now(),
             };
           })
           .filter(
             (o) =>
               o.status === 'Confirmed' ||
               o.status === 'Bought' ||
-              o.status === 'On the Way'
+              o.status === 'Accepted' ||
+              o.status === 'On the Way' ||
+              o.status === 'Delivered'
           );
 
-        setOrders(next);
+        setOrders(mapped);
         setOrdersLoading(false);
       },
       () => {
@@ -384,38 +829,73 @@ export default function DriverApp() {
     );
 
     return () => unsub();
-  }, [isAuthorizedDriver, isDemoMode]);
+  }, [isLiveFirestoreMode, session]);
 
-  const readyOrders = useMemo(
-    () =>
-      orders.filter(
-        (o) => o.status === 'Confirmed' || o.status === 'Bought'
-      ),
-    [orders]
+  // Persist demo orders cleanly whenever they change
+  useEffect(() => {
+    if (!session || isLiveFirestoreMode) return;
+    saveDemoOrders(orders);
+  }, [isLiveFirestoreMode, orders, session]);
+
+  // Active orders prioritized: On the Way -> Accepted -> Ready (Bought/Confirmed)
+  const activeOrders = useMemo(() => {
+    const priority = (s: OrderStatus): number => {
+      if (s === 'On the Way') return 0;
+      if (s === 'Accepted') return 1;
+      if (s === 'Bought') return 2;
+      return 3;
+    };
+    return orders
+      .filter(
+        (o) =>
+          o.status === 'Confirmed' ||
+          o.status === 'Bought' ||
+          o.status === 'Accepted' ||
+          o.status === 'On the Way'
+      )
+      .sort((a, b) => priority(a.status) - priority(b.status) || a.createdAtMs - b.createdAtMs);
+  }, [orders]);
+
+  const onTheWayOrders = useMemo(
+    () => activeOrders.filter((o) => o.status === 'On the Way'),
+    [activeOrders]
   );
 
-  const activeTrips = useMemo(
-    () => orders.filter((o) => o.status === 'On the Way'),
-    [orders]
+  const doneOrders = useMemo(
+    () => filterCompletedTripsByRange(orders, 'all', nowMs),
+    [orders, nowMs]
   );
 
-  activeOrdersRef.current = activeTrips;
+  activeOrdersRef.current = onTheWayOrders;
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  // Keep selected active order synced
+  const currentActiveOrder = useMemo(() => {
+    if (activeOrders.length === 0) return null;
+    if (selectedOrderId) {
+      const match = activeOrders.find((o) => o.id === selectedOrderId);
+      if (match) return match;
+    }
+    return activeOrders[0];
+  }, [activeOrders, selectedOrderId]);
 
-  // Live throttled GPS streaming (at most 1 Firestore write every 6 seconds) while any order is 'On the Way'
-  const hasActiveTrips = activeTrips.length > 0;
+  // Live 1-second stopwatch ticker while any order is On the Way
+  const hasOnTheWay = onTheWayOrders.length > 0;
   useEffect(() => {
-    if (!isAuthorizedDriver || !hasActiveTrips) {
+    if (!hasOnTheWay) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasOnTheWay]);
+
+  // 6-second throttled live motorcycle GPS + route distance tracking while On the Way
+  useEffect(() => {
+    if (!session || !hasOnTheWay) {
       setGpsStreamingActive(false);
+      lastTrackedPosRef.current = null;
       return;
     }
 
-    if (isDemoMode) {
+    if (!isLiveFirestoreMode) {
       setGpsStreamingActive(true);
       const demoTimer = window.setInterval(() => {
         setOrders((prev) =>
@@ -423,17 +903,17 @@ export default function DriverApp() {
             if (order.status !== 'On the Way') return order;
             const customerLoc = resolveOrderCustomerLocation(order);
             const cur = order.driverLocation ?? {
-              lat: 36.199,
-              lng: 44.006,
-              heading: 340,
+              lat: driverRates.storeLat ?? DEFAULT_STORE_PICKUP_COORDS.lat,
+              lng: driverRates.storeLng ?? DEFAULT_STORE_PICKUP_COORDS.lng,
+              heading: 330,
               updatedAt: Date.now(),
             };
             if (!customerLoc) return order;
             const nextLat = Number(
-              (cur.lat + (customerLoc.lat - cur.lat) * 0.14).toFixed(6)
+              (cur.lat + (customerLoc.lat - cur.lat) * 0.12).toFixed(6)
             );
             const nextLng = Number(
-              (cur.lng + (customerLoc.lng - cur.lng) * 0.14).toFixed(6)
+              (cur.lng + (customerLoc.lng - cur.lng) * 0.12).toFixed(6)
             );
             const nextEta = calculateEtaMinutes(
               nextLat,
@@ -481,7 +961,26 @@ export default function DriverApp() {
           updatedAt: Date.now(),
         });
         if (!sanitized) return;
-        setLatestDriverPos(sanitized);
+
+        // Accumulate actual GPS route distance between valid positions
+        if (lastTrackedPosRef.current) {
+          const stepKm = haversineDistanceKm(
+            lastTrackedPosRef.current.lat,
+            lastTrackedPosRef.current.lng,
+            sanitized.lat,
+            sanitized.lng
+          );
+          if (stepKm > 0.015 && stepKm < 2.0) {
+            setTrackedRouteKmByOrder((prev) => {
+              const next = { ...prev };
+              for (const trip of activeOrdersRef.current) {
+                next[trip.id] = Number(((next[trip.id] ?? 0) + stepKm).toFixed(2));
+              }
+              return next;
+            });
+          }
+        }
+        lastTrackedPosRef.current = sanitized;
 
         const now = Date.now();
         if (
@@ -503,35 +1002,27 @@ export default function DriverApp() {
             customerLoc?.lat,
             customerLoc?.lng
           );
-          const refreshedArrivalAt = now + refreshedEta * 60_000;
-
           void updateDoc(doc(db, 'orders', trip.id), {
             driverLocation: sanitized,
             estimatedDeliveryMinutes: refreshedEta,
-            estimatedArrivalAt: refreshedArrivalAt,
+            estimatedArrivalAt: now + refreshedEta * 60_000,
             updatedAt: serverTimestamp(),
           }).catch(() => undefined);
         }
       },
-      () => {
-        // Non-fatal: GPS signal may momentarily drop indoors
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 10_000,
-      }
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10_000 }
     );
 
     return () => {
       navigator.geolocation.clearWatch(watchId);
       setGpsStreamingActive(false);
     };
-  }, [hasActiveTrips, isAuthorizedDriver, isDemoMode]);
+  }, [driverRates.storeLat, driverRates.storeLng, hasOnTheWay, isLiveFirestoreMode, session]);
 
-  // Screen Wake Lock API: keep screen awake while driver has active 'On the Way' deliveries
+  // Screen Wake Lock API while driver has an On the Way delivery
   useEffect(() => {
-    if (!isAuthorizedDriver || !hasActiveTrips) {
+    if (!session || !hasOnTheWay) {
       if (wakeLockSentinelRef.current) {
         void wakeLockSentinelRef.current.release().catch(() => undefined);
         wakeLockSentinelRef.current = null;
@@ -541,7 +1032,6 @@ export default function DriverApp() {
     }
 
     let cancelled = false;
-
     const acquireWakeLock = async () => {
       try {
         const navWithWake = navigator as Navigator & {
@@ -561,53 +1051,176 @@ export default function DriverApp() {
     };
 
     void acquireWakeLock();
-
-    const handleVisibility = () => {
+    const onVis = () => {
       if (document.visibilityState === 'visible' && !cancelled) {
         void acquireWakeLock();
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       cancelled = true;
-      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('visibilitychange', onVis);
       if (wakeLockSentinelRef.current) {
         void wakeLockSentinelRef.current.release().catch(() => undefined);
         wakeLockSentinelRef.current = null;
       }
       setWakeLockActive(false);
     };
-  }, [hasActiveTrips, isAuthorizedDriver]);
+  }, [hasOnTheWay, session]);
 
-  const handleSaveDriverProfile = () => {
-    const cleaned = {
-      name: driverProfile.name.trim() || 'Suppermart Driver',
-      phone: driverProfile.phone.trim(),
+  // --- Driver Login Handlers ---
+  const handleDemoDriverLogin = () => {
+    const demoSession: DriverSession = {
+      driverId: 'demo-driver-1',
+      name: 'Karwan Ali',
+      phone: '0750 123 4567',
+      driverCode: 'DRV-01',
+      mode: 'demo',
+      loggedInAtMs: Date.now(),
     };
-    setDriverProfile(cleaned);
-    try {
-      window.localStorage.setItem(
-        DRIVER_PROFILE_STORAGE_KEY,
-        JSON.stringify(cleaned)
-      );
-    } catch {
-      // ignore storage errors
-    }
-    setProfileSavedToast(true);
-    window.setTimeout(() => setProfileSavedToast(false), 2500);
+    saveDriverSession(demoSession);
+    setSession(demoSession);
+    setOrders(loadDemoOrders());
+    setLoginError(null);
   };
+
+  const handlePinLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanId = normalizeDriverIdentifier(phoneOrIdInput);
+    const cleanPin = normalizeDriverPin(pinInput);
+    if (!cleanId || cleanPin.length !== 4) {
+      setLoginError(c.invalidPin);
+      return;
+    }
+
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      // Ensure Firebase Auth session exists (anonymous or staff) to read `drivers/{id}`
+      if (!auth.currentUser) {
+        await signInAnonymously(auth).catch(() => undefined);
+      }
+
+      const snap = await getDoc(doc(db, 'drivers', cleanId));
+      if (!snap.exists()) {
+        setLoginError(c.invalidPin);
+        return;
+      }
+      const d = snap.data();
+      if (d.isActive === false || normalizeDriverPin(String(d.pin || '')) !== cleanPin) {
+        setLoginError(c.invalidPin);
+        return;
+      }
+
+      const nextSession: DriverSession = {
+        driverId: snap.id,
+        name: String(d.name || 'Suppermart Driver'),
+        phone: String(d.phone || phoneOrIdInput.trim()),
+        driverCode: String(d.driverCode || snap.id),
+        mode: isFirebaseAdmin ? 'staff' : 'pin',
+        loggedInAtMs: Date.now(),
+      };
+      saveDriverSession(nextSession);
+      setSession(nextSession);
+    } catch {
+      setLoginError(c.invalidPin);
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleStaffGoogleLogin = async () => {
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      const user = cred.user;
+      const nextSession: DriverSession = {
+        driverId: user.uid,
+        name: user.displayName || user.email?.split('@')[0] || 'Suppermart Driver',
+        phone: '0750 123 4567',
+        driverCode: 'STAFF',
+        mode: 'staff',
+        loggedInAtMs: Date.now(),
+      };
+      saveDriverSession(nextSession);
+      setSession(nextSession);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    saveDriverSession(null);
+    setSession(null);
+    if (fbUser && !fbUser.isAnonymous) {
+      await signOut(auth).catch(() => undefined);
+    }
+  };
+
+  // --- 3-Step Delivery Actions ---
+  const handleAcceptOrder = useCallback(
+    async (order: OrderRecord) => {
+      if (busyOrderId || !session) return;
+      setBusyOrderId(order.id);
+      const code = resolveOrderCode(order);
+      try {
+        if (!isLiveFirestoreMode) {
+          setOrders((prev) =>
+            prev.map((item) =>
+              item.id === order.id
+                ? {
+                    ...item,
+                    status: 'Accepted',
+                    orderCode: code,
+                    assignedDriverId: session.driverId,
+                    driverName: session.name,
+                    driverPhone: session.phone,
+                    acceptedAtMs: Date.now(),
+                    updatedAtMs: Date.now(),
+                  }
+                : item
+            )
+          );
+          setSelectedOrderId(order.id);
+          showToast(c.toastAccepted.replace('{code}', `#${code}`));
+          return;
+        }
+
+        await updateDoc(doc(db, 'orders', order.id), {
+          status: 'Accepted',
+          orderCode: code,
+          assignedDriverId: session.driverId,
+          driverName: session.name,
+          driverPhone: session.phone,
+          acceptedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        setSelectedOrderId(order.id);
+        showToast(c.toastAccepted.replace('{code}', `#${code}`));
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not accept order');
+      } finally {
+        setBusyOrderId(null);
+      }
+    },
+    [busyOrderId, c.toastAccepted, isLiveFirestoreMode, session, showToast]
+  );
 
   const handleConfirmPickup = useCallback(
     async (order: OrderRecord) => {
-      if (busyOrderId) return;
+      if (busyOrderId || !session) return;
       setBusyOrderId(order.id);
+      const code = resolveOrderCode(order);
       try {
-        const currentPos = isDemoMode
+        const currentPos = !isLiveFirestoreMode
           ? {
-              lat: 36.1912,
-              lng: 44.0092,
-              heading: 318,
+              lat: driverRates.storeLat ?? DEFAULT_STORE_PICKUP_COORDS.lat,
+              lng: driverRates.storeLng ?? DEFAULT_STORE_PICKUP_COORDS.lng,
+              heading: 325,
               updatedAt: Date.now(),
             }
           : await getCurrentDriverPosition();
@@ -619,191 +1232,226 @@ export default function DriverApp() {
           customerLoc?.lat,
           customerLoc?.lng
         );
-        const estimatedArrivalAt =
-          Date.now() + estimatedDeliveryMinutes * 60_000;
-        const activeDriverName = driverProfile.name.trim() || 'Suppermart Driver';
-        const activeDriverPhone = driverProfile.phone.trim();
-        const assignedDriverId = user?.uid || 'demo-driver-1';
+        const now = Date.now();
+        const estimatedArrivalAt = now + estimatedDeliveryMinutes * 60_000;
+        const distanceKm = resolveOrderDistanceKm(order, driverRates);
 
-        if (isDemoMode) {
+        if (!isLiveFirestoreMode) {
           setOrders((prev) =>
             prev.map((item) =>
               item.id === order.id
                 ? {
                     ...item,
                     status: 'On the Way',
-                    assignedDriverId,
-                    driverName: activeDriverName,
-                    driverPhone: activeDriverPhone,
-                    pickedUpAtMs: Date.now(),
+                    orderCode: code,
+                    assignedDriverId: session.driverId,
+                    driverName: session.name,
+                    driverPhone: session.phone,
+                    pickedUpAtMs: now,
+                    targetDurationMinutes: driverRates.targetDurationMinutes,
+                    distanceKm,
                     estimatedDeliveryMinutes,
                     estimatedArrivalAt,
                     driverLocation: currentPos,
-                    updatedAtMs: Date.now(),
+                    updatedAtMs: now,
                   }
                 : item
             )
           );
-          setActiveTab('active');
-          setToast(
-            copy.pickupSuccessNotice.replace(
-              '{mins}',
-              String(estimatedDeliveryMinutes)
-            )
-          );
+          setSelectedOrderId(order.id);
+          showToast(c.toastPickedUp);
           return;
         }
 
         await updateDoc(doc(db, 'orders', order.id), {
           status: 'On the Way',
-          assignedDriverId,
-          driverName: activeDriverName,
-          driverPhone: activeDriverPhone,
+          orderCode: code,
+          assignedDriverId: session.driverId,
+          driverName: session.name,
+          driverPhone: session.phone,
           pickedUpAt: serverTimestamp(),
+          targetDurationMinutes: driverRates.targetDurationMinutes,
+          distanceKm,
           estimatedDeliveryMinutes,
           estimatedArrivalAt,
           ...(currentPos ? { driverLocation: currentPos } : {}),
           updatedAt: serverTimestamp(),
         });
 
-        lastGpsWriteMsRef.current = Date.now();
-        if (currentPos) setLatestDriverPos(currentPos);
-
-        // Notify customer immediately via OneSignal push with driver name & ETA
+        lastGpsWriteMsRef.current = now;
         void sendDriverPickupOneSignalPush({
           order,
-          driverName: activeDriverName,
+          driverName: session.name,
           estimatedDeliveryMinutes,
           fallbackLanguage: language,
           brandName: APP_CONFIG.brandName,
         });
 
-        setActiveTab('active');
-        setToast(
-          copy.pickupSuccessNotice.replace(
-            '{mins}',
-            String(estimatedDeliveryMinutes)
-          )
-        );
+        setSelectedOrderId(order.id);
+        showToast(c.toastPickedUp);
       } catch (err) {
-        setToast(
-          err instanceof Error ? err.message : 'Could not confirm pickup.'
-        );
+        showToast(err instanceof Error ? err.message : 'Could not confirm pickup');
       } finally {
         setBusyOrderId(null);
       }
     },
-    [busyOrderId, copy.pickupSuccessNotice, driverProfile, isDemoMode, language, user?.uid]
+    [busyOrderId, c.toastPickedUp, driverRates, isLiveFirestoreMode, language, session, showToast]
   );
 
   const handleMarkDelivered = useCallback(
     async (order: OrderRecord) => {
-      if (busyOrderId) return;
+      if (busyOrderId || !session) return;
       setBusyOrderId(order.id);
+      const code = resolveOrderCode(order);
+      const deliveredAtMs = Date.now();
+      const pickedUpAtMs = order.pickedUpAtMs ?? order.acceptedAtMs ?? order.createdAtMs;
+      const trackedKm = trackedRouteKmByOrder[order.id];
+      const distanceKm = resolveOrderDistanceKm(order, driverRates, trackedKm);
+      const telemetry = computeTripTelemetry({
+        pickedUpAtMs,
+        deliveredAtMs,
+        distanceKm,
+        rates: driverRates,
+        targetDurationMinutes: order.targetDurationMinutes ?? driverRates.targetDurationMinutes,
+      });
+
       try {
-        if (isDemoMode) {
-          setOrders((prev) => prev.filter((item) => item.id !== order.id));
-          setToast(
-            copy.deliveredSuccessNotice.replace(
-              '{orderNumber}',
-              order.orderNumber
+        if (!isLiveFirestoreMode) {
+          setOrders((prev) =>
+            prev.map((item) =>
+              item.id === order.id
+                ? {
+                    ...item,
+                    status: 'Delivered',
+                    orderCode: code,
+                    assignedDriverId: session.driverId,
+                    driverName: session.name,
+                    driverPhone: session.phone,
+                    pickedUpAtMs,
+                    deliveredAtMs,
+                    actualDurationMinutes: telemetry.actualDurationMinutes,
+                    targetDurationMinutes: telemetry.targetDurationMinutes,
+                    timeVarianceMinutes: telemetry.timeVarianceMinutes,
+                    earlyMinutes: telemetry.earlyMinutes,
+                    delayMinutes: telemetry.delayMinutes,
+                    timingStatus: telemetry.timingStatus,
+                    distanceKm: telemetry.distanceKm,
+                    feePerOrderIqd: telemetry.feePerOrderIqd,
+                    updatedAtMs: deliveredAtMs,
+                  }
+                : item
             )
+          );
+          setSelectedOrderId(null);
+          setShowLiveMap(false);
+          showToast(
+            c.toastDelivered
+              .replace('{code}', `#${code}`)
+              .replace('{fee}', formatIqd(telemetry.feePerOrderIqd, language))
           );
           return;
         }
 
         await updateDoc(doc(db, 'orders', order.id), {
           status: 'Delivered',
+          orderCode: code,
+          deliveredAt: serverTimestamp(),
+          actualDurationMinutes: telemetry.actualDurationMinutes,
+          targetDurationMinutes: telemetry.targetDurationMinutes,
+          timeVarianceMinutes: telemetry.timeVarianceMinutes,
+          earlyMinutes: telemetry.earlyMinutes,
+          delayMinutes: telemetry.delayMinutes,
+          timingStatus: telemetry.timingStatus,
+          distanceKm: telemetry.distanceKm,
+          feePerOrderIqd: telemetry.feePerOrderIqd,
           updatedAt: serverTimestamp(),
         });
-        setToast(
-          copy.deliveredSuccessNotice.replace(
-            '{orderNumber}',
-            order.orderNumber
-          )
+
+        setSelectedOrderId(null);
+        setShowLiveMap(false);
+        showToast(
+          c.toastDelivered
+            .replace('{code}', `#${code}`)
+            .replace('{fee}', formatIqd(telemetry.feePerOrderIqd, language))
         );
       } catch (err) {
-        setToast(
-          err instanceof Error ? err.message : 'Could not update delivery.'
-        );
+        showToast(err instanceof Error ? err.message : 'Could not mark delivered');
       } finally {
         setBusyOrderId(null);
       }
     },
-    [busyOrderId, copy.deliveredSuccessNotice, isDemoMode]
+    [
+      busyOrderId,
+      c.toastDelivered,
+      driverRates,
+      isLiveFirestoreMode,
+      language,
+      session,
+      showToast,
+      trackedRouteKmByOrder,
+    ]
   );
 
-  const handleGoogleSignIn = async () => {
-    setSigningIn(true);
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed');
-    } finally {
-      setSigningIn(false);
-    }
+  // Scorecard & Excel Preview Data
+  const scorecard = useMemo(
+    () => computeDriverScorecard(orders, driverRates, scoreScope, nowMs),
+    [driverRates, nowMs, orders, scoreScope]
+  );
+
+  const excelPreviewRows = useMemo(
+    () => buildDriverExcelTripRows(orders, driverRates, excelRange, nowMs),
+    [driverRates, excelRange, nowMs, orders]
+  );
+
+  const excelRangeScorecard = useMemo(
+    () => computeDriverScorecard(orders, driverRates, excelRange, nowMs),
+    [driverRates, excelRange, nowMs, orders]
+  );
+
+  const handleDownloadExcel = () => {
+    const { filename } = downloadDriverExcelReport(orders, driverRates, excelRange);
+    showToast(c.toastExcelDone.replace('{file}', filename));
   };
 
-  const handleEmailSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailInput.trim() || !passwordInput) return;
-    setSigningIn(true);
-    setAuthError(null);
-    try {
-      await signInWithEmailAndPassword(auth, emailInput.trim(), passwordInput);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed');
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  if (authLoading) {
+  // --- LOGIN SCREEN ---
+  if (!session) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#F6F8F7] p-6">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-700" />
-      </div>
-    );
-  }
-
-  if (!isAuthorizedDriver) {
-    return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F4F7F5] px-4 py-8">
-        <div className="w-full max-w-md space-y-5 rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <img
-                src={APP_CONFIG.logoUrl}
-                alt={APP_CONFIG.brandName}
-                className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-xs"
+      <div
+        dir={dir}
+        data-testid="driver-login-screen"
+        className="flex min-h-dvh flex-col items-center justify-center bg-[#F4F7F5] px-4 py-8 text-[#141A15]"
+      >
+        <div className="w-full max-w-md space-y-5 rounded-3xl border border-[#DCE5DF] bg-white p-6 shadow-sm">
+          {/* Brand Header */}
+          <div className="flex items-center gap-3">
+            <img
+              src={APP_CONFIG.logoUrl}
+              alt={APP_CONFIG.brandName}
+              className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-xs"
+            />
+            <div className="min-w-0">
+              <BrandWordmarkLogo
+                heightClassName="h-8"
+                fallbackClassName="text-[#141A15]"
               />
-              <div className="min-w-0 space-y-0.5">
-                <BrandWordmarkLogo
-                  heightClassName="h-8"
-                  fallbackClassName="text-[#141A15]"
-                />
-                <h1 className="font-display text-xs font-extrabold text-emerald-800">
-                  {copy.driverPortalTitle}
-                </h1>
-                <p className="text-xs text-[#566058]">
-                  {copy.driverPortalSubtitle}
-                </p>
-              </div>
+              <h1 className="mt-1 font-display text-base font-extrabold text-emerald-800">
+                {c.appTitle}
+              </h1>
+              <p className="text-xs text-[#566058]">{c.loginSubtitle}</p>
             </div>
           </div>
 
           {/* Language Switcher */}
-          <div className="flex items-center gap-1.5 rounded-xl bg-[#F3F5F2] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#F3F5F2] p-1">
             {(['ku', 'ar', 'en'] as Language[]).map((lng) => (
               <button
                 key={lng}
                 type="button"
                 onClick={() => setLanguage(lng)}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition-colors ${
+                className={`min-h-[44px] rounded-lg text-xs font-extrabold transition-colors ${
                   language === lng
                     ? 'bg-emerald-700 text-white shadow-2xs'
-                    : 'text-[#4E5750] hover:bg-white/60'
+                    : 'text-[#4E5750] hover:bg-white/70'
                 }`}
               >
                 {lng === 'ku' ? 'کوردی' : lng === 'ar' ? 'العربية' : 'English'}
@@ -811,80 +1459,116 @@ export default function DriverApp() {
             ))}
           </div>
 
-          {authError && (
-            <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
-              {authError}
-            </p>
+          {loginError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700"
+            >
+              {loginError}
+            </div>
           )}
 
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={() => void handleGoogleSignIn()}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-emerald-800 disabled:opacity-60"
-          >
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Sign in with Google (Driver / Staff)</span>
-          </button>
+          {/* Phone/ID + 4-Digit PIN Form */}
+          <form onSubmit={(e) => void handlePinLogin(e)} className="space-y-3.5">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-[#3C463E]">{c.phoneOrIdLabel}</span>
+              <input
+                type="text"
+                dir="ltr"
+                value={phoneOrIdInput}
+                onChange={(e) => setPhoneOrIdInput(e.target.value)}
+                placeholder={c.phoneOrIdPlaceholder}
+                data-testid="driver-phone-input"
+                className="min-h-[52px] w-full rounded-xl border border-[#CED7D0] bg-[#FAFBF9] px-4 text-base font-bold text-[#141A15] focus:border-emerald-700 focus:bg-white focus:outline-none"
+              />
+            </label>
 
-          <form onSubmit={(e) => void handleEmailSignIn(e)} className="space-y-3 border-t border-[#ECEFEA] pt-4">
-            <input
-              type="email"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder="driver@suppermart.iq"
-              className="min-h-[46px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-emerald-600 focus:outline-none"
-            />
-            <input
-              type="password"
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Password"
-              className="min-h-[46px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-emerald-600 focus:outline-none"
-            />
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-[#3C463E]">{c.pinLabel}</span>
+              <input
+                type="password"
+                dir="ltr"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => setPinInput(normalizeDriverPin(e.target.value))}
+                placeholder="••••"
+                data-testid="driver-pin-input"
+                className="min-h-[52px] w-full rounded-xl border border-[#CED7D0] bg-[#FAFBF9] px-4 font-mono text-xl font-black tracking-[0.4em] text-[#141A15] focus:border-emerald-700 focus:bg-white focus:outline-none"
+              />
+            </label>
+
             <button
               type="submit"
-              disabled={signingIn}
-              className="min-h-[46px] w-full rounded-xl border border-[#141A15] bg-[#141A15] px-4 text-sm font-bold text-white hover:bg-[#242D26] disabled:opacity-60"
+              disabled={loginBusy}
+              data-testid="driver-pin-submit-btn"
+              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-4 text-base font-extrabold text-white shadow-sm transition-transform hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-60"
             >
-              Sign in with Email
+              {loginBusy ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <KeyRound className="h-5 w-5" aria-hidden="true" />
+              )}
+              <span>{c.signInBtn}</span>
             </button>
           </form>
+
+          {/* 1-Tap Demo Driver Button */}
+          <div className="space-y-2 border-t border-[#ECEFEA] pt-4">
+            <button
+              type="button"
+              data-testid="driver-demo-login-btn"
+              onClick={handleDemoDriverLogin}
+              className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#141A15] px-4 text-sm font-extrabold text-white shadow-xs transition-transform hover:bg-[#232D26] active:scale-[0.98]"
+            >
+              <Bike className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+              <span>{c.demoBtn}</span>
+            </button>
+            <p className="text-center text-[11px] text-[#566058]">{c.demoHint}</p>
+          </div>
+
+          {/* Optional Staff Google Sign-In */}
+          <button
+            type="button"
+            disabled={loginBusy}
+            onClick={() => void handleStaffGoogleLogin()}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#D4DAD2] bg-white px-4 text-xs font-bold text-[#3C463E] transition-colors hover:bg-[#F3F5F2] disabled:opacity-60"
+          >
+            <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <span>{c.staffGoogleBtn}</span>
+          </button>
         </div>
       </div>
     );
   }
 
-  const displayedOrders = activeTab === 'ready' ? readyOrders : activeTrips;
-
+  // --- MAIN DRIVER PORTAL ---
   return (
     <div
+      dir={dir}
       data-testid="driver-app-root"
-      className="min-h-dvh bg-[#F4F7F5] pb-12 text-[#141A15]"
+      className="min-h-dvh bg-[#F4F7F5] pb-24 text-[#141A15]"
     >
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-emerald-900/10 bg-[#073F28] text-white shadow-xs">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+      {/* Compact Sticky Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-emerald-950/15 bg-[#064E3B] text-white shadow-xs">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <img
               src={APP_CONFIG.logoUrl}
               alt={APP_CONFIG.brandName}
-              className="h-10 w-10 shrink-0 rounded-xl object-cover ring-2 ring-white/20"
+              className="h-9 w-9 shrink-0 rounded-xl object-cover ring-2 ring-white/20"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <BrandWordmarkLogo
-                  heightClassName="h-7 sm:h-8"
+                  heightClassName="h-6"
                   className="ring-1 ring-white/20"
                   fallbackClassName="text-white"
                 />
-                <h1 className="truncate font-display text-xs font-extrabold text-emerald-100 sm:text-sm">
-                  {copy.driverPortalTitle}
-                </h1>
+                <span className="truncate text-xs font-extrabold text-emerald-100">
+                  {session.name}
+                </span>
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-emerald-200">
-                {copy.driverPortalSubtitle}
-              </p>
             </div>
           </div>
 
@@ -895,9 +1579,9 @@ export default function DriverApp() {
                   key={lng}
                   type="button"
                   onClick={() => setLanguage(lng)}
-                  className={`rounded-md px-2 py-1 transition-colors ${
+                  className={`min-h-[34px] rounded-md px-2 transition-colors ${
                     language === lng
-                      ? 'bg-white text-emerald-900'
+                      ? 'bg-white text-emerald-950'
                       : 'text-emerald-100 hover:bg-white/10'
                   }`}
                 >
@@ -905,289 +1589,785 @@ export default function DriverApp() {
                 </button>
               ))}
             </div>
-
-            {!isDemoMode && (
-              <button
-                type="button"
-                onClick={() => void signOut(auth)}
-                aria-label="Sign out"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              aria-label={c.signOut}
+              data-testid="driver-signout-btn"
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
-        {/* Live GPS + Wake Lock Banner while trips are active */}
-        {hasActiveTrips && (
-          <div
-            data-testid="driver-live-telemetry-banner"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Radio
-                className={`h-4 w-4 text-emerald-600 ${
-                  gpsStreamingActive ? 'animate-pulse' : ''
+      <main className="mx-auto max-w-5xl space-y-3 px-4 pt-3 sm:space-y-4 sm:pt-4">
+        {/* Top Live Driver Scorecard (Always Visible) */}
+        <section
+          data-testid="driver-live-scorecard"
+          className="rounded-2xl border border-[#DCE5DF] bg-white p-3 shadow-2xs sm:p-4"
+        >
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-xs font-extrabold text-[#3C463E]">
+              <span>{c.appTitle}</span>
+              <span aria-hidden="true">·</span>
+              <span dir="ltr" className="font-mono">
+                {session.driverCode}
+              </span>
+            </h2>
+            <div className="flex items-center gap-1 rounded-lg bg-[#F3F5F2] p-0.5">
+              <button
+                type="button"
+                data-testid="scorecard-scope-today"
+                onClick={() => setScoreScope('today')}
+                className={`min-h-[32px] rounded-md px-3 text-xs font-bold transition-colors ${
+                  scoreScope === 'today'
+                    ? 'bg-emerald-700 text-white'
+                    : 'text-[#4E5750] hover:bg-white/70'
                 }`}
-                aria-hidden="true"
-              />
-              <span>{copy.gpsTrackingActive}</span>
-            </span>
-
-            <div className="flex items-center gap-2">
-              {wakeLockActive && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] text-emerald-800 shadow-2xs">
-                  <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                  <span>{copy.wakeLockActive}</span>
-                </span>
-              )}
-              {latestDriverPos && (
-                <span dir="ltr" className="font-mono text-[11px] text-emerald-700 tabular-nums">
-                  {latestDriverPos.lat.toFixed(4)}, {latestDriverPos.lng.toFixed(4)}
-                </span>
-              )}
+              >
+                {c.todayToggle}
+              </button>
+              <button
+                type="button"
+                data-testid="scorecard-scope-all"
+                onClick={() => setScoreScope('all')}
+                className={`min-h-[32px] rounded-md px-3 text-xs font-bold transition-colors ${
+                  scoreScope === 'all'
+                    ? 'bg-emerald-700 text-white'
+                    : 'text-[#4E5750] hover:bg-white/70'
+                }`}
+              >
+                {c.allTimeToggle}
+              </button>
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-2.5">
+            <div className="rounded-xl bg-[#F5F8F6] px-3 py-2 sm:px-3.5 sm:py-3">
+              <p className="text-[11px] font-bold text-[#566058]">{c.statOrdersDone}</p>
+              <p
+                data-testid="scorecard-orders-done"
+                className="mt-0.5 font-display text-xl font-black text-[#141A15] tabular-nums sm:text-2xl"
+              >
+                {scorecard.ordersDone}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#F5F8F6] px-3 py-2 sm:px-3.5 sm:py-3">
+              <p className="text-[11px] font-bold text-[#566058]">{c.statDistance}</p>
+              <p
+                data-testid="scorecard-total-km"
+                className="mt-0.5 font-display text-xl font-black text-[#141A15] tabular-nums sm:text-2xl"
+              >
+                {scorecard.totalDistanceKm.toFixed(1)}{' '}
+                <span className="text-xs font-bold text-[#566058] sm:text-sm">{c.kmUnit}</span>
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#EBF7F0] px-3 py-2 sm:px-3.5 sm:py-3">
+              <p className="text-[11px] font-bold text-emerald-900">{c.statFees}</p>
+              <p
+                data-testid="scorecard-earned-fees"
+                className="mt-0.5 font-display text-lg font-black text-emerald-800 tabular-nums sm:text-2xl"
+              >
+                {formatIqd(scorecard.earnedFeesIqd, language)}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#F5F8F6] px-3 py-2 sm:px-3.5 sm:py-3">
+              <p className="text-[11px] font-bold text-[#566058]">{c.statFastOnTime}</p>
+              <p
+                data-testid="scorecard-fast-ontime"
+                className="mt-0.5 font-display text-xl font-black text-[#141A15] tabular-nums sm:text-2xl"
+              >
+                {scorecard.fastOrOnTimeCount}{' '}
+                <span className="text-xs font-extrabold text-emerald-700 sm:text-sm">
+                  ({scorecard.onTimePercent}%)
+                </span>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Demo Mode Info Strip (subtle, unboxed) */}
+        {!isLiveFirestoreMode && (
+          <p className="text-center text-[11px] font-semibold text-[#566058]">
+            {c.demoBanner}
+          </p>
         )}
 
         {/* Toast Feedback */}
         {toast && (
           <div
             role="status"
-            data-testid="driver-action-toast"
-            className="flex items-center gap-2 rounded-2xl bg-emerald-700 px-4 py-3 text-xs font-bold text-white shadow-sm"
+            data-testid="driver-toast"
+            className="flex items-center gap-2 rounded-2xl bg-emerald-800 px-4 py-3 text-sm font-bold text-white shadow-sm"
           >
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" aria-hidden="true" />
             <span>{toast}</span>
           </div>
         )}
 
-        {/* Compact Driver Profile Card */}
-        <section className="rounded-2xl border border-[#E4E7E2] bg-white p-4 shadow-2xs">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <h2 className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#3F4841]">
-              <UserIcon className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-              <span>{copy.driverProfileTitle}</span>
-            </h2>
-            {profileSavedToast && (
-              <span className="text-[11px] font-bold text-emerald-700">✓</span>
+        {/* TAB 1: ACTIVE ORDER */}
+        {activeTab === 'active' && (
+          <section data-testid="driver-tab-panel-active" className="space-y-3">
+            {/* Quick Order Code Switcher if multiple active orders exist */}
+            {activeOrders.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto pb-0.5">
+                {activeOrders.map((ord) => {
+                  const selected = currentActiveOrder?.id === ord.id;
+                  return (
+                    <button
+                      key={ord.id}
+                      type="button"
+                      dir="ltr"
+                      onClick={() => setSelectedOrderId(ord.id)}
+                      className={`min-h-[42px] shrink-0 rounded-xl px-4 font-mono text-sm font-extrabold tabular-nums transition-colors ${
+                        selected
+                          ? 'bg-[#064E3B] text-white shadow-xs'
+                          : 'border border-[#DCE5DF] bg-white text-[#3C463E] hover:bg-[#F3F5F2]'
+                      }`}
+                    >
+                      {formatDisplayOrderCode(ord)}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <input
-              type="text"
-              value={driverProfile.name}
-              onChange={(e) =>
-                setDriverProfile((prev) => ({ ...prev, name: e.target.value }))
-              }
-              placeholder={copy.driverNamePlaceholder}
-              className="min-h-[44px] rounded-xl border border-[#D4DAD2] bg-[#FAFBF9] px-3 text-xs font-semibold text-[#141A15] focus:border-emerald-600 focus:bg-white focus:outline-none"
-            />
-            <input
-              type="tel"
-              dir="ltr"
-              value={driverProfile.phone}
-              onChange={(e) =>
-                setDriverProfile((prev) => ({ ...prev, phone: e.target.value }))
-              }
-              placeholder={copy.driverPhonePlaceholder}
-              className="min-h-[44px] rounded-xl border border-[#D4DAD2] bg-[#FAFBF9] px-3 text-xs font-semibold tabular-nums text-[#141A15] focus:border-emerald-600 focus:bg-white focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleSaveDriverProfile}
-              className="min-h-[44px] rounded-xl bg-[#141A15] px-4 text-xs font-bold text-white transition-colors hover:bg-[#2A332D]"
-            >
-              {copy.saveDriverProfile}
-            </button>
-          </div>
-        </section>
 
-        {/* Queue Tabs */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E4E7E2] bg-white p-1.5">
-          <button
-            type="button"
-            data-testid="driver-tab-ready"
-            onClick={() => setActiveTab('ready')}
-            className={`min-h-[46px] rounded-xl px-3 text-xs font-extrabold transition-colors tabular-nums ${
-              activeTab === 'ready'
-                ? 'bg-emerald-700 text-white shadow-xs'
-                : 'text-[#4E5750] hover:bg-[#F3F5F2]'
-            }`}
-          >
-            {copy.readyForPickupTab} ({readyOrders.length})
-          </button>
-          <button
-            type="button"
-            data-testid="driver-tab-active"
-            onClick={() => setActiveTab('active')}
-            className={`min-h-[46px] rounded-xl px-3 text-xs font-extrabold transition-colors tabular-nums ${
-              activeTab === 'active'
-                ? 'bg-emerald-700 text-white shadow-xs'
-                : 'text-[#4E5750] hover:bg-[#F3F5F2]'
-            }`}
-          >
-            {copy.activeTripsTab} ({activeTrips.length})
-          </button>
-        </div>
+            {ordersLoading ? (
+              <div className="flex justify-center py-14">
+                <Loader2 className="h-8 w-8 animate-spin text-emerald-700" />
+              </div>
+            ) : !currentActiveOrder ? (
+              <div className="rounded-3xl border border-[#DCE5DF] bg-white px-6 py-12 text-center shadow-2xs">
+                <Bike className="mx-auto h-10 w-10 text-emerald-700/60" aria-hidden="true" />
+                <p className="mt-3 text-base font-bold text-[#3C463E]">
+                  {c.noActiveOrders}
+                </p>
+                {!isLiveFirestoreMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fresh = createInitialDemoOrders();
+                      setOrders(fresh);
+                      saveDemoOrders(fresh);
+                    }}
+                    className="mt-4 inline-flex min-h-[52px] items-center justify-center rounded-2xl bg-emerald-700 px-6 text-sm font-extrabold text-white hover:bg-emerald-800"
+                  >
+                    {c.resetDemoOrders}
+                  </button>
+                )}
+              </div>
+            ) : (
+              (() => {
+                const order = currentActiveOrder;
+                const displayCode = formatDisplayOrderCode(order);
+                const distanceKm = resolveOrderDistanceKm(
+                  order,
+                  driverRates,
+                  trackedRouteKmByOrder[order.id]
+                );
+                const targetMins =
+                  order.targetDurationMinutes ?? driverRates.targetDurationMinutes;
+                const estimatedFee = calculateDriverFeeIqd(distanceKm, true, driverRates);
+                const codTotal =
+                  typeof order.codTotal === 'number'
+                    ? order.codTotal
+                    : Math.max(0, order.grandTotal - (order.walletUsed ?? 0));
+                const customerLoc = resolveOrderCustomerLocation(order);
+                const storeLat = driverRates.storeLat ?? DEFAULT_STORE_PICKUP_COORDS.lat;
+                const storeLng = driverRates.storeLng ?? DEFAULT_STORE_PICKUP_COORDS.lng;
+                const mapsDirectionsUrl = customerLoc
+                  ? `https://www.google.com/maps/dir/?api=1&origin=${storeLat},${storeLng}&destination=${customerLoc.lat},${customerLoc.lng}&travelmode=driving`
+                  : order.googleMapsUrl;
+                const whatsappUrl = order.phoneNormalized
+                  ? `https://wa.me/${order.phoneNormalized}`
+                  : '';
+                const isBusy = busyOrderId === order.id;
+                const isOnTheWay = order.status === 'On the Way';
+                const isAccepted = order.status === 'Accepted';
+                const elapsed = isOnTheWay
+                  ? computeLiveElapsedState(order.pickedUpAtMs, targetMins, nowMs)
+                  : null;
 
-        {/* Orders Queue List */}
-        {ordersLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-7 w-7 animate-spin text-emerald-700" />
-          </div>
-        ) : displayedOrders.length === 0 ? (
-          <div className="rounded-2xl border border-[#E4E7E2] bg-white px-6 py-12 text-center">
-            <Bike
-              className="mx-auto h-8 w-8 text-emerald-600/60"
-              aria-hidden="true"
-            />
-            <p className="mt-3 text-sm font-semibold text-[#566058]">
-              {copy.noOrdersInQueue}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {displayedOrders.map((order) => {
-              const customerLoc = resolveOrderCustomerLocation(order);
-              const mapsUrl =
-                order.googleMapsUrl ||
-                (customerLoc
-                  ? `https://maps.google.com/?q=${customerLoc.lat},${customerLoc.lng}`
-                  : '');
-              const codTotal =
-                typeof order.codTotal === 'number'
-                  ? order.codTotal
-                  : Math.max(0, order.grandTotal - (order.walletUsed ?? 0));
-              const isBusy = busyOrderId === order.id;
-
-              return (
-                <article
-                  key={order.id}
-                  data-testid={`driver-order-card-${order.id}`}
-                  className="rounded-2xl border border-[#E4E7E2] bg-white p-4 shadow-2xs sm:p-5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECEFEA] pb-3.5">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-extrabold text-[#141A15] tabular-nums">
-                          {order.orderNumber}
-                        </span>
-                        <span
-                          className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
-                            order.status === 'On the Way'
-                              ? 'bg-emerald-100 text-emerald-900'
-                              : 'bg-amber-100 text-amber-900'
-                          }`}
+                return (
+                  <article
+                    data-testid="driver-active-order-card"
+                    className="overflow-hidden rounded-3xl border border-[#DCE5DF] bg-white shadow-sm"
+                  >
+                    {/* Prominent Giant Order Code Banner */}
+                    <div className="bg-[#064E3B] px-4 py-3.5 text-white sm:px-5 sm:py-5">
+                      <p className="text-[11px] font-bold text-emerald-200 sm:text-xs">
+                        {c.orderCodeLabel}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                        <p
+                          data-testid="driver-giant-order-code"
+                          dir="ltr"
+                          className="font-mono text-3xl font-black tracking-wider tabular-nums text-white sm:text-4xl"
                         >
-                          {order.status === 'On the Way'
-                            ? copy.onTheWayBadge
+                          {displayCode}
+                        </p>
+                        <span className="rounded-xl bg-white/15 px-3 py-1 text-xs font-extrabold text-white">
+                          {order.status !== 'Fake'
+                            ? (t.orders.statuses[order.status] ?? order.status)
                             : order.status}
                         </span>
                       </div>
-                      <p className="mt-1 text-sm font-bold text-[#141A15]">
-                        {order.customerName}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#566058]">
-                        {order.addressText}
-                        {order.buildingNotes ? ` · ${order.buildingNotes}` : ''}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#6B756D]">
-                        {formatOrderTimestamp(order.createdAtMs, language)}
-                      </p>
                     </div>
 
-                    <div className="text-start sm:text-end">
-                      <p className="font-display text-lg font-extrabold text-emerald-700 tabular-nums">
-                        {formatIqd(codTotal, language)}
-                      </p>
-                    </div>
-                  </div>
+                    <div className="space-y-3.5 p-4 sm:space-y-5 sm:p-5">
+                      {/* Live Stopwatch & Early/Delay Indicator (After Pickup) */}
+                      {isOnTheWay && elapsed && (
+                        <div
+                          data-testid="driver-live-stopwatch-card"
+                          className={`rounded-2xl border p-4 ${
+                            elapsed.isDelayed
+                              ? 'border-red-200 bg-red-50'
+                              : 'border-emerald-200 bg-emerald-50'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3C463E]">
+                              <Timer className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                              <span>{c.elapsedLabel}</span>
+                            </span>
+                            <div className="flex items-center gap-2 text-[11px] font-bold">
+                              {gpsStreamingActive && (
+                                <span className="inline-flex items-center gap-1 text-emerald-800">
+                                  <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>{c.gpsLive}</span>
+                                </span>
+                              )}
+                              {wakeLockActive && (
+                                <span className="inline-flex items-center gap-1 text-amber-800">
+                                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>{c.wakeLockOn}</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                  {/* Live Map Preview for Active Trips */}
-                  {order.status === 'On the Way' && (
-                    <LiveDriverTrackerMap
-                      order={order}
-                      language={language}
-                      skipLiveFirestore={isDemoMode}
-                    />
-                  )}
+                          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+                            <p
+                              data-testid="driver-stopwatch-clock"
+                              dir="ltr"
+                              className="font-mono text-4xl font-black tracking-tight text-[#141A15] tabular-nums"
+                            >
+                              {elapsed.formattedClock}
+                            </p>
+                            <span
+                              data-testid="driver-timing-indicator"
+                              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold tabular-nums ${
+                                elapsed.isDelayed
+                                  ? 'bg-red-600 text-white'
+                                  : 'bg-emerald-700 text-white'
+                              }`}
+                            >
+                              {elapsed.isDelayed
+                                ? c.delayBadge.replace(
+                                    '{mins}',
+                                    String(elapsed.minutesRemainingOrDelay)
+                                  )
+                                : elapsed.minutesRemainingOrDelay > 0
+                                  ? c.fasterThanTarget.replace(
+                                      '{mins}',
+                                      String(elapsed.minutesRemainingOrDelay)
+                                    )
+                                  : c.onTargetNow}
+                            </span>
+                          </div>
+                        </div>
+                      )}
 
-                  {/* Quick Call & Maps Row */}
-                  <div className="mt-3.5 grid grid-cols-2 gap-2">
-                    <a
-                      href={`tel:+${order.phoneNormalized}`}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D4DAD2] bg-[#FAFBF9] px-3 text-xs font-bold text-[#141A15] hover:bg-[#ECEFEA]"
-                    >
-                      <Phone className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                      <span>{copy.callCustomer}</span>
-                    </a>
-                    {mapsUrl ? (
-                      <a
-                        href={mapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-                      >
-                        <MapPin className="h-4 w-4" aria-hidden="true" />
-                        <span>{copy.openInMaps}</span>
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <div className="flex min-h-[44px] items-center justify-center rounded-xl border border-dashed border-[#D4DAD2] px-3 text-xs text-[#78827A]">
-                        GPS N/A
+                      {/* Customer & Drop-Off Summary */}
+                      <div className="space-y-1 border-b border-[#ECEFEA] pb-3 sm:pb-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-base font-extrabold text-[#141A15] sm:text-lg">
+                            {order.customerName}
+                          </h3>
+                          <span className="text-xs font-bold text-[#566058]">
+                            {c.itemsCount.replace('{n}', String(order.items.length || 1))}
+                          </span>
+                        </div>
+                        <p className="flex items-start gap-1.5 text-xs font-semibold text-[#3C463E] sm:text-sm">
+                          <MapPin
+                            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {order.addressText}
+                            {order.buildingNotes ? ` · ${order.buildingNotes}` : ''}
+                          </span>
+                        </p>
                       </div>
-                    )}
-                  </div>
 
-                  {/* Primary Action CTA */}
-                  <div className="mt-3">
-                    {order.status === 'On the Way' ? (
-                      <button
-                        type="button"
-                        data-testid={`driver-deliver-btn-${order.id}`}
-                        disabled={isBusy}
-                        onClick={() => void handleMarkDelivered(order)}
-                        className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#141A15] px-4 text-sm font-extrabold text-white shadow-xs transition-transform hover:bg-[#232C25] active:scale-[0.98] disabled:opacity-60"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        <span>{copy.markDelivered}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        data-testid={`driver-confirm-pickup-btn-${order.id}`}
-                        disabled={isBusy}
-                        onClick={() => void handleConfirmPickup(order)}
-                        className="flex min-h-[52px] w-full flex-col items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-white shadow-sm transition-transform hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
-                      >
-                        <span className="inline-flex items-center gap-2 text-sm font-extrabold">
-                          {isBusy ? (
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Navigation className="h-4 w-4" aria-hidden="true" />
+                      {/* 4-Tile Trip Metrics Preview */}
+                      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
+                        <div className="rounded-2xl bg-[#F5F8F6] p-3 sm:p-3.5">
+                          <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#566058]">
+                            <Route className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                            <span>{c.metricDistance}</span>
+                          </p>
+                          <p className="mt-1 font-display text-lg font-black text-[#141A15] tabular-nums sm:text-xl">
+                            {distanceKm.toFixed(1)} {c.kmUnit}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#F5F8F6] p-3 sm:p-3.5">
+                          <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#566058]">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                            <span>{c.metricTarget}</span>
+                          </p>
+                          <p className="mt-1 font-display text-lg font-black text-[#141A15] tabular-nums sm:text-xl">
+                            {targetMins} {c.minsUnit}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#EBF7F0] p-3 sm:p-3.5">
+                          <p className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-900">
+                            <Wallet className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                            <span>{c.metricFee}</span>
+                          </p>
+                          <p className="mt-1 font-display text-lg font-black text-emerald-800 tabular-nums sm:text-xl">
+                            {formatIqd(estimatedFee, language)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl bg-[#FEF7EC] p-3 sm:p-3.5">
+                          <p className="text-[11px] font-bold text-amber-900">
+                            {c.metricCod}
+                          </p>
+                          <p className="mt-1 font-display text-lg font-black text-amber-950 tabular-nums sm:text-xl">
+                            {formatIqd(codTotal, language)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* 2 Big Side-by-Side Helper Buttons after Pickup (Open Map + WhatsApp / Call) */}
+                      {isOnTheWay && (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-2 gap-3">
+                            {mapsDirectionsUrl ? (
+                              <a
+                                href={mapsDirectionsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="driver-open-map-btn"
+                                className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-900 transition-colors hover:bg-emerald-100"
+                              >
+                                <Navigation className="h-5 w-5 shrink-0" aria-hidden="true" />
+                                <span>{c.openMap}</span>
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <div className="flex min-h-[54px] items-center justify-center rounded-2xl border border-dashed border-[#CED7D0] text-xs font-bold text-[#6B756D]">
+                                GPS N/A
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <a
+                                href={whatsappUrl || `tel:+${order.phoneNormalized}`}
+                                target={whatsappUrl ? '_blank' : undefined}
+                                rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+                                data-testid="driver-whatsapp-btn"
+                                aria-label={c.whatsappBtn}
+                                className="flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl bg-[#16A34A] px-2 text-xs font-extrabold text-white transition-colors hover:bg-[#15803D]"
+                              >
+                                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{c.whatsappBtn}</span>
+                              </a>
+                              <a
+                                href={`tel:+${order.phoneNormalized}`}
+                                data-testid="driver-call-btn"
+                                aria-label={c.callBtn}
+                                className="flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl border border-[#CED7D0] bg-white px-2 text-xs font-extrabold text-[#141A15] transition-colors hover:bg-[#F3F5F2]"
+                              >
+                                <Phone className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                                <span className="truncate">{c.callBtn}</span>
+                              </a>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setShowLiveMap((prev) => !prev)}
+                            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCE5DF] bg-[#FAFBF9] text-xs font-bold text-[#3C463E] hover:bg-[#F0F4F1]"
+                          >
+                            <MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                            <span>{showLiveMap ? c.hideMap : c.showMap}</span>
+                          </button>
+
+                          {showLiveMap && (
+                            <LiveDriverTrackerMap
+                              order={order}
+                              language={language}
+                              skipLiveFirestore={!isLiveFirestoreMode}
+                            />
                           )}
-                          <span>{copy.confirmPickup}</span>
+                        </div>
+                      )}
+
+                      {/* Single Giant Primary Action Button (Step 1 -> Step 2 -> Step 3) */}
+                      <div className="pt-1">
+                        {!isAccepted && !isOnTheWay && (
+                          <button
+                            type="button"
+                            data-testid="driver-step1-accept-btn"
+                            disabled={isBusy}
+                            onClick={() => void handleAcceptOrder(order)}
+                            className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-600 px-5 text-base font-black text-white shadow-md transition-transform hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{c.step1Accept}</span>
+                          </button>
+                        )}
+
+                        {isAccepted && (
+                          <button
+                            type="button"
+                            data-testid="driver-step2-pickup-btn"
+                            disabled={isBusy}
+                            onClick={() => void handleConfirmPickup(order)}
+                            className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-amber-600 px-5 text-base font-black text-white shadow-md transition-transform hover:bg-amber-700 active:scale-[0.98] disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Bike className="h-6 w-6 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{c.step2Pickup.replace('{code}', displayCode)}</span>
+                          </button>
+                        )}
+
+                        {isOnTheWay && (
+                          <button
+                            type="button"
+                            data-testid="driver-step3-deliver-btn"
+                            disabled={isBusy}
+                            onClick={() => void handleMarkDelivered(order)}
+                            className="flex min-h-[60px] w-full items-center justify-center gap-2.5 rounded-2xl bg-[#064E3B] px-5 text-base font-black text-white shadow-md transition-transform hover:bg-[#053D2E] active:scale-[0.98] disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-300" aria-hidden="true" />
+                            )}
+                            <span>{c.step3Deliver}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })()
+            )}
+          </section>
+        )}
+
+        {/* TAB 2: DONE ORDERS */}
+        {activeTab === 'done' && (
+          <section data-testid="driver-tab-panel-done" className="space-y-3">
+            {doneOrders.length === 0 ? (
+              <div className="rounded-3xl border border-[#DCE5DF] bg-white px-6 py-12 text-center">
+                <CheckCircle2
+                  className="mx-auto h-10 w-10 text-emerald-600/50"
+                  aria-hidden="true"
+                />
+                <p className="mt-3 text-sm font-bold text-[#566058]">
+                  {c.noDoneOrders}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {doneOrders.map((order) => {
+                  const telemetry = resolveCompletedOrderTelemetry(order, driverRates);
+                  const isDelayed = telemetry.timingStatus === 'Delayed';
+                  return (
+                    <article
+                      key={order.id}
+                      data-testid={`driver-done-card-${order.id}`}
+                      className="rounded-2xl border border-[#DCE5DF] bg-white p-4 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              dir="ltr"
+                              className="font-mono text-lg font-black text-[#141A15] tabular-nums"
+                            >
+                              {formatDisplayOrderCode(order)}
+                            </span>
+                            <span
+                              className={`text-xs font-extrabold ${
+                                isDelayed ? 'text-red-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              {isDelayed
+                                ? c.delayBadge.replace('{mins}', String(telemetry.delayMinutes))
+                                : telemetry.earlyMinutes > 0
+                                  ? c.fasterThanTarget.replace(
+                                      '{mins}',
+                                      String(telemetry.earlyMinutes)
+                                    )
+                                  : c.onTargetNow}
+                            </span>
+                          </div>
+                          <p className="mt-1 truncate text-sm font-bold text-[#3C463E]">
+                            {order.customerName} · {order.zoneId || order.addressText}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0 text-end">
+                          <p className="font-display text-lg font-black text-emerald-700 tabular-nums">
+                            {formatIqd(telemetry.feePerOrderIqd, language)}
+                          </p>
+                          <p className="text-[11px] font-bold text-[#566058] tabular-nums">
+                            {telemetry.distanceKm.toFixed(1)} {c.kmUnit}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEFEA] pt-2.5 text-xs font-semibold text-[#566058] tabular-nums">
+                        <span dir="ltr">
+                          {formatClockHm(order.pickedUpAtMs)} → {formatClockHm(order.deliveredAtMs)} (
+                          {telemetry.actualDurationMinutes} {c.minsUnit})
                         </span>
-                        <span className="text-[11px] font-medium text-emerald-100">
-                          {copy.confirmPickupSubtitle}
+                        <span>
+                          COD: {formatIqd(order.codTotal ?? order.grandTotal, language)}
                         </span>
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: EXCEL REPORT */}
+        {activeTab === 'excel' && (
+          <section
+            data-testid="driver-tab-panel-excel"
+            className="space-y-4 rounded-3xl border border-[#DCE5DF] bg-white p-5 shadow-2xs"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="inline-flex items-center gap-2 font-display text-xl font-black text-[#141A15]">
+                  <FileSpreadsheet className="h-6 w-6 text-emerald-700" aria-hidden="true" />
+                  <span>{c.excelTitle}</span>
+                </h2>
+                <p className="mt-0.5 text-xs font-semibold text-[#566058]">
+                  {c.excelSubtitle}
+                </p>
+              </div>
+            </div>
+
+            {/* Date Range Filter */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(
+                [
+                  ['today', c.rangeToday],
+                  ['week', c.rangeWeek],
+                  ['month', c.rangeMonth],
+                  ['all', c.rangeAll],
+                ] as Array<[DriverReportRange, string]>
+              ).map(([rangeKey, label]) => (
+                <button
+                  key={rangeKey}
+                  type="button"
+                  data-testid={`driver-excel-range-${rangeKey}`}
+                  onClick={() => setExcelRange(rangeKey)}
+                  className={`min-h-[48px] rounded-xl px-3 text-xs font-extrabold transition-colors ${
+                    excelRange === rangeKey
+                      ? 'bg-[#064E3B] text-white shadow-xs'
+                      : 'border border-[#DCE5DF] bg-[#FAFBF9] text-[#3C463E] hover:bg-[#EFF4F1]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* 1-Tap Download Button */}
+            <button
+              type="button"
+              data-testid="driver-download-excel-btn"
+              onClick={handleDownloadExcel}
+              className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-700 px-5 text-base font-black text-white shadow-md transition-transform hover:bg-emerald-800 active:scale-[0.98]"
+            >
+              <FileSpreadsheet className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{c.downloadExcelBtn}</span>
+            </button>
+
+            {/* Compact Summary Row */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#3C463E] tabular-nums">
+              <span>
+                {c.statOrdersDone}: <strong>{excelRangeScorecard.ordersDone}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {c.statDistance}: <strong>{excelRangeScorecard.totalDistanceKm.toFixed(1)} km</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="text-emerald-800">
+                {c.statFees}:{' '}
+                <strong>{formatIqd(excelRangeScorecard.earnedFeesIqd, language)}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {c.statFastOnTime}: <strong>{excelRangeScorecard.fastOrOnTimeCount}</strong>
+              </span>
+            </div>
+
+            {/* Live Preview Table */}
+            <div className="overflow-x-auto rounded-2xl border border-[#DCE5DF]">
+              {excelPreviewRows.length === 0 ? (
+                <p className="py-10 text-center text-sm font-bold text-[#566058]">
+                  {c.noDoneOrders}
+                </p>
+              ) : (
+                <table
+                  data-testid="driver-excel-preview-table"
+                  className="min-w-full divide-y divide-[#ECEFEA] text-start text-xs"
+                >
+                  <thead className="bg-[#F5F8F6] font-extrabold text-[#3C463E]">
+                    <tr>
+                      <th className="whitespace-nowrap px-3 py-3 text-start">Order Code</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-start">Date</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-start">Zone</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-start">Start → End</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-end">Duration</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-start">Status</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-end">KM</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-end">Fee (IQD)</th>
+                      <th className="whitespace-nowrap px-3 py-3 text-end">COD (IQD)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEFEA] bg-white">
+                    {excelPreviewRows.map((row, idx) => (
+                      <tr key={`${row['Order Code']}-${idx}`} className="hover:bg-[#FAFBF9]">
+                        <td
+                          dir="ltr"
+                          className="whitespace-nowrap px-3 py-2.5 font-mono font-black text-[#141A15]"
+                        >
+                          {row['Order Code']}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#566058]">
+                          {row.Date}
+                        </td>
+                        <td className="max-w-[170px] truncate px-3 py-2.5 text-[#3C463E]">
+                          {row['Customer Zone / Address']}
+                        </td>
+                        <td
+                          dir="ltr"
+                          className="whitespace-nowrap px-3 py-2.5 font-mono tabular-nums text-[#566058]"
+                        >
+                          {row['Start Time (Pickup)']} → {row['End Time (Delivered)']}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-end font-bold tabular-nums text-[#141A15]">
+                          {row['Trip Duration (mins)']}m
+                        </td>
+                        <td
+                          className={`whitespace-nowrap px-3 py-2.5 font-extrabold ${
+                            row['Timing Status'] === 'Delayed'
+                              ? 'text-red-700'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {row['Timing Status']}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-end font-bold tabular-nums text-[#141A15]">
+                          {row['Distance Start-to-End (km)'].toFixed(1)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-end font-black tabular-nums text-emerald-700">
+                          {formatIqd(row['Fee Per Order (IQD)'], language)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-end font-bold tabular-nums text-[#141A15]">
+                          {formatIqd(row['Order Total / COD (IQD)'], language)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section>
         )}
       </main>
+
+      {/* Fixed 3-Tab Thumb-Friendly Bottom Navigation Bar */}
+      <nav
+        aria-label="Driver Navigation"
+        data-testid="driver-bottom-nav"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#DCE5DF] bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="mx-auto grid max-w-5xl grid-cols-3">
+          <button
+            type="button"
+            data-testid="driver-nav-active"
+            onClick={() => setActiveTab('active')}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 px-2 text-xs font-extrabold transition-colors ${
+              activeTab === 'active'
+                ? 'text-emerald-700'
+                : 'text-[#566058] hover:text-[#141A15]'
+            }`}
+          >
+            <div className="relative">
+              <Bike className="h-6 w-6" aria-hidden="true" />
+              {activeOrders.length > 0 && (
+                <span className="absolute -end-3 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-black text-white tabular-nums">
+                  {activeOrders.length}
+                </span>
+              )}
+            </div>
+            <span className="whitespace-nowrap">{c.tabActive}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="driver-nav-done"
+            onClick={() => setActiveTab('done')}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 px-2 text-xs font-extrabold transition-colors ${
+              activeTab === 'done'
+                ? 'text-emerald-700'
+                : 'text-[#566058] hover:text-[#141A15]'
+            }`}
+          >
+            <div className="relative">
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+              {doneOrders.length > 0 && (
+                <span className="absolute -end-3 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#141A15] px-1 text-[10px] font-black text-white tabular-nums">
+                  {doneOrders.length}
+                </span>
+              )}
+            </div>
+            <span className="whitespace-nowrap">{c.tabDone}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="driver-nav-excel"
+            onClick={() => setActiveTab('excel')}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 px-2 text-xs font-extrabold transition-colors ${
+              activeTab === 'excel'
+                ? 'text-emerald-700'
+                : 'text-[#566058] hover:text-[#141A15]'
+            }`}
+          >
+            <FileSpreadsheet className="h-6 w-6" aria-hidden="true" />
+            <span className="whitespace-nowrap">{c.tabExcel}</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

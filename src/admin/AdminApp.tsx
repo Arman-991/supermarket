@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   ArrowLeft,
   BarChart3,
+  Bike,
   CheckCircle2,
   ClipboardList,
   FolderTree,
@@ -44,6 +45,8 @@ import type {
   BrandingSettings,
   Category,
   CmsTranslationsDoc,
+  DriverAccountRecord,
+  DriverRateConfig,
   ExcelBackupStatus,
   Language,
   OrderRecord,
@@ -52,6 +55,7 @@ import type {
   UserProfile,
 } from '../types/grocery';
 import { getVisibleAdminTabs } from '../utils/adminLogic';
+import { DEFAULT_DRIVER_RATE_CONFIG } from '../utils/driverMetrics';
 import {
   buildWeeklyBackupWorkbook,
   downloadExcelBytes,
@@ -64,11 +68,13 @@ import {
   fetchAdminUsersList,
   fetchAllBannersAdmin,
   fetchAllCategoriesAdmin,
+  fetchAllDriversAdmin,
   fetchAllProductsAdmin,
   fetchAllUsersAdmin,
   fetchAuditLogsAdmin,
   fetchBlockedPhonesAdmin,
   fetchBrandingSettingsAdmin,
+  fetchDriverRatesAdmin,
   fetchExcelBackupStatusAdmin,
   recordWeeklyExcelBackupAdmin,
   subscribeToAllOrdersAdmin,
@@ -79,6 +85,7 @@ import { AdminUsersTab } from './tabs/AdminUsersTab';
 import { AuditLogTab } from './tabs/AuditLogTab';
 import { CategoriesTab } from './tabs/CategoriesTab';
 import { CustomersTab } from './tabs/CustomersTab';
+import { DriversTab } from './tabs/DriversTab';
 import { HomeEditorTab } from './tabs/HomeEditorTab';
 import { OrdersTab } from './tabs/OrdersTab';
 import { ProductsTab } from './tabs/ProductsTab';
@@ -105,6 +112,7 @@ const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
   categories: FolderTree,
   media: ImageIcon,
   customers: Users,
+  drivers: Bike,
   home: LayoutTemplate,
   settings: Settings,
   reports: BarChart3,
@@ -137,6 +145,10 @@ export default function AdminApp() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [cms, setCms] = useState<CmsTranslationsDoc>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [drivers, setDrivers] = useState<DriverAccountRecord[]>([]);
+  const [driverRates, setDriverRates] = useState<DriverRateConfig>(
+    DEFAULT_DRIVER_RATE_CONFIG
+  );
   const [blockedPhones, setBlockedPhones] = useState<BlockedPhoneRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
@@ -239,6 +251,8 @@ export default function AdminApp() {
           liveLogs,
           liveAdmins,
           liveBackupStatus,
+          liveDrivers,
+          liveDriverRates,
         ] = await Promise.all([
           fetchStoreSettings(),
           fetchBrandingSettingsAdmin(),
@@ -248,6 +262,8 @@ export default function AdminApp() {
           fetchAuditLogsAdmin(150),
           fetchAdminUsersList(),
           fetchExcelBackupStatusAdmin(),
+          fetchAllDriversAdmin(),
+          fetchDriverRatesAdmin(),
         ]);
         setSettings(liveSettings);
         setBranding(liveBranding);
@@ -257,6 +273,8 @@ export default function AdminApp() {
         setAuditLogs(liveLogs);
         setAdminUsers(liveAdmins);
         setBackupStatus(liveBackupStatus);
+        setDrivers(liveDrivers);
+        setDriverRates(liveDriverRates);
         setBackupStatusLoaded(true);
       }
     } catch (err) {
@@ -829,6 +847,18 @@ export default function AdminApp() {
               users={users}
               orders={orders}
               blockedPhones={blockedPhones}
+              loading={dataLoading}
+              onRefresh={loadCatalogAndSettings}
+            />
+          )}
+
+          {activeTab === 'drivers' && adminUser.role === 'owner' && (
+            <DriversTab
+              language={language}
+              actor={actor}
+              drivers={drivers}
+              driverRates={driverRates}
+              orders={orders}
               loading={dataLoading}
               onRefresh={loadCatalogAndSettings}
             />

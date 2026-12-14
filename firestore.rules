@@ -445,7 +445,10 @@ service cloud.firestore {
           'cityId', 'zoneId', 'deliverySlot', 'landmarkNote', 'whatsappOptIn',
           'walletUsed', 'cashbackEarned', 'codTotal', 'grossMarginIqd',
           'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
-          'driverName', 'driverPhone', 'assignedDriverId', 'pickedUpAt',
+          'driverName', 'driverPhone', 'assignedDriverId', 'orderCode',
+          'acceptedAt', 'pickedUpAt', 'deliveredAt',
+          'actualDurationMinutes', 'targetDurationMinutes', 'timeVarianceMinutes',
+          'earlyMinutes', 'delayMinutes', 'timingStatus', 'distanceKm', 'feePerOrderIqd',
           'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'driverLocation',
           'createdAt', 'updatedAt'
         ]) &&
@@ -465,7 +468,7 @@ service cloud.firestore {
         data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
         data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
         data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
-        data.status in ['New', 'Called', 'Confirmed', 'Bought', 'On the Way', 'Delivered', 'Cancelled', 'Fake'] &&
+        data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Accepted', 'On the Way', 'Delivered', 'Cancelled', 'Fake'] &&
         isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
         data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
         data.get('customerFcmToken', '') is string &&
@@ -485,15 +488,30 @@ service cloud.firestore {
         data.get('cashbackCredited', false) is bool &&
         data.get('walletRefunded', false) is bool &&
         data.get('customerStatsSynced', false) is bool &&
-        data.get('driverName', '') is string &&
-        data.get('driverPhone', '') is string &&
-        data.get('assignedDriverId', '') is string &&
-        (data.get('pickedUpAt', null) == null || data.pickedUpAt is timestamp) &&
-        data.get('estimatedDeliveryMinutes', 0) is number &&
-        data.get('estimatedArrivalAt', 0) is number &&
-        isValidDriverLocation(data.get('driverLocation', null)) &&
+        isValidOrderDriverTelemetry(data) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidOrderDriverTelemetry(data) {
+      return (!('driverName' in data) || data.driverName is string) &&
+        (!('driverPhone' in data) || data.driverPhone is string) &&
+        (!('assignedDriverId' in data) || data.assignedDriverId is string) &&
+        (!('orderCode' in data) || data.orderCode is string) &&
+        (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
+        (!('pickedUpAt' in data) || data.pickedUpAt == null || data.pickedUpAt is timestamp) &&
+        (!('deliveredAt' in data) || data.deliveredAt == null || data.deliveredAt is timestamp) &&
+        (!('actualDurationMinutes' in data) || data.actualDurationMinutes is number) &&
+        (!('targetDurationMinutes' in data) || data.targetDurationMinutes is number) &&
+        (!('timeVarianceMinutes' in data) || data.timeVarianceMinutes is number) &&
+        (!('earlyMinutes' in data) || data.earlyMinutes is number) &&
+        (!('delayMinutes' in data) || data.delayMinutes is number) &&
+        (!('timingStatus' in data) || data.timingStatus in ['Early / On-Time', 'Delayed']) &&
+        (!('distanceKm' in data) || data.distanceKm is number) &&
+        (!('feePerOrderIqd' in data) || data.feePerOrderIqd is number) &&
+        (!('estimatedDeliveryMinutes' in data) || data.estimatedDeliveryMinutes is number) &&
+        (!('estimatedArrivalAt' in data) || data.estimatedArrivalAt is number) &&
+        (!('driverLocation' in data) || isValidDriverLocation(data.driverLocation));
     }
 
     function isValidOrderAdminNote(data) {
@@ -703,6 +721,39 @@ service cloud.firestore {
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidDriverRateConfig(data) {
+      return data.keys().hasAll(['baseFeeIqd', 'perKmRateIqd', 'targetDurationMinutes', 'fastArrivalBonusIqd']) &&
+        data.keys().hasOnly([
+          'baseFeeIqd', 'perKmRateIqd', 'targetDurationMinutes', 'fastArrivalBonusIqd',
+          'storeLat', 'storeLng', 'updatedAt'
+        ]) &&
+        data.baseFeeIqd is number && data.baseFeeIqd >= 0 && data.baseFeeIqd <= 50000 &&
+        data.perKmRateIqd is number && data.perKmRateIqd >= 0 && data.perKmRateIqd <= 10000 &&
+        data.targetDurationMinutes is number && data.targetDurationMinutes >= 5 && data.targetDurationMinutes <= 180 &&
+        data.fastArrivalBonusIqd is number && data.fastArrivalBonusIqd >= 0 && data.fastArrivalBonusIqd <= 25000 &&
+        (!('storeLat' in data) || (data.storeLat is number && data.storeLat >= -90 && data.storeLat <= 90)) &&
+        (!('storeLng' in data) || (data.storeLng is number && data.storeLng >= -180 && data.storeLng <= 180)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidDriverAccount(data, driverId) {
+      return data.keys().hasAll(['id', 'name', 'phone', 'pin', 'isActive']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'phone', 'phoneNormalized', 'driverCode', 'pin', 'vehicle',
+          'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == driverId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 24 &&
+        data.get('phoneNormalized', '') is string && data.get('phoneNormalized', '').size() <= 32 &&
+        data.get('driverCode', '') is string && data.get('driverCode', '').size() <= 32 &&
+        data.pin is string && data.pin.matches('^[0-9]{4}$') &&
+        data.get('vehicle', '') is string && data.get('vehicle', '').size() <= 60 &&
+        data.isActive is bool &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     function isValidReferralCodeDoc(data, codeId) {
       return data.keys().hasAll(['code', 'uid', 'createdAt']) &&
         data.keys().hasOnly(['code', 'uid', 'createdAt', 'updatedAt']) &&
@@ -733,7 +784,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // settings/store, settings/departments, settings/rewardRules, settings/app, settings/branding, settings/catalogMeta: public read, owner-only write
+    // settings/store, settings/departments, settings/rewardRules, settings/app, settings/branding, settings/catalogMeta, settings/driverRates: public read, owner-only write
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && (
         settingId == 'store' ||
@@ -741,7 +792,8 @@ service cloud.firestore {
         settingId == 'rewardRules' ||
         settingId == 'app' ||
         settingId == 'branding' ||
-        settingId == 'catalogMeta'
+        settingId == 'catalogMeta' ||
+        settingId == 'driverRates'
       );
       allow list: if false;
       allow create, update: if isValidId(settingId) && isOwner() && (
@@ -760,9 +812,23 @@ service cloud.firestore {
           (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
         (settingId == 'catalogMeta' &&
           isValidCatalogMeta(incoming()) &&
+          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+        (settingId == 'driverRates' &&
+          isValidDriverRateConfig(incoming()) &&
           (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
       );
       allow delete: if false;
+    }
+
+    // drivers: owner manages driver roster; signed-in driver can verify single account by ID; admin can list
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(driverId) &&
+        isValidDriverAccount(incoming(), driverId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+        isOwner();
+      allow delete: if isValidId(driverId) && isOwner();
     }
 
     // cities & zones: public read, owner-only write
@@ -901,14 +967,17 @@ service cloud.firestore {
           (
             isAdmin() &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status', 'driverName', 'driverPhone', 'assignedDriverId',
-              'pickedUpAt', 'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'driverLocation',
+              'status', 'driverName', 'driverPhone', 'assignedDriverId', 'orderCode',
+              'acceptedAt', 'pickedUpAt', 'deliveredAt',
+              'actualDurationMinutes', 'targetDurationMinutes', 'timeVarianceMinutes',
+              'earlyMinutes', 'delayMinutes', 'timingStatus', 'distanceKm', 'feePerOrderIqd',
+              'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'driverLocation',
               'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'updatedAt'
             ])
           ) || (
             isSignedIn() &&
             resource.data.userId == request.auth.uid &&
-            resource.data.status in ['New', 'Called', 'Confirmed', 'Bought', 'On the Way'] &&
+            resource.data.status in ['New', 'Called', 'Confirmed', 'Bought', 'Accepted', 'On the Way'] &&
             request.resource.data.status == resource.data.status &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'pushSubscription', 'customerPushToken', 'pushEnabled', 'oneSignalSubscriptionId', 'updatedAt'

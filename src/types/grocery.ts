@@ -42,6 +42,7 @@ export type OrderStatus =
   | 'Called'
   | 'Confirmed'
   | 'Bought'
+  | 'Accepted'
   | 'On the Way'
   | 'Delivered'
   | 'Cancelled'
@@ -57,6 +58,7 @@ export type AdminTabId =
   | 'categories'
   | 'media'
   | 'customers'
+  | 'drivers'
   | 'home'
   | 'settings'
   | 'reports'
@@ -428,7 +430,18 @@ export interface OrderRecord {
   assignedDriverId?: string;
   driverName?: string;
   driverPhone?: string;
+  orderCode?: string;
+  acceptedAtMs?: number;
   pickedUpAtMs?: number;
+  deliveredAtMs?: number;
+  actualDurationMinutes?: number;
+  targetDurationMinutes?: number;
+  timeVarianceMinutes?: number;
+  earlyMinutes?: number;
+  delayMinutes?: number;
+  timingStatus?: 'Early / On-Time' | 'Delayed';
+  distanceKm?: number;
+  feePerOrderIqd?: number;
   estimatedDeliveryMinutes?: number;
   estimatedArrivalAt?: number;
   driverLocation?: DriverLocation | null;
@@ -447,6 +460,29 @@ export interface OrderRecord {
   oneSignalSubscriptionId?: string | null;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface DriverRateConfig {
+  baseFeeIqd: number;
+  perKmRateIqd: number;
+  targetDurationMinutes: number;
+  fastArrivalBonusIqd: number;
+  storeLat?: number;
+  storeLng?: number;
+  updatedAtMs?: number;
+}
+
+export interface DriverAccountRecord {
+  id: string;
+  name: string;
+  phone: string;
+  phoneNormalized: string;
+  driverCode: string;
+  pin: string;
+  vehicle?: string;
+  isActive: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
 }
 
 export interface RewardRulesConfig {

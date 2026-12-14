@@ -18,6 +18,7 @@ export const OWNER_TABS: AdminTabId[] = [
   'categories',
   'media',
   'customers',
+  'drivers',
   'home',
   'settings',
   'reports',
@@ -507,6 +508,7 @@ export interface OrderReportMetrics {
 const REVENUE_STATUSES = new Set<OrderStatus>([
   'Confirmed',
   'Bought',
+  'Accepted',
   'On the Way',
   'Delivered',
 ]);
@@ -521,6 +523,7 @@ export function computeOrderReportMetrics(
     Called: 0,
     Confirmed: 0,
     Bought: 0,
+    Accepted: 0,
     'On the Way': 0,
     Delivered: 0,
     Cancelled: 0,
