@@ -34,7 +34,7 @@ import {
   type QuickStaplePreset,
 } from '../utils/supermarketLogic';
 
-const QUICK_LIST_STORAGE_KEY = 'bazar_fresh_quick_list_v1';
+const QUICK_LIST_STORAGE_KEY = 'suppermart_quick_list_v1';
 
 interface QuickListEntry {
   id: string;

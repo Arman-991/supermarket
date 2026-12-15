@@ -330,6 +330,7 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
     },
     tabs: {
       orders: 'Orders',
+      warehouse: 'Warehouse Staff',
       products: 'Products',
       categories: 'Categories',
       media: 'Photos & Media',
@@ -643,6 +644,7 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
     },
     tabs: {
       orders: 'داواکارییەکان',
+      warehouse: 'ستافی کۆگا',
       products: 'بەرهەمەکان',
       categories: 'بەشەکان',
       media: 'وێنە و میدیا',
@@ -956,6 +958,7 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
     },
     tabs: {
       orders: 'الطلبات',
+      warehouse: 'طاقم المخزن',
       products: 'المنتجات',
       categories: 'الأقسام',
       media: 'الصور والوسائط',

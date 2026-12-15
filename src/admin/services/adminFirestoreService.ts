@@ -46,13 +46,26 @@ import type {
   OrderAdminNote,
   OrderRecord,
   OrderStatus,
+  OwnerAuthSettings,
   Product,
   RewardRulesConfig,
   StoreSettings,
   SurpriseScratchCard,
   UserProfile,
+  WarehouseStaffRecord,
   ZoneConfig,
 } from '../../types/grocery';
+import {
+  DEFAULT_OWNER_PASSWORD_HASH,
+  DEFAULT_OWNER_USERNAME,
+  DEFAULT_WAREHOUSE_TEST_PASSWORD_HASH,
+  DEFAULT_WAREHOUSE_TEST_USERNAME,
+  OWNER_AUTH_SALT,
+  WAREHOUSE_AUTH_SALT,
+  computePortalCredentialHash,
+  normalizePortalUsername,
+} from '../../utils/ownerAuthLogic';
+import { resolveProductItemCode } from '../../utils/warehouseLogic';
 import { DEFAULT_15_CATEGORIES } from '../../data/defaultCategories';
 import {
   resolveDepartmentId,
@@ -315,6 +328,27 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
           },
         }
       : {}),
+    ...(d.packingStartedAt ? { packingStartedAtMs: tsToMs(d.packingStartedAt) } : {}),
+    ...(d.packingCompletedAt ? { packingCompletedAtMs: tsToMs(d.packingCompletedAt) } : {}),
+    ...(typeof d.packingDurationSeconds === 'number' && Number.isFinite(d.packingDurationSeconds)
+      ? { packingDurationSeconds: Math.max(0, Math.round(d.packingDurationSeconds)) }
+      : {}),
+    ...(typeof d.packingDurationMinutes === 'number' && Number.isFinite(d.packingDurationMinutes)
+      ? { packingDurationMinutes: Math.max(0, Number(d.packingDurationMinutes)) }
+      : {}),
+    ...(typeof d.packedById === 'string' && d.packedById.trim()
+      ? { packedById: d.packedById.trim() }
+      : {}),
+    ...(typeof d.packedByName === 'string' && d.packedByName.trim()
+      ? { packedByName: d.packedByName.trim() }
+      : {}),
+    ...(Array.isArray(d.collectedProductIds)
+      ? {
+          collectedProductIds: d.collectedProductIds
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .slice(0, 100),
+        }
+      : {}),
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };
@@ -356,6 +390,12 @@ function mapProduct(snap: QueryDocumentSnapshot<DocumentData>): Product {
     : undefined;
   return {
     id: snap.id,
+    ...(typeof d.itemCode === 'string' && d.itemCode.trim()
+      ? { itemCode: d.itemCode.trim().slice(0, 40) }
+      : {}),
+    ...(typeof d.sku === 'string' && d.sku.trim()
+      ? { sku: d.sku.trim().slice(0, 40) }
+      : {}),
     categoryId: String(d.categoryId || ''),
     subcategoryId: String(d.subcategoryId || ''),
     nameKu: String(d.nameKu || ''),
@@ -750,6 +790,8 @@ function buildProductWritePayload(product: Product, includeCreatedAt: boolean) {
   if (typeof product.zoneId === 'string' && product.zoneId.trim()) {
     base.zoneId = product.zoneId.trim().slice(0, 40);
   }
+  const resolvedCode = resolveProductItemCode(product).slice(0, 40);
+  base.itemCode = resolvedCode;
 
   if (includeCreatedAt) {
     base.createdAt = serverTimestamp();
@@ -2186,5 +2228,317 @@ export async function deleteDriverAccountAdmin(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// --- Warehouse / Retail Picker Staff CRUD ---
+
+function mapWarehouseStaff(
+  snap: QueryDocumentSnapshot<DocumentData>
+): WarehouseStaffRecord {
+  const d = snap.data();
+  return {
+    id: snap.id,
+    name: String(d.name || snap.id),
+    username: String(d.username || snap.id).toLowerCase(),
+    passwordHash: String(d.passwordHash || ''),
+    assignedZone: typeof d.assignedZone === 'string' ? d.assignedZone : 'Main Warehouse',
+    isActive: d.isActive !== false,
+    ordersPackedCount:
+      typeof d.ordersPackedCount === 'number' && Number.isFinite(d.ordersPackedCount)
+        ? Math.max(0, Math.round(d.ordersPackedCount))
+        : 0,
+    totalPackingSeconds:
+      typeof d.totalPackingSeconds === 'number' && Number.isFinite(d.totalPackingSeconds)
+        ? Math.max(0, Math.round(d.totalPackingSeconds))
+        : 0,
+    fastestPackingSeconds:
+      typeof d.fastestPackingSeconds === 'number' && Number.isFinite(d.fastestPackingSeconds)
+        ? Math.max(0, Math.round(d.fastestPackingSeconds))
+        : null,
+    createdAtMs: d.createdAt ? tsToMs(d.createdAt) : undefined,
+    updatedAtMs: d.updatedAt ? tsToMs(d.updatedAt) : undefined,
+  };
+}
+
+export async function fetchAllWarehouseStaffAdmin(): Promise<WarehouseStaffRecord[]> {
+  const path = 'warehouseStaff';
+  try {
+    const snap = await getDocs(collection(db, 'warehouseStaff'));
+    return snap.docs
+      .map(mapWarehouseStaff)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+    return [];
+  }
+}
+
+export async function saveWarehouseStaffAdmin(
+  actor: AdminActor,
+  input: {
+    id?: string;
+    name: string;
+    username: string;
+    password?: string;
+    existingPasswordHash?: string;
+    assignedZone?: string;
+    isActive?: boolean;
+  }
+): Promise<WarehouseStaffRecord> {
+  const cleanName = input.name.trim().slice(0, 80);
+  const cleanUsername = normalizePortalUsername(input.username).slice(0, 40);
+  if (!cleanName || cleanUsername.length < 3) {
+    throw new Error('Staff name and username (min 3 chars) are required.');
+  }
+  const staffId = cleanUsername;
+  const cleanZone = (input.assignedZone || 'Main Warehouse').trim().slice(0, 60);
+  const isActive = input.isActive !== false;
+
+  const passwordTrimmed = (input.password || '').trim();
+  const passwordHash = passwordTrimmed
+    ? await computePortalCredentialHash(WAREHOUSE_AUTH_SALT, cleanUsername, passwordTrimmed)
+    : input.existingPasswordHash || '';
+
+  if (!passwordHash) {
+    throw new Error('Password is required when creating a new warehouse employee.');
+  }
+
+  const path = `warehouseStaff/${staffId}`;
+  try {
+    const ref = doc(db, 'warehouseStaff', staffId);
+    const existing = await getDoc(ref);
+    await setDoc(
+      ref,
+      {
+        id: staffId,
+        name: cleanName,
+        username: cleanUsername,
+        passwordHash,
+        assignedZone: cleanZone,
+        isActive,
+        ...(existing.exists()
+          ? {}
+          : {
+              ordersPackedCount: 0,
+              totalPackingSeconds: 0,
+              fastestPackingSeconds: null,
+              createdAt: serverTimestamp(),
+            }),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await logAdminAction(
+      actor,
+      existing.exists() ? 'UPDATE_WAREHOUSE_STAFF' : 'CREATE_WAREHOUSE_STAFF',
+      'warehouseStaff',
+      staffId,
+      `${existing.exists() ? 'Updated' : 'Created'} warehouse picker ${cleanName} (${cleanUsername})`
+    );
+    return {
+      id: staffId,
+      name: cleanName,
+      username: cleanUsername,
+      passwordHash,
+      assignedZone: cleanZone,
+      isActive,
+      ordersPackedCount: existing.exists()
+        ? Number(existing.data().ordersPackedCount || 0)
+        : 0,
+      totalPackingSeconds: existing.exists()
+        ? Number(existing.data().totalPackingSeconds || 0)
+        : 0,
+      fastestPackingSeconds: existing.exists()
+        ? (existing.data().fastestPackingSeconds ?? null)
+        : null,
+      updatedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+
+export async function deleteWarehouseStaffAdmin(
+  actor: AdminActor,
+  staff: WarehouseStaffRecord
+): Promise<void> {
+  const path = `warehouseStaff/${staff.id}`;
+  try {
+    await deleteDoc(doc(db, 'warehouseStaff', staff.id));
+    await logAdminAction(
+      actor,
+      'DELETE_WAREHOUSE_STAFF',
+      'warehouseStaff',
+      staff.id,
+      `Deleted warehouse picker ${staff.name} (${staff.username})`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Owner Security Credentials (`settings/ownerAuth` + `adminConfig/ownerAuthSecret`) ---
+
+export async function fetchOwnerAuthSettingsAdmin(): Promise<OwnerAuthSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'settings', 'ownerAuth'));
+    if (!snap.exists()) {
+      return {
+        username: DEFAULT_OWNER_USERNAME,
+        salt: OWNER_AUTH_SALT,
+      };
+    }
+    const d = snap.data();
+    return {
+      username:
+        typeof d.username === 'string' && d.username.trim()
+          ? normalizePortalUsername(d.username)
+          : DEFAULT_OWNER_USERNAME,
+      salt:
+        typeof d.salt === 'string' && d.salt.trim()
+          ? d.salt.trim()
+          : OWNER_AUTH_SALT,
+      updatedAtMs: d.updatedAt ? tsToMs(d.updatedAt) : undefined,
+      updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : undefined,
+    };
+  } catch {
+    return {
+      username: DEFAULT_OWNER_USERNAME,
+      salt: OWNER_AUTH_SALT,
+    };
+  }
+}
+
+export async function saveOwnerAuthCredentialsAdmin(
+  actor: AdminActor,
+  input: { username: string; newPassword: string }
+): Promise<OwnerAuthSettings> {
+  const cleanUsername = normalizePortalUsername(input.username).slice(0, 40);
+  const cleanPassword = input.newPassword.trim();
+  if (cleanUsername.length < 3) {
+    throw new Error('Owner username must be at least 3 characters.');
+  }
+  if (cleanPassword.length < 6) {
+    throw new Error('Owner password must be at least 6 characters.');
+  }
+
+  const salt = OWNER_AUTH_SALT;
+  const passwordHash = await computePortalCredentialHash(
+    salt,
+    cleanUsername,
+    cleanPassword
+  );
+
+  try {
+    await setDoc(
+      doc(db, 'settings', 'ownerAuth'),
+      {
+        username: cleanUsername,
+        salt,
+        updatedBy: actor.email || actor.uid,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await setDoc(
+      doc(db, 'adminConfig', 'ownerAuthSecret'),
+      {
+        username: cleanUsername,
+        salt,
+        passwordHash,
+        updatedBy: actor.email || actor.uid,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await logAdminAction(
+      actor,
+      'UPDATE_OWNER_CREDENTIALS',
+      'settings',
+      'ownerAuth',
+      `Updated owner login credentials for username "${cleanUsername}"`
+    );
+    return {
+      username: cleanUsername,
+      salt,
+      updatedAtMs: Date.now(),
+      updatedBy: actor.email || actor.uid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'settings/ownerAuth');
+    throw error;
+  }
+}
+
+/**
+ * Ensures the 4-device live test accounts (`staff1`/`1234`, `driver1`/`1234`,
+ * and `owner`/`Suppermart@2026` if not yet initialized) exist in Firestore.
+ */
+export async function ensureDefaultTestAccountsSeededAdmin(
+  actor: AdminActor
+): Promise<{ createdStaff: boolean; createdDriver: boolean; initializedOwner: boolean }> {
+  let createdStaff = false;
+  let createdDriver = false;
+  let initializedOwner = false;
+
+  const staffRef = doc(db, 'warehouseStaff', DEFAULT_WAREHOUSE_TEST_USERNAME);
+  const staffSnap = await getDoc(staffRef);
+  if (!staffSnap.exists()) {
+    await setDoc(staffRef, {
+      id: DEFAULT_WAREHOUSE_TEST_USERNAME,
+      name: 'Karwan Picker (Test)',
+      username: DEFAULT_WAREHOUSE_TEST_USERNAME,
+      passwordHash: DEFAULT_WAREHOUSE_TEST_PASSWORD_HASH,
+      assignedZone: 'Erbil Central Aisle',
+      isActive: true,
+      ordersPackedCount: 0,
+      totalPackingSeconds: 0,
+      fastestPackingSeconds: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    createdStaff = true;
+  }
+
+  const driverRef = doc(db, 'drivers', 'driver1');
+  const driverSnap = await getDoc(driverRef);
+  if (!driverSnap.exists()) {
+    await setDoc(driverRef, {
+      id: 'driver1',
+      name: 'Soran Express (Test)',
+      phone: '0750 111 2233',
+      phoneNormalized: '9647501112233',
+      driverCode: 'driver1',
+      pin: '1234',
+      vehicle: 'Motorcycle · Erbil',
+      isActive: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    createdDriver = true;
+  }
+
+  const ownerAuthRef = doc(db, 'settings', 'ownerAuth');
+  const ownerAuthSnap = await getDoc(ownerAuthRef);
+  if (!ownerAuthSnap.exists()) {
+    await setDoc(ownerAuthRef, {
+      username: DEFAULT_OWNER_USERNAME,
+      salt: OWNER_AUTH_SALT,
+      updatedBy: actor.email || actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'adminConfig', 'ownerAuthSecret'), {
+      username: DEFAULT_OWNER_USERNAME,
+      salt: OWNER_AUTH_SALT,
+      passwordHash: DEFAULT_OWNER_PASSWORD_HASH,
+      updatedBy: actor.email || actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    initializedOwner = true;
+  }
+
+  return { createdStaff, createdDriver, initializedOwner };
+}
+
 
 

@@ -17,7 +17,7 @@ import {
   subscribeOneSignalPushChange,
 } from '../utils/oneSignalPush';
 
-const BROWSER_ALERTS_OPTIN_KEY = 'bazar_fresh_browser_alerts_optin_v1';
+const BROWSER_ALERTS_OPTIN_KEY = 'suppermart_browser_alerts_optin_v1';
 
 export type BrowserAlertStatus =
   | 'unsupported'

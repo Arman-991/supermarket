@@ -805,7 +805,7 @@ export function isSalaryWeekActive(
 export function generateUserReferralCode(uid: string): string {
   const clean = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const suffix = (clean.slice(-6) || 'ERBIL1').padStart(6, 'X');
-  return `SNAP-${suffix}`;
+  return `SM-${suffix}`;
 }
 
 export const buildReferralCodeForUser = generateUserReferralCode;

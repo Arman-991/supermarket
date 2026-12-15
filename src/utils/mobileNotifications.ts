@@ -116,7 +116,7 @@ export async function sendMobileNotification(
       badge: NOTIFICATION_BADGE,
       tag: tag || 'order-update',
       vibrate: [250, 100, 250],
-      data: { url, snapLocal: true },
+      data: { url, suppermartLocal: true },
     };
 
     await reg.showNotification(title, options);
@@ -172,7 +172,7 @@ export async function sendOrderDeliveredSwNotification(
             (payload.orderId
               ? `/?tab=orders&delivered=${encodeURIComponent(payload.orderId)}`
               : '/'),
-          snapLocal: true,
+          suppermartLocal: true,
         },
       };
       await reg.showNotification(fallback.title, options);

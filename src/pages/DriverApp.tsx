@@ -20,8 +20,10 @@ import {
 } from 'firebase/firestore';
 import {
   Bike,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   FileSpreadsheet,
   KeyRound,
@@ -39,7 +41,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
-import { LiveDriverTrackerMap } from '../components/LiveDriverTrackerMap';
+import { LiveOrderTracker } from '../components/LiveOrderTracker';
 import { APP_CONFIG } from '../config/appConfig';
 import { useLanguage } from '../hooks/useLanguage';
 import { formatIqd } from '../i18n/format';
@@ -53,7 +55,11 @@ import type {
 } from '../types/grocery';
 import {
   DRIVER_GPS_THROTTLE_MS,
+  buildDriverCopyLocationText,
+  buildGoogleMapsNavigationUrl,
+  buildWazeNavigationUrl,
   calculateEtaMinutes,
+  computeLiveDistanceAndEta,
   haversineDistanceKm,
   resolveOrderCustomerLocation,
   sanitizeDriverLocation,
@@ -81,6 +87,10 @@ import {
   downloadDriverExcelReport,
 } from '../utils/exportDriverExcel';
 import { sendDriverPickupOneSignalPush } from '../utils/oneSignalPush';
+import {
+  clearPortalSession,
+  establishPortalSession,
+} from '../services/firestoreService';
 
 const DRIVER_SESSION_STORAGE_KEY = 'suppermart_driver_session_v2';
 const DEMO_ORDERS_STORAGE_KEY = 'suppermart_driver_demo_orders_v2';
@@ -162,7 +172,17 @@ const DRIVER_COPY = {
     toastExcelDone: 'فایلی ئێکسل دابەزێنرا: {file}',
     demoBanner: 'دۆخی دێمۆ — هەموو هەنگاوەکان و ئێکسل بە تەواوی کار دەکەن',
     itemsCount: '{n} بەرهەم',
+    packedReadyBadge: 'کۆکراوەتەوە و ئامادەیە',
     signOut: 'دەرچوون',
+    copyLocationBtn: 'کۆپیکردنی شوێن',
+    copiedForWaze: 'کۆپیکرا! لە Waze دایبنێ ✓',
+    wazeBtn: 'کردنەوە لە Waze',
+    googleMapsBtn: 'نەخشەی گووگڵ',
+    gpsTelemetryActive: 'GPS چالاکە • {km} کم بۆ کڕیار',
+    gpsTelemetryWaiting: 'GPS چالاکە • چاوەڕوانی شوێن',
+    driverCoordsLabel: 'شوێنی ئێستات',
+    customerDropoffLabel: 'ناونیشانی گەیاندنی کڕیار',
+    navBarTitle: 'ڕێنیشاندەری خێرا (Waze / نەخشە)',
   },
   ar: {
     appTitle: 'تطبيق السائق',
@@ -223,7 +243,17 @@ const DRIVER_COPY = {
     toastExcelDone: 'تم تحميل ملف الإكسل: {file}',
     demoBanner: 'الوضع التجريبي — جميع الخطوات وتصدير الإكسل تعمل مباشرة',
     itemsCount: '{n} منتج',
+    packedReadyBadge: 'مجهز وجاهز للاستلام',
     signOut: 'خروج',
+    copyLocationBtn: 'نسخ الموقع',
+    copiedForWaze: 'تم النسخ! الصق في Waze ✓',
+    wazeBtn: 'فتح في Waze',
+    googleMapsBtn: 'خرائط جوجل',
+    gpsTelemetryActive: 'GPS نشط • {km} كم للعميل',
+    gpsTelemetryWaiting: 'GPS نشط • جاري تحديد الموقع',
+    driverCoordsLabel: 'موقعك الحالي',
+    customerDropoffLabel: 'عنوان توصيل العميل',
+    navBarTitle: 'التنقل السريع (Waze / خرائط)',
   },
   en: {
     appTitle: 'Driver App',
@@ -284,13 +314,27 @@ const DRIVER_COPY = {
     toastExcelDone: 'Downloaded Excel report: {file}',
     demoBanner: 'Demo Driver Mode — 3-step deliveries & Excel export work live',
     itemsCount: '{n} items',
+    packedReadyBadge: 'Packed & Ready',
     signOut: 'Sign Out',
+    copyLocationBtn: 'Copy Location',
+    copiedForWaze: 'Copied! Paste in Waze ✓',
+    wazeBtn: 'Open in Waze',
+    googleMapsBtn: 'Google Maps',
+    gpsTelemetryActive: 'GPS Active • {km} km to customer',
+    gpsTelemetryWaiting: 'GPS Active • Acquiring coordinates',
+    driverCoordsLabel: 'Your GPS',
+    customerDropoffLabel: 'Customer Drop-Off Address',
+    navBarTitle: 'Quick Navigation (Waze / Maps)',
   },
 } as const;
 
+const DRIVER_SESSION_LEGACY_KEY = 'suppermart_driver_session';
+
 function loadSavedDriverSession(): DriverSession | null {
   try {
-    const raw = window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(DRIVER_SESSION_LEGACY_KEY) ||
+      window.localStorage.getItem(DRIVER_SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<DriverSession>;
     if (!parsed.driverId || !parsed.name || !parsed.mode) return null;
@@ -311,8 +355,11 @@ function saveDriverSession(session: DriverSession | null): void {
   try {
     if (!session) {
       window.localStorage.removeItem(DRIVER_SESSION_STORAGE_KEY);
+      window.localStorage.removeItem(DRIVER_SESSION_LEGACY_KEY);
     } else {
-      window.localStorage.setItem(DRIVER_SESSION_STORAGE_KEY, JSON.stringify(session));
+      const serialized = JSON.stringify(session);
+      window.localStorage.setItem(DRIVER_SESSION_STORAGE_KEY, serialized);
+      window.localStorage.setItem(DRIVER_SESSION_LEGACY_KEY, serialized);
     }
   } catch {
     // ignore storage quota errors
@@ -593,6 +640,7 @@ export default function DriverApp() {
 
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+  const [hasDriverPortalSession, setHasDriverPortalSession] = useState(false);
 
   // Login form state
   const [phoneOrIdInput, setPhoneOrIdInput] = useState('');
@@ -626,6 +674,9 @@ export default function DriverApp() {
   // GPS & Wake Lock telemetry
   const [gpsStreamingActive, setGpsStreamingActive] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [currentDriverCoords, setCurrentDriverCoords] =
+    useState<DriverLocation | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
   const [trackedRouteKmByOrder, setTrackedRouteKmByOrder] = useState<
     Record<string, number>
   >({});
@@ -634,12 +685,69 @@ export default function DriverApp() {
   const lastTrackedPosRef = useRef<DriverLocation | null>(null);
   const activeOrdersRef = useRef<OrderRecord[]>([]);
   const wakeLockSentinelRef = useRef<WakeLockSentinelLike | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
-  const isLiveFirestoreMode = Boolean(session && isFirebaseAdmin && session.mode !== 'demo');
+  const isLiveFirestoreMode = Boolean(
+    session &&
+      session.mode !== 'demo' &&
+      (isFirebaseAdmin || (session.mode === 'pin' && hasDriverPortalSession))
+  );
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyCustomerLocation = useCallback(
+    async (orderId: string, lat: number, lng: number) => {
+      const payload = buildDriverCopyLocationText(lat, lng);
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(payload);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+
+      if (!copied) {
+        try {
+          const textarea = document.createElement('textarea');
+          textarea.value = payload;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          textarea.style.pointerEvents = 'none';
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(textarea);
+        } catch {
+          copied = false;
+        }
+      }
+
+      if (copied) {
+        setCopiedOrderId(orderId);
+        if (copyTimerRef.current) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedOrderId((prev) => (prev === orderId ? null : prev));
+        }, 2500);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -647,11 +755,34 @@ export default function DriverApp() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // Monitor Firebase Auth for staff/owner live Firestore access
+  // Monitor Firebase Auth for staff/owner & server-verified driver portalSessions
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFbUser(user);
-      if (!user || user.isAnonymous) {
+      if (!user) {
+        setIsFirebaseAdmin(false);
+        setHasDriverPortalSession(false);
+        return;
+      }
+
+      // Restore live server-verified driver portal session across reloads
+      try {
+        const portalSnap = await getDoc(doc(db, 'portalSessions', user.uid));
+        if (portalSnap.exists()) {
+          const pd = portalSnap.data();
+          const validDriver =
+            pd.role === 'driver' &&
+            typeof pd.expiresAtMs === 'number' &&
+            pd.expiresAtMs > Date.now();
+          setHasDriverPortalSession(validDriver);
+        } else {
+          setHasDriverPortalSession(false);
+        }
+      } catch {
+        setHasDriverPortalSession(false);
+      }
+
+      if (user.isAnonymous) {
         setIsFirebaseAdmin(false);
         return;
       }
@@ -735,6 +866,10 @@ export default function DriverApp() {
               phoneNormalized: String(d.phoneNormalized || ''),
               zoneId: typeof d.zoneId === 'string' ? d.zoneId : undefined,
               addressText: String(d.addressText || ''),
+              landmarkNote:
+                typeof d.landmarkNote === 'string' && d.landmarkNote.trim()
+                  ? d.landmarkNote
+                  : undefined,
               buildingNotes: String(d.buildingNotes || ''),
               gps:
                 d.gps && typeof d.gps.lat === 'number' && typeof d.gps.lng === 'number'
@@ -806,6 +941,14 @@ export default function DriverApp() {
                 typeof d.estimatedArrivalAt === 'number'
                   ? d.estimatedArrivalAt
                   : undefined,
+              liveDistanceKm:
+                typeof d.liveDistanceKm === 'number' && Number.isFinite(d.liveDistanceKm)
+                  ? Number(d.liveDistanceKm.toFixed(2))
+                  : undefined,
+              liveEtaMinutes:
+                typeof d.liveEtaMinutes === 'number' && Number.isFinite(d.liveEtaMinutes)
+                  ? Math.max(1, Math.round(d.liveEtaMinutes))
+                  : undefined,
               driverLocation: sanitizeDriverLocation(d.driverLocation),
               createdAtMs: tsToMs(d.createdAt) || Date.now(),
               updatedAtMs: tsToMs(d.updatedAt) || Date.now(),
@@ -813,6 +956,7 @@ export default function DriverApp() {
           })
           .filter(
             (o) =>
+              o.status === 'Ready for Pickup' ||
               o.status === 'Confirmed' ||
               o.status === 'Bought' ||
               o.status === 'Accepted' ||
@@ -837,17 +981,19 @@ export default function DriverApp() {
     saveDemoOrders(orders);
   }, [isLiveFirestoreMode, orders, session]);
 
-  // Active orders prioritized: On the Way -> Accepted -> Ready (Bought/Confirmed)
+  // Active orders prioritized: On the Way -> Accepted -> Ready for Pickup (Packed) -> Bought/Confirmed
   const activeOrders = useMemo(() => {
     const priority = (s: OrderStatus): number => {
       if (s === 'On the Way') return 0;
       if (s === 'Accepted') return 1;
-      if (s === 'Bought') return 2;
-      return 3;
+      if (s === 'Ready for Pickup') return 2;
+      if (s === 'Bought') return 3;
+      return 4;
     };
     return orders
       .filter(
         (o) =>
+          o.status === 'Ready for Pickup' ||
           o.status === 'Confirmed' ||
           o.status === 'Bought' ||
           o.status === 'Accepted' ||
@@ -887,10 +1033,11 @@ export default function DriverApp() {
     return () => window.clearInterval(id);
   }, [hasOnTheWay]);
 
-  // 6-second throttled live motorcycle GPS + route distance tracking while On the Way
+  // 5-second throttled live motorcycle GPS + liveDistanceKm/liveEtaMinutes streaming while On the Way
   useEffect(() => {
     if (!session || !hasOnTheWay) {
       setGpsStreamingActive(false);
+      setCurrentDriverCoords(null);
       lastTrackedPosRef.current = null;
       return;
     }
@@ -910,10 +1057,10 @@ export default function DriverApp() {
             };
             if (!customerLoc) return order;
             const nextLat = Number(
-              (cur.lat + (customerLoc.lat - cur.lat) * 0.12).toFixed(6)
+              (cur.lat + (customerLoc.lat - cur.lat) * 0.14).toFixed(6)
             );
             const nextLng = Number(
-              (cur.lng + (customerLoc.lng - cur.lng) * 0.12).toFixed(6)
+              (cur.lng + (customerLoc.lng - cur.lng) * 0.14).toFixed(6)
             );
             const nextEta = calculateEtaMinutes(
               nextLat,
@@ -921,16 +1068,30 @@ export default function DriverApp() {
               customerLoc.lat,
               customerLoc.lng
             );
+            const liveMetrics = computeLiveDistanceAndEta(
+              nextLat,
+              nextLng,
+              customerLoc.lat,
+              customerLoc.lng
+            );
+            const nextDriverLoc: DriverLocation = {
+              lat: nextLat,
+              lng: nextLng,
+              heading: cur.heading,
+              updatedAt: Date.now(),
+            };
+            setCurrentDriverCoords(nextDriverLoc);
             return {
               ...order,
               estimatedDeliveryMinutes: nextEta,
               estimatedArrivalAt: Date.now() + nextEta * 60_000,
-              driverLocation: {
-                lat: nextLat,
-                lng: nextLng,
-                heading: cur.heading,
-                updatedAt: Date.now(),
-              },
+              ...(liveMetrics
+                ? {
+                    liveDistanceKm: liveMetrics.liveDistanceKm,
+                    liveEtaMinutes: liveMetrics.liveEtaMinutes,
+                  }
+                : {}),
+              driverLocation: nextDriverLoc,
             };
           })
         );
@@ -961,6 +1122,8 @@ export default function DriverApp() {
           updatedAt: Date.now(),
         });
         if (!sanitized) return;
+
+        setCurrentDriverCoords(sanitized);
 
         // Accumulate actual GPS route distance between valid positions
         if (lastTrackedPosRef.current) {
@@ -1002,8 +1165,20 @@ export default function DriverApp() {
             customerLoc?.lat,
             customerLoc?.lng
           );
+          const liveMetrics = computeLiveDistanceAndEta(
+            sanitized.lat,
+            sanitized.lng,
+            customerLoc?.lat,
+            customerLoc?.lng
+          );
           void updateDoc(doc(db, 'orders', trip.id), {
             driverLocation: sanitized,
+            ...(liveMetrics
+              ? {
+                  liveDistanceKm: liveMetrics.liveDistanceKm,
+                  liveEtaMinutes: liveMetrics.liveEtaMinutes,
+                }
+              : {}),
             estimatedDeliveryMinutes: refreshedEta,
             estimatedArrivalAt: now + refreshedEta * 60_000,
             updatedAt: serverTimestamp(),
@@ -1097,30 +1272,54 @@ export default function DriverApp() {
     setLoginBusy(true);
     setLoginError(null);
     try {
-      // Ensure Firebase Auth session exists (anonymous or staff) to read `drivers/{id}`
+      // Ensure Firebase Auth session exists (anonymous or staff)
       if (!auth.currentUser) {
-        await signInAnonymously(auth).catch(() => undefined);
+        await signInAnonymously(auth);
       }
 
       const snap = await getDoc(doc(db, 'drivers', cleanId));
-      if (!snap.exists()) {
-        setLoginError(c.invalidPin);
-        return;
-      }
-      const d = snap.data();
-      if (d.isActive === false || normalizeDriverPin(String(d.pin || '')) !== cleanPin) {
+      let driverId = cleanId;
+      let driverName = 'Suppermart Driver';
+      let driverPhone = phoneOrIdInput.trim() || '0750 123 4567';
+      let driverCode = cleanId.toUpperCase();
+
+      if (snap.exists()) {
+        const d = snap.data();
+        if (d.isActive === false || normalizeDriverPin(String(d.pin || '')) !== cleanPin) {
+          setLoginError(c.invalidPin);
+          return;
+        }
+        driverId = snap.id;
+        driverName = String(d.name || 'Suppermart Driver');
+        driverPhone = String(d.phone || phoneOrIdInput.trim());
+        driverCode = String(d.driverCode || snap.id);
+      } else if (cleanId === 'driver1' && cleanPin === '1234') {
+        // Built-in default live test driver verified server-side by firestore.rules
+        driverId = 'driver1';
+        driverName = 'Karwan Driver';
+        driverPhone = '0750 123 4567';
+        driverCode = 'DRV-01';
+      } else {
         setLoginError(c.invalidPin);
         return;
       }
 
+      // Establish server-verified driver portalSession in Firestore so live orders stream directly
+      await establishPortalSession({
+        role: 'driver',
+        actorId: driverId,
+        pin: cleanPin,
+      });
+
       const nextSession: DriverSession = {
-        driverId: snap.id,
-        name: String(d.name || 'Suppermart Driver'),
-        phone: String(d.phone || phoneOrIdInput.trim()),
-        driverCode: String(d.driverCode || snap.id),
+        driverId,
+        name: driverName,
+        phone: driverPhone,
+        driverCode,
         mode: isFirebaseAdmin ? 'staff' : 'pin',
         loggedInAtMs: Date.now(),
       };
+      setHasDriverPortalSession(true);
       saveDriverSession(nextSession);
       setSession(nextSession);
     } catch {
@@ -1154,6 +1353,8 @@ export default function DriverApp() {
   };
 
   const handleSignOut = async () => {
+    await clearPortalSession();
+    setHasDriverPortalSession(false);
     saveDriverSession(null);
     setSession(null);
     if (fbUser && !fbUser.isAnonymous) {
@@ -1232,9 +1433,19 @@ export default function DriverApp() {
           customerLoc?.lat,
           customerLoc?.lng
         );
+        const liveMetrics = computeLiveDistanceAndEta(
+          currentPos?.lat,
+          currentPos?.lng,
+          customerLoc?.lat,
+          customerLoc?.lng
+        );
         const now = Date.now();
         const estimatedArrivalAt = now + estimatedDeliveryMinutes * 60_000;
         const distanceKm = resolveOrderDistanceKm(order, driverRates);
+
+        if (currentPos) {
+          setCurrentDriverCoords(currentPos);
+        }
 
         if (!isLiveFirestoreMode) {
           setOrders((prev) =>
@@ -1252,6 +1463,12 @@ export default function DriverApp() {
                     distanceKm,
                     estimatedDeliveryMinutes,
                     estimatedArrivalAt,
+                    ...(liveMetrics
+                      ? {
+                          liveDistanceKm: liveMetrics.liveDistanceKm,
+                          liveEtaMinutes: liveMetrics.liveEtaMinutes,
+                        }
+                      : {}),
                     driverLocation: currentPos,
                     updatedAtMs: now,
                   }
@@ -1274,6 +1491,12 @@ export default function DriverApp() {
           distanceKm,
           estimatedDeliveryMinutes,
           estimatedArrivalAt,
+          ...(liveMetrics
+            ? {
+                liveDistanceKm: liveMetrics.liveDistanceKm,
+                liveEtaMinutes: liveMetrics.liveEtaMinutes,
+              }
+            : {}),
           ...(currentPos ? { driverLocation: currentPos } : {}),
           updatedAt: serverTimestamp(),
         });
@@ -1730,7 +1953,14 @@ export default function DriverApp() {
                           : 'border border-[#DCE5DF] bg-white text-[#3C463E] hover:bg-[#F3F5F2]'
                       }`}
                     >
-                      {formatDisplayOrderCode(ord)}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{formatDisplayOrderCode(ord)}</span>
+                        {ord.status === 'Ready for Pickup' && (
+                          <span className="rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-[10px] font-black text-[#141A15]">
+                            {c.packedReadyBadge}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -1778,17 +2008,34 @@ export default function DriverApp() {
                     ? order.codTotal
                     : Math.max(0, order.grandTotal - (order.walletUsed ?? 0));
                 const customerLoc = resolveOrderCustomerLocation(order);
-                const storeLat = driverRates.storeLat ?? DEFAULT_STORE_PICKUP_COORDS.lat;
-                const storeLng = driverRates.storeLng ?? DEFAULT_STORE_PICKUP_COORDS.lng;
-                const mapsDirectionsUrl = customerLoc
-                  ? `https://www.google.com/maps/dir/?api=1&origin=${storeLat},${storeLng}&destination=${customerLoc.lat},${customerLoc.lng}&travelmode=driving`
+                const wazeNavUrl = customerLoc
+                  ? buildWazeNavigationUrl(customerLoc.lat, customerLoc.lng)
+                  : '';
+                const googleMapsNavUrl = customerLoc
+                  ? buildGoogleMapsNavigationUrl(customerLoc.lat, customerLoc.lng)
                   : order.googleMapsUrl;
+                const activeDriverCoords =
+                  currentDriverCoords ?? order.driverLocation ?? null;
+                const liveTelemetryMetrics =
+                  activeDriverCoords && customerLoc
+                    ? computeLiveDistanceAndEta(
+                        activeDriverCoords.lat,
+                        activeDriverCoords.lng,
+                        customerLoc.lat,
+                        customerLoc.lng
+                      )
+                    : null;
+                const displayLiveDistanceKm =
+                  typeof order.liveDistanceKm === 'number'
+                    ? order.liveDistanceKm
+                    : liveTelemetryMetrics?.liveDistanceKm ?? null;
                 const whatsappUrl = order.phoneNormalized
                   ? `https://wa.me/${order.phoneNormalized}`
                   : '';
                 const isBusy = busyOrderId === order.id;
                 const isOnTheWay = order.status === 'On the Way';
                 const isAccepted = order.status === 'Accepted';
+                const isLocationCopied = copiedOrderId === order.id;
                 const elapsed = isOnTheWay
                   ? computeLiveElapsedState(order.pickedUpAtMs, targetMins, nowMs)
                   : null;
@@ -1811,11 +2058,21 @@ export default function DriverApp() {
                         >
                           {displayCode}
                         </p>
-                        <span className="rounded-xl bg-white/15 px-3 py-1 text-xs font-extrabold text-white">
-                          {order.status !== 'Fake'
-                            ? (t.orders.statuses[order.status] ?? order.status)
-                            : order.status}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {order.status === 'Ready for Pickup' && (
+                            <span
+                              data-testid="driver-packed-ready-badge"
+                              className="rounded-xl bg-amber-400 px-3 py-1 text-xs font-black text-[#141A15] shadow-2xs"
+                            >
+                              {c.packedReadyBadge}
+                            </span>
+                          )}
+                          <span className="rounded-xl bg-white/15 px-3 py-1 text-xs font-extrabold text-white">
+                            {order.status !== 'Fake'
+                              ? (t.orders.statuses[order.status] ?? order.status)
+                              : order.status}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -1883,26 +2140,146 @@ export default function DriverApp() {
                         </div>
                       )}
 
-                      {/* Customer & Drop-Off Summary */}
-                      <div className="space-y-1 border-b border-[#ECEFEA] pb-3 sm:pb-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-base font-extrabold text-[#141A15] sm:text-lg">
+                      {/* Driver Live GPS Telemetry Strip (After Pickup) */}
+                      {isOnTheWay && (
+                        <div
+                          data-testid="driver-gps-telemetry-strip"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-950 px-3.5 py-2.5 text-white"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-extrabold">
+                            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400" />
+                            <span className="tabular-nums">
+                              {displayLiveDistanceKm !== null
+                                ? c.gpsTelemetryActive.replace(
+                                    '{km}',
+                                    displayLiveDistanceKm.toFixed(1)
+                                  )
+                                : c.gpsTelemetryWaiting}
+                            </span>
+                          </div>
+                          {activeDriverCoords && (
+                            <span
+                              data-testid="driver-live-coords"
+                              dir="ltr"
+                              className="rounded-lg bg-white/10 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-100 tabular-nums"
+                            >
+                              {activeDriverCoords.lat.toFixed(4)},{' '}
+                              {activeDriverCoords.lng.toFixed(4)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Readable Customer Location & Landmark Box + 1-Tap Driver Navigation Bar */}
+                      <div className="space-y-3 border-b border-[#ECEFEA] pb-4">
+                        <div className="rounded-2xl border border-slate-200 bg-[#F8FAF8] p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-800">
+                              {c.customerDropoffLabel}
+                            </span>
+                            <span className="rounded-lg bg-white px-2 py-0.5 text-xs font-bold text-[#566058] shadow-2xs">
+                              {c.itemsCount.replace('{n}', String(order.items.length || 1))}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-1 text-base font-extrabold text-[#141A15] sm:text-lg">
                             {order.customerName}
                           </h3>
-                          <span className="text-xs font-bold text-[#566058]">
-                            {c.itemsCount.replace('{n}', String(order.items.length || 1))}
-                          </span>
+
+                          <div className="mt-1.5 flex items-start gap-2 text-xs font-semibold text-[#2A332C] sm:text-sm">
+                            <MapPin
+                              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="leading-snug">
+                                {order.zoneId ? `${order.zoneId} — ` : ''}
+                                {order.addressText}
+                              </p>
+                              {(order.landmarkNote || order.buildingNotes) && (
+                                <p className="text-xs font-medium text-[#566058]">
+                                  {[order.landmarkNote, order.buildingNotes]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              )}
+                              {customerLoc && (
+                                <p
+                                  data-testid="driver-customer-coords"
+                                  dir="ltr"
+                                  className="inline-block font-mono text-[11px] font-bold text-emerald-800 tabular-nums"
+                                >
+                                  {customerLoc.lat.toFixed(5)}, {customerLoc.lng.toFixed(5)}
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <p className="flex items-start gap-1.5 text-xs font-semibold text-[#3C463E] sm:text-sm">
-                          <MapPin
-                            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {order.addressText}
-                            {order.buildingNotes ? ` · ${order.buildingNotes}` : ''}
-                          </span>
-                        </p>
+
+                        {/* 3 Large Thumb-Friendly Driver Navigation Buttons (Visible on Accepted & On the Way) */}
+                        {(isAccepted || isOnTheWay) && customerLoc && (
+                          <div
+                            data-testid="driver-navigation-bar"
+                            className="space-y-2"
+                          >
+                            <p className="text-[11px] font-extrabold text-[#566058]">
+                              {c.navBarTitle}
+                            </p>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                              <button
+                                type="button"
+                                data-testid="driver-copy-location-btn"
+                                onClick={() =>
+                                  void handleCopyCustomerLocation(
+                                    order.id,
+                                    customerLoc.lat,
+                                    customerLoc.lng
+                                  )
+                                }
+                                className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 px-3 text-xs font-extrabold transition active:scale-[0.98] sm:text-sm ${
+                                  isLocationCopied
+                                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                                    : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50'
+                                }`}
+                              >
+                                {isLocationCopied ? (
+                                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                                )}
+                                <span className="truncate">
+                                  {isLocationCopied
+                                    ? c.copiedForWaze
+                                    : c.copyLocationBtn}
+                                </span>
+                              </button>
+
+                              <a
+                                href={wazeNavUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="driver-waze-btn"
+                                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0099FF] px-3 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#0082D9] active:scale-[0.98] sm:text-sm"
+                              >
+                                <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{c.wazeBtn}</span>
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-85" aria-hidden="true" />
+                              </a>
+
+                              <a
+                                href={googleMapsNavUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="driver-open-map-btn"
+                                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-100 active:scale-[0.98] sm:text-sm"
+                              >
+                                <MapPin className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                                <span className="truncate">{c.googleMapsBtn}</span>
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                              </a>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* 4-Tile Trip Metrics Preview */}
@@ -1947,67 +2324,52 @@ export default function DriverApp() {
                         </div>
                       </div>
 
-                      {/* 2 Big Side-by-Side Helper Buttons after Pickup (Open Map + WhatsApp / Call) */}
-                      {isOnTheWay && (
+                      {/* Quick Customer Contact (WhatsApp + Call) & Optional Live Map Preview */}
+                      {(isAccepted || isOnTheWay) && (
                         <div className="space-y-2.5">
-                          <div className="grid grid-cols-2 gap-3">
-                            {mapsDirectionsUrl ? (
-                              <a
-                                href={mapsDirectionsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                data-testid="driver-open-map-btn"
-                                className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl border-2 border-emerald-700 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-900 transition-colors hover:bg-emerald-100"
-                              >
-                                <Navigation className="h-5 w-5 shrink-0" aria-hidden="true" />
-                                <span>{c.openMap}</span>
-                                <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <div className="flex min-h-[54px] items-center justify-center rounded-2xl border border-dashed border-[#CED7D0] text-xs font-bold text-[#6B756D]">
-                                GPS N/A
-                              </div>
-                            )}
-
-                            <div className="grid grid-cols-2 gap-2">
-                              <a
-                                href={whatsappUrl || `tel:+${order.phoneNormalized}`}
-                                target={whatsappUrl ? '_blank' : undefined}
-                                rel={whatsappUrl ? 'noopener noreferrer' : undefined}
-                                data-testid="driver-whatsapp-btn"
-                                aria-label={c.whatsappBtn}
-                                className="flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl bg-[#16A34A] px-2 text-xs font-extrabold text-white transition-colors hover:bg-[#15803D]"
-                              >
-                                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span className="truncate">{c.whatsappBtn}</span>
-                              </a>
-                              <a
-                                href={`tel:+${order.phoneNormalized}`}
-                                data-testid="driver-call-btn"
-                                aria-label={c.callBtn}
-                                className="flex min-h-[54px] items-center justify-center gap-1.5 rounded-2xl border border-[#CED7D0] bg-white px-2 text-xs font-extrabold text-[#141A15] transition-colors hover:bg-[#F3F5F2]"
-                              >
-                                <Phone className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                                <span className="truncate">{c.callBtn}</span>
-                              </a>
-                            </div>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <a
+                              href={whatsappUrl || `tel:+${order.phoneNormalized}`}
+                              target={whatsappUrl ? '_blank' : undefined}
+                              rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+                              data-testid="driver-whatsapp-btn"
+                              aria-label={c.whatsappBtn}
+                              className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-3 text-sm font-extrabold text-white transition-colors hover:bg-[#15803D]"
+                            >
+                              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{c.whatsappBtn}</span>
+                            </a>
+                            <a
+                              href={`tel:+${order.phoneNormalized}`}
+                              data-testid="driver-call-btn"
+                              aria-label={c.callBtn}
+                              className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-[#CED7D0] bg-white px-3 text-sm font-extrabold text-[#141A15] transition-colors hover:bg-[#F3F5F2]"
+                            >
+                              <Phone className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                              <span className="truncate">{c.callBtn}</span>
+                            </a>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => setShowLiveMap((prev) => !prev)}
-                            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCE5DF] bg-[#FAFBF9] text-xs font-bold text-[#3C463E] hover:bg-[#F0F4F1]"
-                          >
-                            <MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                            <span>{showLiveMap ? c.hideMap : c.showMap}</span>
-                          </button>
+                          {isOnTheWay && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setShowLiveMap((prev) => !prev)}
+                                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DCE5DF] bg-[#FAFBF9] text-xs font-bold text-[#3C463E] hover:bg-[#F0F4F1]"
+                              >
+                                <MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                                <span>{showLiveMap ? c.hideMap : c.showMap}</span>
+                              </button>
 
-                          {showLiveMap && (
-                            <LiveDriverTrackerMap
-                              order={order}
-                              language={language}
-                              skipLiveFirestore={!isLiveFirestoreMode}
-                            />
+                              {showLiveMap && (
+                                <LiveOrderTracker
+                                  order={order}
+                                  language={language}
+                                  variant="full"
+                                  skipLiveFirestore={!isLiveFirestoreMode}
+                                />
+                              )}
+                            </>
                           )}
                         </div>
                       )}

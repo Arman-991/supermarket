@@ -274,99 +274,99 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
 > = {
   grocery: {
     ku: {
-      title: '🛒 پێداویستییەکانت گەیشتن! — snap market',
+      title: '🛒 پێداویستییەکانت گەیشتن! — Suppermart',
       closing: 'عافیەتتان بێت و سوپاس بۆ کڕینەکەت!',
     },
     ar: {
-      title: '🛒 وصلت مقاضي بيتك! — snap market',
+      title: '🛒 وصلت مقاضي بيتك! — Suppermart',
       closing: 'بالعافية وشكراً لتسوقك معنا!',
     },
     en: {
-      title: '🛒 Your Groceries Arrived! — snap market',
+      title: '🛒 Your Groceries Arrived! — Suppermart',
       closing: 'Fresh at your door — thank you for shopping with us!',
     },
   },
   'food-restaurants': {
     ku: {
-      title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — snap market',
+      title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — Suppermart',
       closing: 'نۆشی گیانتان بێت!',
     },
     ar: {
-      title: '🍽️ وصل طلبك الساخن! — snap market',
+      title: '🍽️ وصل طلبك الساخن! — Suppermart',
       closing: 'بالعافية وصحتين!',
     },
     en: {
-      title: '🍽️ Your Food Has Arrived! — snap market',
+      title: '🍽️ Your Food Has Arrived! — Suppermart',
       closing: 'Enjoy your meal!',
     },
   },
   clothes: {
     ku: {
-      title: '👕 جلوبەرگەکەت گەیشت! — snap market',
+      title: '👕 جلوبەرگەکەت گەیشت! — Suppermart',
       closing: 'پیرۆزت بێت و بە خۆشی لەبەری بکەیت!',
     },
     ar: {
-      title: '👕 وصلت ملابسك! — snap market',
+      title: '👕 وصلت ملابسك! — Suppermart',
       closing: 'ملبوس العافية وتتهنى بها!',
     },
     en: {
-      title: '👕 Your Clothes Have Arrived! — snap market',
+      title: '👕 Your Clothes Have Arrived! — Suppermart',
       closing: 'Wear it in style!',
     },
   },
   cosmetics: {
     ku: {
-      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — snap market',
+      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — Suppermart',
       closing: 'بە خۆشی بەکاریبهێنە و هەمیشە گەشاوە بیت!',
     },
     ar: {
-      title: '✨ وصلت مستحضرات التجميل! — snap market',
+      title: '✨ وصلت مستحضرات التجميل! — Suppermart',
       closing: 'تتهنى بها وبالتألق الدائم!',
     },
     en: {
-      title: '✨ Your Beauty Order Arrived! — snap market',
+      title: '✨ Your Beauty Order Arrived! — Suppermart',
       closing: 'Enjoy your glow!',
     },
   },
   home: {
     ku: {
-      title: '🏠 کەلوپەلی ماڵەکەت گەیشت! — snap market',
+      title: '🏠 کەلوپەلی ماڵەکەت گەیشت! — Suppermart',
       closing: 'ماڵتان ئاوەدان بێت و بە خۆشی بەکاریبهێنن!',
     },
     ar: {
-      title: '🏠 وصلت مستلزمات منزلك! — snap market',
+      title: '🏠 وصلت مستلزمات منزلك! — Suppermart',
       closing: 'بيتكم عامر وتتهنون بها!',
     },
     en: {
-      title: '🏠 Your Home Order Arrived! — snap market',
+      title: '🏠 Your Home Order Arrived! — Suppermart',
       closing: 'Enjoy your upgraded home!',
     },
   },
   electronics: {
     ku: {
-      title: '📱 ئامێرە ئەلیکترۆنییەکەت گەیشت! — snap market',
+      title: '📱 ئامێرە ئەلیکترۆنییەکەت گەیشت! — Suppermart',
       closing: 'پیرۆزت بێت و بە خۆشی بەکاریبهێنیت!',
     },
     ar: {
-      title: '📱 وصل طلبك الإلكتروني! — snap market',
+      title: '📱 وصل طلبك الإلكتروني! — Suppermart',
       closing: 'مبروك وتتهنى باستخدامه!',
     },
     en: {
-      title: '📱 Your Tech Order Arrived! — snap market',
+      title: '📱 Your Tech Order Arrived! — Suppermart',
       closing: 'Enjoy your new gear!',
     },
   },
   mixed: {
     ku: {
-      title: '🎉 داواکارییەکەت گەیشت! — snap market',
+      title: '🎉 داواکارییەکەت گەیشت! — Suppermart',
       closing: 'بە خۆشی بەکاریبهێنیت و سوپاس بۆ متمانەکەت!',
     },
     ar: {
-      title: '🎉 وصل طلبك! — snap market',
+      title: '🎉 وصل طلبك! — Suppermart',
       closing: 'تتهنى بها وشكراً لثقتك بنا!',
     },
     en: {
-      title: '🎉 Your Order Has Arrived! — snap market',
+      title: '🎉 Your Order Has Arrived! — Suppermart',
       closing: 'Enjoy your purchase!',
     },
   },
@@ -405,7 +405,7 @@ export function buildDepartmentDeliveredMessage(params: {
     ? rawDept
     : 'mixed';
   const tpl = DEPT_DELIVERED_TEMPLATES[deptKey][lang];
-  const headline = tpl.title.replace(/\s*—\s*snap market\s*$/i, '').trim();
+  const headline = tpl.title.replace(/\s*—\s*(?:Suppermart|snap market)\s*$/i, '').trim();
   const orderId = (params.orderId || '').trim();
   const savingsNum = Math.max(0, Math.round(Number(params.savings || 0)));
   const savings = savingsNum.toLocaleString('en-US');

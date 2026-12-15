@@ -13,7 +13,8 @@ import {
   syncDocumentThemeColor,
 } from '../utils/themeColor';
 
-const LANGUAGE_STORAGE_KEY = 'bazar_fresh_lang_v2';
+const LANGUAGE_STORAGE_KEY = 'suppermart_lang_v2';
+const LEGACY_LANGUAGE_STORAGE_KEY = 'bazar_fresh_lang_v2';
 const BRANDING_CACHE_KEY = 'suppermart_branding_v1';
 const SPLASH_THEME_COLOR = '#0B8B4E';
 
@@ -35,7 +36,9 @@ function readCachedSplashVideoUrl(): string {
 function readInitialLanguage(): Language {
   if (typeof window === 'undefined') return 'ku';
   try {
-    const raw = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(LANGUAGE_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_LANGUAGE_STORAGE_KEY);
     if (raw === 'ku' || raw === 'ar' || raw === 'en') return raw;
     if (raw === 'ckb') return 'ku';
   } catch {

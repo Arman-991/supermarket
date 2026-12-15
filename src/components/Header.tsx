@@ -24,11 +24,8 @@ import type {
 } from '../types/grocery';
 import { buildDepartmentDeliveredMessage } from '../utils/departmentsLogic';
 import { TOP_HEADER_BASKET_ID } from '../utils/flyToBasket';
-import {
-  createSecretTapTracker,
-  navigateAppRoute,
-} from '../utils/secretAdminUnlock';
 import { getDepartmentHeaderGradientClass } from '../utils/themeColor';
+import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
 import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 
 interface HeaderProps {
@@ -103,11 +100,10 @@ export function Header({
 
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
   const langContainerRef = useRef<HTMLDivElement | null>(null);
-  const logoTapTrackerRef = useRef(createSecretTapTracker(5, 3000));
+  const { tapHint, handleSecretLogoTap } = useSecretLogoTap(10, 3000);
 
   const handleLogoTap = () => {
-    if (logoTapTrackerRef.current.recordTap()) {
-      navigateAppRoute('/admin');
+    if (handleSecretLogoTap()) {
       return;
     }
     onSelectMarket();
@@ -196,41 +192,52 @@ export function Header({
             </button>
           )}
 
-          <button
-            type="button"
-            data-testid="header-brand-logo"
-            aria-label={brandLabel}
-            onClick={handleLogoTap}
-            className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 overflow-hidden text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex-initial"
-          >
-            {!logoFailed &&
-            logoUrl?.trim() &&
-            !logoUrl.includes('snap-logo') &&
-            logoUrl !== APP_CONFIG.logoUrl ? (
-              <img
-                src={logoUrl}
-                alt={brandLabel}
-                onError={() => {
-                  if (!logoFailed) setLogoFailed(true);
-                }}
-                className="h-8 w-auto max-w-[165px] shrink-0 rounded-lg object-contain select-none sm:h-9"
-              />
-            ) : (
-              <BrandWordmarkLogo
-                src={logoTextUrl}
-                className="ring-1 ring-white/25 shadow-2xs"
-                fallbackClassName="text-white"
-              />
-            )}
-            {departmentTitle && (
+          <div className="relative flex min-w-0 flex-1 items-center md:flex-initial">
+            <button
+              type="button"
+              data-testid="header-brand-logo"
+              aria-label={brandLabel}
+              onClick={handleLogoTap}
+              className="flex min-h-[40px] min-w-0 flex-1 select-none touch-manipulation items-center gap-2 overflow-hidden text-start transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:flex-initial"
+            >
+              {!logoFailed &&
+              logoUrl?.trim() &&
+              !logoUrl.includes('snap-logo') &&
+              logoUrl !== APP_CONFIG.logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={brandLabel}
+                  onError={() => {
+                    if (!logoFailed) setLogoFailed(true);
+                  }}
+                  className="h-8 w-auto max-w-[165px] shrink-0 rounded-lg object-contain select-none sm:h-9"
+                />
+              ) : (
+                <BrandWordmarkLogo
+                  src={logoTextUrl}
+                  className="ring-1 ring-white/25 shadow-2xs"
+                  fallbackClassName="text-white"
+                />
+              )}
+              {departmentTitle && (
+                <span
+                  data-testid="header-department-title"
+                  className="truncate border-s border-white/25 ps-2 font-display text-[13px] font-extrabold tracking-tight text-white/95 sm:text-sm"
+                >
+                  {departmentTitle}
+                </span>
+              )}
+            </button>
+            {tapHint && (
               <span
-                data-testid="header-department-title"
-                className="truncate border-s border-white/25 ps-2 font-display text-[13px] font-extrabold tracking-tight text-white/95 sm:text-sm"
+                data-testid="logo-secret-tap-hint"
+                dir="ltr"
+                className="pointer-events-none absolute -bottom-5 start-1 z-50 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm backdrop-blur-xs tabular-nums"
               >
-                {departmentTitle}
+                {tapHint}
               </span>
             )}
-          </button>
+          </div>
         </div>
 
         {/* CENTER (Tablet & Desktop): Wide Live Search Bar */}

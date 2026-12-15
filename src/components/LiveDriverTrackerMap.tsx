@@ -235,7 +235,7 @@ export function LiveDriverTrackerMap({
       }).addTo(mapInstance);
 
       const customerIcon = L.divIcon({
-        className: 'snap-customer-dest-pin',
+        className: 'suppermart-customer-dest-pin',
         html: buildCustomerPinHtml(copy.yourLocation),
         iconSize: [0, 0],
         iconAnchor: [0, 0],
@@ -283,7 +283,7 @@ export function LiveDriverTrackerMap({
     marker.setLatLng([customerCoords.lat, customerCoords.lng]);
     marker.setIcon(
       L.divIcon({
-        className: 'snap-customer-dest-pin',
+        className: 'suppermart-customer-dest-pin',
         html: buildCustomerPinHtml(copy.yourLocation),
         iconSize: [0, 0],
         iconAnchor: [0, 0],
@@ -320,7 +320,7 @@ export function LiveDriverTrackerMap({
 
     if (!driverMarkerRef.current) {
       const motoIcon = L.divIcon({
-        className: 'snap-driver-moto-icon',
+        className: 'suppermart-driver-moto-icon',
         html: buildMotorcycleMarkerHtml(copy.driverLocationLabel),
         iconSize: [0, 0],
         iconAnchor: [0, 0],
@@ -422,7 +422,7 @@ export function LiveDriverTrackerMap({
       {/* Live Motorcycle Leaflet Map */}
       <div
         data-testid={`live-driver-map-${order.id}`}
-        className="snap-live-driver-map relative h-60 w-full overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/60"
+        className="suppermart-live-driver-map relative h-60 w-full overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/60"
       >
         <div ref={containerRef} className="z-0 h-full w-full" />
 

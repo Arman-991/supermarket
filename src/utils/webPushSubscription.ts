@@ -6,7 +6,7 @@ import type {
 } from '../types/grocery';
 import { buildDepartmentDeliveredMessage } from './departmentsLogic';
 
-const PUSH_SUBSCRIPTION_STORAGE_KEY = 'snap_market_web_push_subscription_v1';
+const PUSH_SUBSCRIPTION_STORAGE_KEY = 'suppermart_web_push_subscription_v1';
 const NETLIFY_SEND_PUSH_ENDPOINT = '/.netlify/functions/send-push';
 const MAX_ENDPOINT_LENGTH = 1000;
 const MAX_P256DH_LENGTH = 256;

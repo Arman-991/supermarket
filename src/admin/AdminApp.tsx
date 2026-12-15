@@ -7,13 +7,13 @@ import {
   CheckCircle2,
   ClipboardList,
   FolderTree,
-  Globe,
   Image as ImageIcon,
   LayoutTemplate,
   Lock,
   LogOut,
   Menu,
   Package,
+  PackageCheck,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +26,7 @@ import { APP_CONFIG } from '../config/appConfig';
 import { DEFAULT_STORE_SETTINGS } from '../data/erbilSeedData';
 import { auth } from '../lib/firebase';
 import {
+  clearPortalSession,
   fetchAdminRecord,
   fetchCmsTranslations,
   fetchStoreSettings,
@@ -50,10 +51,21 @@ import type {
   ExcelBackupStatus,
   Language,
   OrderRecord,
+  OwnerAuthSettings,
   Product,
   StoreSettings,
   UserProfile,
+  WarehouseStaffRecord,
 } from '../types/grocery';
+import {
+  DEFAULT_OWNER_USERNAME,
+  isPortalRoleAllowedForAdmin,
+  type OwnerPortalSession,
+} from '../utils/ownerAuthLogic';
+import {
+  clearOwnerAuthSessionStorage,
+  loadActiveOwnerAuthSession,
+} from '../utils/unifiedAuth';
 import { getVisibleAdminTabs } from '../utils/adminLogic';
 import { DEFAULT_DRIVER_RATE_CONFIG } from '../utils/driverMetrics';
 import {
@@ -65,17 +77,20 @@ import { navigateAppRoute } from '../utils/secretAdminUnlock';
 import { WeeklyBackupBanner } from './components/WeeklyBackupBanner';
 import { ADMIN_TRANSLATIONS } from './i18n/adminTranslations';
 import {
+  ensureDefaultTestAccountsSeededAdmin,
   fetchAdminUsersList,
   fetchAllBannersAdmin,
   fetchAllCategoriesAdmin,
   fetchAllDriversAdmin,
   fetchAllProductsAdmin,
   fetchAllUsersAdmin,
+  fetchAllWarehouseStaffAdmin,
   fetchAuditLogsAdmin,
   fetchBlockedPhonesAdmin,
   fetchBrandingSettingsAdmin,
   fetchDriverRatesAdmin,
   fetchExcelBackupStatusAdmin,
+  fetchOwnerAuthSettingsAdmin,
   recordWeeklyExcelBackupAdmin,
   subscribeToAllOrdersAdmin,
   type AdminActor,
@@ -98,6 +113,24 @@ const AdminMediaManager = lazy(() =>
   }))
 );
 
+const OwnerLoginGate = lazy(() =>
+  import('../components/admin/OwnerLoginGate').then((m) => ({
+    default: m.OwnerLoginGate,
+  }))
+);
+
+const AdminFourDeviceHub = lazy(() =>
+  import('../components/admin/AdminFourDeviceHub').then((m) => ({
+    default: m.AdminFourDeviceHub,
+  }))
+);
+
+const AdminWarehouseManager = lazy(() =>
+  import('../components/admin/AdminWarehouseManager').then((m) => ({
+    default: m.AdminWarehouseManager,
+  }))
+);
+
 type AuthGateState = 'checking' | 'login' | 'denied' | 'authorized';
 
 const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
@@ -108,6 +141,7 @@ const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
 
 const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
   orders: ClipboardList,
+  warehouse: PackageCheck,
   products: Package,
   categories: FolderTree,
   media: ImageIcon,
@@ -127,11 +161,10 @@ export default function AdminApp() {
   const [activeTab, setActiveTab] = useState<AdminTabId>('orders');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Login form state
-  const [emailInput, setEmailInput] = useState('');
-  const [passwordInput, setPasswordInput] = useState('');
-  const [loginBusy, setLoginBusy] = useState(false);
+  // Login error state
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [ownerPasswordSession, setOwnerPasswordSession] =
+    useState<OwnerPortalSession | null>(() => loadActiveOwnerAuthSession());
 
   // Admin workspace data state
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -146,6 +179,12 @@ export default function AdminApp() {
   const [cms, setCms] = useState<CmsTranslationsDoc>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [drivers, setDrivers] = useState<DriverAccountRecord[]>([]);
+  const [warehouseStaff, setWarehouseStaff] = useState<WarehouseStaffRecord[]>([]);
+  const [ownerAuthSettings, setOwnerAuthSettings] = useState<OwnerAuthSettings>({
+    username: DEFAULT_OWNER_USERNAME,
+    salt: 'suppermart-owner-v1',
+  });
+  const [seedingAccounts, setSeedingAccounts] = useState(false);
   const [driverRates, setDriverRates] = useState<DriverRateConfig>(
     DEFAULT_DRIVER_RATE_CONFIG
   );
@@ -171,11 +210,26 @@ export default function AdminApp() {
     saveCachedLanguage(language);
   }, [dir, language]);
 
-  // Auth listener with strict admins/{uid} verification + immediate sign-out for non-admins
+  // Strict Owner-Only auth listener: accepts ONLY verified owner password portal session OR Firebase owner in admins/{uid}
   useEffect(() => {
     let active = true;
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
+
+      // 1. Check verified Owner Password portal session first
+      const storedOwnerSession: OwnerPortalSession | null =
+        ownerPasswordSession ?? loadActiveOwnerAuthSession();
+
+      if (user && storedOwnerSession && storedOwnerSession.uid === user.uid) {
+        setAdminUser({
+          uid: user.uid,
+          email: `${storedOwnerSession.username}@suppermart.owner`,
+          role: 'owner',
+        });
+        setAuthState('authorized');
+        return;
+      }
+
       if (!user) {
         setAdminUser(null);
         setAuthState((prev) => (prev === 'denied' ? 'denied' : 'login'));
@@ -183,7 +237,6 @@ export default function AdminApp() {
       }
 
       if (user.isAnonymous) {
-        // Storefront anonymous customer navigating via secret 5-tap -> show Email/Password login cleanly
         setAdminUser(null);
         setAuthState('login');
         return;
@@ -193,8 +246,8 @@ export default function AdminApp() {
       const record = await fetchAdminRecord(user);
       if (!active) return;
 
-      if (!record) {
-        // Non-admin authenticated account on /admin -> immediately sign out & show Access Denied
+      // Strictly lock /admin to Owners only — staff, drivers, and customers are blocked
+      if (!record || !isPortalRoleAllowedForAdmin(record.role)) {
         await signOutCurrentUser().catch(() => undefined);
         if (!active) return;
         setAdminUser(null);
@@ -212,7 +265,7 @@ export default function AdminApp() {
       active = false;
       unsub();
     };
-  }, []);
+  }, [ownerPasswordSession]);
 
   const visibleTabs = useMemo(
     () => (adminUser ? getVisibleAdminTabs(adminUser.role) : []),
@@ -253,6 +306,8 @@ export default function AdminApp() {
           liveBackupStatus,
           liveDrivers,
           liveDriverRates,
+          liveWarehouseStaff,
+          liveOwnerAuth,
         ] = await Promise.all([
           fetchStoreSettings(),
           fetchBrandingSettingsAdmin(),
@@ -264,6 +319,8 @@ export default function AdminApp() {
           fetchExcelBackupStatusAdmin(),
           fetchAllDriversAdmin(),
           fetchDriverRatesAdmin(),
+          fetchAllWarehouseStaffAdmin(),
+          fetchOwnerAuthSettingsAdmin(),
         ]);
         setSettings(liveSettings);
         setBranding(liveBranding);
@@ -275,6 +332,8 @@ export default function AdminApp() {
         setBackupStatus(liveBackupStatus);
         setDrivers(liveDrivers);
         setDriverRates(liveDriverRates);
+        setWarehouseStaff(liveWarehouseStaff);
+        setOwnerAuthSettings(liveOwnerAuth);
         setBackupStatusLoaded(true);
       }
     } catch (err) {
@@ -306,36 +365,67 @@ export default function AdminApp() {
     };
   }, [authState, adminUser, loadCatalogAndSettings]);
 
-  const handleEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleOwnerPasswordUnlocked = useCallback((session: OwnerPortalSession) => {
     setLoginError(null);
-    setLoginBusy(true);
+    setOwnerPasswordSession(session);
+    setAdminUser({
+      uid: session.uid,
+      email: `${session.username}@suppermart.owner`,
+      role: 'owner',
+    });
+    setAuthState('authorized');
+  }, []);
+
+  const handleFirebaseEmailLogin = async (email: string, pass: string) => {
+    setLoginError(null);
     try {
-      await signInAdminWithEmailPassword(emailInput, passwordInput);
+      await signInAdminWithEmailPassword(email, pass);
     } catch {
       setLoginError(t.login.invalidCreds);
-    } finally {
-      setLoginBusy(false);
+      throw new Error('Invalid credentials');
     }
   };
 
-  const handleGoogleLogin = async () => {
+  const handleFirebaseGoogleLogin = async () => {
     setLoginError(null);
-    setLoginBusy(true);
     try {
       await signInAdminWithGoogle();
     } catch {
       setLoginError(t.login.invalidCreds);
-    } finally {
-      setLoginBusy(false);
+      throw new Error('Google sign-in failed');
     }
   };
 
   const handleSignOut = async () => {
-    await signOutCurrentUser();
+    clearOwnerAuthSessionStorage();
+    setOwnerPasswordSession(null);
+    await clearPortalSession().catch(() => undefined);
+    await signOutCurrentUser().catch(() => undefined);
     setAdminUser(null);
     setAuthState('login');
   };
+
+  const handleSeedDefaultTestAccounts = useCallback(async () => {
+    if (!actor || actor.role !== 'owner') return;
+    setSeedingAccounts(true);
+    try {
+      const res = await ensureDefaultTestAccountsSeededAdmin(actor);
+      await loadCatalogAndSettings();
+      const parts: string[] = [];
+      if (res.createdStaff) parts.push('staff1/1234');
+      if (res.createdDriver) parts.push('driver1/1234');
+      if (res.initializedOwner) parts.push('owner/Suppermart@2026');
+      setBackupToast(
+        parts.length > 0
+          ? `Synced test accounts in Firestore: ${parts.join(', ')}`
+          : 'All 4-device test accounts (staff1, driver1, owner) are already ready in Firestore.'
+      );
+    } catch (err) {
+      console.error('Seed default test accounts failed:', err);
+    } finally {
+      setSeedingAccounts(false);
+    }
+  }, [actor, loadCatalogAndSettings]);
 
   const handleSeedCatalog = async () => {
     if (!adminUser || adminUser.role !== 'owner') return;
@@ -468,125 +558,26 @@ export default function AdminApp() {
     );
   }
 
-  // 3. Separate Admin Login screen
+  // 3. Strict Owner-Only Lock Screen
   if (authState === 'login' || !adminUser || !actor) {
     return (
-      <div
-        dir={dir}
-        className="flex min-h-screen flex-col items-center justify-center bg-[#F6F7F5] p-5"
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[#F4F6F4]">
+            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+          </div>
+        }
       >
-        <div className="mb-4 flex w-full max-w-md flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            data-testid="admin-view-store-btn"
-            onClick={() => navigateAppRoute('/')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D4DAD2] bg-white px-3.5 text-xs font-bold text-[#141A15] hover:bg-[#F3F5F2] active:scale-95"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
-            <span>{t.viewStore}</span>
-          </button>
-          {renderLanguageSwitcher()}
-        </div>
-
-        <div className="mb-3 flex w-full max-w-md items-center gap-2.5">
-          <img
-            src={APP_CONFIG.logoUrl}
-            alt={APP_CONFIG.brandName}
-            className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs"
-          />
-          <div className="flex flex-col items-start gap-0.5">
-            <BrandWordmarkLogo
-              heightClassName="h-8"
-              fallbackClassName="text-[#141A15]"
-            />
-            <span className="text-xs font-bold text-[#5B665D]">
-              {t.panelTitle}
-            </span>
-          </div>
-        </div>
-
-        <div className="w-full max-w-md rounded-xl border border-[#E4E7E2] bg-white p-6 sm:p-8">
-          <h1 className="text-2xl font-bold text-[#141A15]">{t.login.title}</h1>
-          <p className="mt-1.5 text-sm text-[#5B665D]">{t.login.subtitle}</p>
-
-          {loginError && (
-            <div className="mt-4 rounded-lg border border-[#F2C3C1] bg-[#FDF1F0] p-3 text-sm text-[#B42318]">
-              {loginError}
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => void handleEmailLogin(e)}
-            className="mt-5 space-y-4"
-          >
-            <div>
-              <label
-                htmlFor="admin-email"
-                className="mb-1.5 block text-xs font-semibold text-[#3C463E]"
-              >
-                {t.login.emailLabel}
-              </label>
-              <input
-                id="admin-email"
-                type="email"
-                dir="ltr"
-                required
-                autoComplete="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="owner@suppermart.iq"
-                className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="admin-password"
-                className="mb-1.5 block text-xs font-semibold text-[#3C463E]"
-              >
-                {t.login.passwordLabel}
-              </label>
-              <input
-                id="admin-password"
-                type="password"
-                dir="ltr"
-                required
-                autoComplete="current-password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="••••••••"
-                className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loginBusy}
-              className="min-h-[48px] w-full rounded-lg bg-[#15663C] px-4 text-sm font-semibold text-white hover:bg-[#115331] disabled:opacity-60"
-            >
-              {loginBusy ? t.login.signingIn : t.login.signInEmail}
-            </button>
-          </form>
-
-          <div className="my-5 flex items-center gap-3">
-            <div className="h-px flex-1 bg-[#E4E7E2]" />
-            <span className="text-xs font-medium text-[#6B726A]">
-              {language === 'ku' ? 'یان' : language === 'ar' ? 'أو' : 'OR'}
-            </span>
-            <div className="h-px flex-1 bg-[#E4E7E2]" />
-          </div>
-
-          <button
-            type="button"
-            disabled={loginBusy}
-            onClick={() => void handleGoogleLogin()}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-[#D4DAD2] bg-white px-4 text-sm font-semibold text-[#141A15] hover:bg-[#F6F7F5] disabled:opacity-60"
-          >
-            <Globe className="h-4 w-4 text-[#15663C]" />
-            <span>{t.login.signInGoogle}</span>
-          </button>
-        </div>
-      </div>
+        <OwnerLoginGate
+          language={language}
+          onChangeLanguage={setLanguage}
+          onOwnerPasswordUnlocked={handleOwnerPasswordUnlocked}
+          onFirebaseEmailLogin={handleFirebaseEmailLogin}
+          onFirebaseGoogleLogin={handleFirebaseGoogleLogin}
+          firebaseError={loginError}
+          onBackToStore={() => navigateAppRoute('/')}
+        />
+      </Suspense>
     );
   }
 
@@ -728,7 +719,7 @@ export default function AdminApp() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="admin-view-store-btn"
@@ -738,6 +729,21 @@ export default function AdminApp() {
               <ArrowLeft className="h-3.5 w-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
               <Store className="hidden h-3.5 w-3.5 shrink-0 text-[#15663C] sm:inline" aria-hidden="true" />
               <span>{t.viewStore}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="admin-lock-logout-btn"
+              onClick={() => void handleSignOut()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-extrabold text-rose-700 hover:bg-rose-100 active:scale-95"
+            >
+              <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? 'قفڵ و چوونەدەرەوە'
+                  : language === 'ar'
+                    ? 'قفل وخروج'
+                    : 'Lock / Logout Admin'}
+              </span>
             </button>
             {renderLanguageSwitcher()}
           </div>
@@ -778,6 +784,17 @@ export default function AdminApp() {
               />
             )}
 
+          {adminUser.role === 'owner' && (
+            <Suspense fallback={null}>
+              <AdminFourDeviceHub
+                language={language}
+                ownerUsername={ownerAuthSettings.username}
+                onSeedTestAccounts={handleSeedDefaultTestAccounts}
+                seedingAccounts={seedingAccounts}
+              />
+            </Suspense>
+          )}
+
           {activeTab === 'orders' && (
             <OrdersTab
               t={t}
@@ -787,6 +804,23 @@ export default function AdminApp() {
               loading={ordersLoading}
               cms={cms}
             />
+          )}
+
+          {activeTab === 'warehouse' && adminUser.role === 'owner' && (
+            <Suspense
+              fallback={
+                <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+              }
+            >
+              <AdminWarehouseManager
+                language={language}
+                actor={actor}
+                staffList={warehouseStaff}
+                orders={orders}
+                onStaffChanged={setWarehouseStaff}
+                onToast={(msg) => setBackupToast(msg)}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'products' && (

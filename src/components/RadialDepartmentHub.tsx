@@ -24,10 +24,7 @@ import {
   getDepartmentLabel,
 } from '../utils/departmentsLogic';
 import { TOP_HEADER_BASKET_ID } from '../utils/flyToBasket';
-import {
-  createSecretTapTracker,
-  navigateAppRoute,
-} from '../utils/secretAdminUnlock';
+import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
 import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { InstallAppPrompt } from './InstallAppPrompt';
 
@@ -114,7 +111,7 @@ export function RadialDepartmentHub({
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
-  const centerTapTrackerRef = useRef(createSecretTapTracker(5, 3000));
+  const { tapHint, handleSecretLogoTap } = useSecretLogoTap(10, 3000);
   const exitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -159,9 +156,7 @@ export function RadialDepartmentHub({
   };
 
   const handleCenterLogoTap = () => {
-    if (centerTapTrackerRef.current.recordTap()) {
-      navigateAppRoute('/admin');
-    }
+    handleSecretLogoTap();
   };
 
   return (
@@ -172,19 +167,30 @@ export function RadialDepartmentHub({
         className="safe-area-top sticky top-0 z-30 w-full border-b border-white/15 bg-gradient-to-b from-[#059669] to-[#047857] text-white shadow-sm"
       >
         <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            data-testid="hub-header-logo"
-            aria-label={APP_CONFIG.brandName}
-            onClick={handleCenterLogoTap}
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-2 transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <BrandWordmarkLogo
-              src={logoTextUrl}
-              className="ring-1 ring-white/25 shadow-2xs"
-              fallbackClassName="text-white"
-            />
-          </button>
+          <div className="relative inline-flex shrink-0 items-center">
+            <button
+              type="button"
+              data-testid="hub-header-logo"
+              aria-label={APP_CONFIG.brandName}
+              onClick={handleCenterLogoTap}
+              className="inline-flex min-h-[40px] shrink-0 select-none touch-manipulation items-center gap-2 transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <BrandWordmarkLogo
+                src={logoTextUrl}
+                className="ring-1 ring-white/25 shadow-2xs"
+                fallbackClassName="text-white"
+              />
+            </button>
+            {tapHint && (
+              <span
+                data-testid="logo-secret-tap-hint"
+                dir="ltr"
+                className="pointer-events-none absolute -bottom-5 start-1 z-50 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white shadow-sm backdrop-blur-xs tabular-nums"
+              >
+                {tapHint}
+              </span>
+            )}
+          </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <div

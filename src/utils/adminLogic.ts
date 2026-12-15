@@ -14,6 +14,7 @@ import { formatIqdNumber, normalizeDigits } from './supermarketLogic';
 
 export const OWNER_TABS: AdminTabId[] = [
   'orders',
+  'warehouse',
   'products',
   'categories',
   'media',
@@ -507,6 +508,8 @@ export interface OrderReportMetrics {
 
 const REVENUE_STATUSES = new Set<OrderStatus>([
   'Confirmed',
+  'Packing',
+  'Ready for Pickup',
   'Bought',
   'Accepted',
   'On the Way',
@@ -519,9 +522,12 @@ export function computeOrderReportMetrics(
   rangeEndMs?: number
 ): OrderReportMetrics {
   const statusBreakdown: Record<OrderStatus, number> = {
+    Pending: 0,
     New: 0,
     Called: 0,
     Confirmed: 0,
+    Packing: 0,
+    'Ready for Pickup': 0,
     Bought: 0,
     Accepted: 0,
     'On the Way': 0,

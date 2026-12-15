@@ -1,6 +1,6 @@
 import type { Language, OrderRecord } from '../types/grocery';
 
-const FCM_WEB_PUSH_STORAGE_KEY = 'snap_market_fcm_web_push_token_v1';
+const FCM_WEB_PUSH_STORAGE_KEY = 'suppermart_fcm_web_push_token_v1';
 const NETLIFY_DELIVERED_PUSH_ENDPOINT = '/.netlify/functions/send-delivered-push';
 const MAX_TOKEN_LENGTH = 512;
 

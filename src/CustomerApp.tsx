@@ -67,7 +67,13 @@ import {
   DEFAULT_REWARD_RULES,
   DEFAULT_ZONES,
 } from './utils/rewardEngine';
+import { selectPrimaryActiveOrderForTracker } from './utils/deliveryTrackingLogic';
 
+const LiveOrderTracker = lazy(() =>
+  import('./components/LiveOrderTracker').then((m) => ({
+    default: m.LiveOrderTracker,
+  }))
+);
 const CartDrawer = lazy(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
 );
@@ -149,16 +155,18 @@ import {
   formatOrderAlertText,
 } from './utils/supermarketLogic';
 
-const ACK_ALERTS_STORAGE_KEY = 'bazar_fresh_ack_order_alerts_v1';
-const CLEARED_ORDERS_STORAGE_KEY = 'bazar_fresh_cleared_order_ids_v1';
+const ACK_ALERTS_STORAGE_KEY = 'suppermart_ack_order_alerts_v1';
+const CLEARED_ORDERS_STORAGE_KEY = 'suppermart_cleared_order_ids_v1';
 const SEEN_DELIVERED_POPUP_KEY = 'seenDeliveredPopupIds';
 const LEGACY_SEEN_DELIVERED_KEY = 'seenDeliveredThankYouIds';
-const NOTIFICATIONS_STORAGE_KEY = 'bazar_fresh_notifications_v1';
+const NOTIFICATIONS_STORAGE_KEY = 'suppermart_notifications_v1';
 
 function loadNotificationsFromStorage(): CustomerNotificationItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY) ||
+      window.localStorage.getItem('bazar_fresh_notifications_v1');
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -360,7 +368,10 @@ function CustomerAppShell({
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return true;
     try {
-      return Boolean(window.localStorage.getItem('snap_onboarding_done'));
+      return Boolean(
+        window.localStorage.getItem('suppermart_onboarding_done') ||
+          window.localStorage.getItem('snap_onboarding_done')
+      );
     } catch {
       return false;
     }
@@ -455,18 +466,12 @@ function CustomerAppShell({
     [ordersHook.orders]
   );
 
-  const hasActiveOrder = useMemo(
-    () =>
-      ordersHook.orders.some(
-        (order) =>
-          order.status === 'New' ||
-          order.status === 'Called' ||
-          order.status === 'Confirmed' ||
-          order.status === 'Bought' ||
-          order.status === 'On the Way'
-      ),
+  const primaryActiveOrder = useMemo(
+    () => selectPrimaryActiveOrderForTracker(ordersHook.orders),
     [ordersHook.orders]
   );
+
+  const hasActiveOrder = Boolean(primaryActiveOrder);
 
   const hasCustomThankYouBody = Boolean(
     catalog.cms.deliveredThankYouBody?.[language]?.trim()
@@ -823,7 +828,7 @@ function CustomerAppShell({
   // 2) Shows dismissible green notification banners when an order moves to Confirmed or Delivered
   // 3) Clears any leftover confirmedOrder screen when that order progresses to Confirmed/Delivered
   useEffect(() => {
-    if (ordersHook.loading) return;
+    if (ordersHook.loading || ordersHook.isSubmitting) return;
 
     const prevMap = prevOrderStatusesRef.current;
     const decision = evaluateOrdersForCartClear({
@@ -913,6 +918,7 @@ function CustomerAppShell({
   }, [
     browserAlerts.sendBrowserNotification,
     cart.clearCart,
+    ordersHook.isSubmitting,
     ordersHook.loading,
     ordersHook.orders,
     t.brandName,
@@ -1168,17 +1174,39 @@ function CustomerAppShell({
   );
 
   const handlePlaceOrder = useCallback(
-    async (options?: CheckoutSubmissionOptions) => {
+    async (
+      options?: CheckoutSubmissionOptions,
+      submittedLines?: typeof cart.lines
+    ) => {
       ordersHook.clearSubmitError();
+      // Read live normalized cart items right before approval (never stale closure)
+      const initialLiveLines = cart.getLiveLines();
+      const linesAtClick =
+        initialLiveLines.length > 0
+          ? initialLiveLines
+          : submittedLines && submittedLines.length > 0
+            ? submittedLines
+            : cart.lines;
+
+      if (linesAtClick.length === 0) {
+        return;
+      }
+
       const {
         pushSubscription,
         webPushToken,
         oneSignalSubscriptionId,
         pushEnabled,
       } = await browserAlerts.ensureSubscriptionOnOrderSubmit();
+
+      // Re-read live lines after async push check, falling back to click-time snapshot
+      const liveAfterAwait = cart.getLiveLines();
+      const orderLines =
+        liveAfterAwait.length > 0 ? liveAfterAwait : linesAtClick;
+
       const created = await ordersHook.placeOrder({
         profile: authProfile.profile,
-        lines: cart.lines,
+        lines: orderLines,
         settings: catalog.settings,
         departmentId: activeDepartment ?? 'grocery',
         pushSubscription,
@@ -1194,10 +1222,15 @@ function CustomerAppShell({
         cashbackEarned: options?.cashbackEarnedIqd,
         deliveryFeeOverride: options?.effectiveDeliveryFeeIqd,
         grossMarginIqd: options?.grossMarginIqd,
+        onOrderIdAllocated: (allocatedId) => {
+          clearedOrderIdsRef.current.add(allocatedId);
+          persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [allocatedId]);
+        },
       });
       if (created) {
         clearedOrderIdsRef.current.add(created.id);
         persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [created.id]);
+        // Clear cart strictly AFTER the Firestore order document is written
         cart.clearCart();
         setConfirmedOrder(created);
         setIsCartOpen(false);
@@ -1534,6 +1567,21 @@ function CustomerAppShell({
           onOpenHub={handleOpenHub}
         />
 
+        {primaryActiveOrder &&
+          splashDone &&
+          !shouldShowFirstTimeOnboarding && (
+            <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
+              <Suspense fallback={null}>
+                <LiveOrderTracker
+                  order={primaryActiveOrder}
+                  language={language}
+                  variant="compact"
+                  onOpenOrders={handleSelectOrdersView}
+                />
+              </Suspense>
+            </div>
+          )}
+
         <div className="mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
           <Suspense
             fallback={
@@ -1613,6 +1661,22 @@ function CustomerAppShell({
         onOpenCart={handleOpenCart}
         onOpenHub={handleOpenHub}
       />
+
+      {primaryActiveOrder &&
+        activeView !== 'orders' &&
+        splashDone &&
+        !shouldShowFirstTimeOnboarding && (
+          <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
+            <Suspense fallback={null}>
+              <LiveOrderTracker
+                order={primaryActiveOrder}
+                language={language}
+                variant="compact"
+                onOpenOrders={handleSelectOrdersView}
+              />
+            </Suspense>
+          </div>
+        )}
 
       {orderAlert && activeView !== 'orders' && (
         <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">

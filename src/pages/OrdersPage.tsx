@@ -29,11 +29,13 @@ import type {
   OrderRecord,
   SurpriseScratchCard,
 } from '../types/grocery';
+import { selectPrimaryActiveOrderForTracker } from '../utils/deliveryTrackingLogic';
 import { mapCustomerVisibleStatus } from '../utils/supermarketLogic';
+import { normalizeCustomerFiveStageIndex } from '../utils/warehouseLogic';
 
-const LiveDriverTrackerMap = lazy(() =>
-  import('../components/LiveDriverTrackerMap').then((m) => ({
-    default: m.LiveDriverTrackerMap,
+const LiveOrderTracker = lazy(() =>
+  import('../components/LiveOrderTracker').then((m) => ({
+    default: m.LiveOrderTracker,
   }))
 );
 
@@ -54,10 +56,28 @@ interface OrdersPageProps {
   onStartShopping: () => void;
 }
 
-const FOUR_STEP_TRACKER = {
-  ku: ['داواکاری وەرگیرا', 'ئامادەکردن', 'لە ڕێگادایە', 'گەیشت'],
-  ar: ['تم الاستلام', 'قيد التجهيز', 'في الطريق', 'تم التوصيل'],
-  en: ['Order Received', 'Preparing Items', 'On the Way', 'Delivered'],
+const FIVE_STEP_TRACKER = {
+  ku: [
+    'داواکاری نێردرا',
+    'کۆگا خەریکی کۆکردنەوەیە',
+    'ئامادەیە و چاوەڕێی شۆفێرە',
+    'شۆفێر بەڕێوەیە',
+    'گەیەندرا',
+  ],
+  ar: [
+    'تم إرسال الطلب',
+    'جاري التجهيز في المخزن',
+    'جاهز وبانتظار السائق',
+    'السائق في الطريق',
+    'تم التوصيل',
+  ],
+  en: [
+    'Order Sent',
+    'Warehouse Packing',
+    'Waiting for Driver',
+    'Driver On the Way',
+    'Delivered',
+  ],
 } as const;
 
 const ORDER_PRO_COPY = {
@@ -87,13 +107,6 @@ const ORDER_PRO_COPY = {
   },
 } as const;
 
-function getFourStepIndex(visibleStatus: string): number {
-  if (visibleStatus === 'Delivered') return 3;
-  if (visibleStatus === 'Bought' || visibleStatus === 'Accepted' || visibleStatus === 'On the Way') return 2;
-  if (visibleStatus === 'Confirmed') return 1;
-  return 0; // New / Called
-}
-
 export function OrdersPage({
   t,
   language,
@@ -110,13 +123,15 @@ export function OrdersPage({
   onOrderAgain,
   onStartShopping,
 }: OrdersPageProps) {
-  const stepLabels = FOUR_STEP_TRACKER[language] ?? FOUR_STEP_TRACKER.ku;
+  const stepLabels = FIVE_STEP_TRACKER[language] ?? FIVE_STEP_TRACKER.ku;
   const oc = ORDER_PRO_COPY[language] ?? ORDER_PRO_COPY.ku;
 
   const findScratchCardForOrder = (order: OrderRecord) =>
     scratchCards.find(
       (c) => c.orderId === order.id || c.orderId === order.orderNumber
     ) ?? null;
+
+  const primaryActiveOrder = selectPrimaryActiveOrderForTracker(orders);
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-4 pt-4 pb-6 sm:space-y-5 sm:pt-6">
@@ -135,6 +150,27 @@ export function OrdersPage({
           onToggle={onToggleBrowserAlerts}
         />
       </div>
+
+      {/* Prominent Live Order Tracker (Real-Time Map + Low-Data Text Tracker) at Top of Orders Tab */}
+      {!loading && primaryActiveOrder && (
+        <Suspense
+          fallback={
+            <div className="flex h-36 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-xs font-semibold text-emerald-800">
+              <Loader2
+                className="h-5 w-5 animate-spin text-emerald-600"
+                aria-hidden="true"
+              />
+              <span>{t.orders.statuses['On the Way']}…</span>
+            </div>
+          }
+        >
+          <LiveOrderTracker
+            order={primaryActiveOrder}
+            language={language}
+            variant="full"
+          />
+        </Suspense>
+      )}
 
       <LifetimeSavingsCard
         lifetimeSavings={lifetimeSavings}
@@ -187,7 +223,7 @@ export function OrdersPage({
           {orders.map((order) => {
             const visibleStatus = mapCustomerVisibleStatus(order.status);
             const isCancelled = visibleStatus === 'Cancelled';
-            const activeStepIndex = getFourStepIndex(visibleStatus);
+            const activeStepIndex = normalizeCustomerFiveStageIndex(visibleStatus);
             const totalUnits = order.items.reduce(
               (acc, item) => acc + item.quantity,
               0
@@ -218,11 +254,15 @@ export function OrdersPage({
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                           isCancelled
                             ? 'bg-[#FDF2F0] text-[#9A2E20]'
-                            : visibleStatus === 'On the Way'
-                              ? 'bg-emerald-100 text-emerald-900'
-                              : visibleStatus === 'Delivered'
-                                ? 'bg-[#EFF6F2] text-[#15663C]'
-                                : 'bg-[#F3F5F2] text-[#141A15]'
+                            : visibleStatus === 'Packing'
+                              ? 'bg-amber-100 text-amber-900'
+                              : visibleStatus === 'Ready for Pickup'
+                                ? 'bg-sky-100 text-sky-900'
+                                : visibleStatus === 'On the Way'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : visibleStatus === 'Delivered'
+                                    ? 'bg-[#EFF6F2] text-[#15663C]'
+                                    : 'bg-[#F3F5F2] text-[#141A15]'
                         }`}
                       >
                         {t.orders.statuses[visibleStatus]}
@@ -268,7 +308,7 @@ export function OrdersPage({
                   </div>
                 </div>
 
-                {/* 4-Step Live Visual Order Tracker */}
+                {/* 5-Stage Live Visual Order Tracker */}
                 {isCancelled ? (
                   <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#F0C9C4] bg-[#FDF2F0] px-3.5 py-2.5 text-xs font-semibold text-[#9A2E20]">
                     <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -278,7 +318,7 @@ export function OrdersPage({
                   <ol
                     aria-label="Order progress"
                     data-testid={`order-tracker-${order.id}`}
-                    className="mt-4 grid grid-cols-4 gap-1.5 sm:gap-2"
+                    className="mt-4 grid grid-cols-5 gap-1 sm:gap-2"
                   >
                     {stepLabels.map((stepLabel, index) => {
                       const reached = index <= activeStepIndex;
@@ -336,21 +376,28 @@ export function OrdersPage({
                   </ol>
                 )}
 
-                {/* Live Motorcycle Driver Map Tracker when Order is 'On the Way' */}
-                {visibleStatus === 'On the Way' && (
-                  <Suspense
-                    fallback={
-                      <div className="mt-4 flex h-60 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-xs font-semibold text-emerald-800">
-                        <Loader2
-                          className="h-5 w-5 animate-spin text-emerald-600"
-                          aria-hidden="true"
-                        />
-                        <span>{t.orders.statuses['On the Way']}…</span>
-                      </div>
-                    }
-                  >
-                    <LiveDriverTrackerMap order={order} language={language} />
-                  </Suspense>
+                {/* Additional Live Tracker if customer has multiple simultaneous On the Way orders */}
+                {visibleStatus === 'On the Way' &&
+                  order.id !== primaryActiveOrder?.id && (
+                  <div className="mt-4">
+                    <Suspense
+                      fallback={
+                        <div className="flex h-60 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 text-xs font-semibold text-emerald-800">
+                          <Loader2
+                            className="h-5 w-5 animate-spin text-emerald-600"
+                            aria-hidden="true"
+                          />
+                          <span>{t.orders.statuses['On the Way']}…</span>
+                        </div>
+                      }
+                    >
+                      <LiveOrderTracker
+                        order={order}
+                        language={language}
+                        variant="full"
+                      />
+                    </Suspense>
+                  </div>
                 )}
 
                 {/* Assigned Driver + 1-Tap Call Driver CTA (for non-live statuses) */}

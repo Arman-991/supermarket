@@ -32,99 +32,99 @@ function buildResponseHeaders(event) {
 const DEPT_TEMPLATES = {
   grocery: {
     ku: {
-      title: '🛒 پێداویستییەکانت گەیشتن! — snap market',
+      title: '🛒 پێداویستییەکانت گەیشتن! — Suppermart',
       closing: 'عافیەتتان بێت و سوپاس بۆ کڕینەکەت!',
     },
     ar: {
-      title: '🛒 وصلت مقاضي بيتك! — snap market',
+      title: '🛒 وصلت مقاضي بيتك! — Suppermart',
       closing: 'بالعافية وشكراً لتسوقك معنا!',
     },
     en: {
-      title: '🛒 Your Groceries Arrived! — snap market',
+      title: '🛒 Your Groceries Arrived! — Suppermart',
       closing: 'Fresh at your door — thank you for shopping with us!',
     },
   },
   'food-restaurants': {
     ku: {
-      title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — snap market',
+      title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — Suppermart',
       closing: 'نۆشی گیانتان بێت!',
     },
     ar: {
-      title: '🍽️ وصل طلبك الساخن! — snap market',
+      title: '🍽️ وصل طلبك الساخن! — Suppermart',
       closing: 'بالعافية وصحتين!',
     },
     en: {
-      title: '🍽️ Your Food Has Arrived! — snap market',
+      title: '🍽️ Your Food Has Arrived! — Suppermart',
       closing: 'Enjoy your meal!',
     },
   },
   clothes: {
     ku: {
-      title: '👕 جلوبەرگەکەت گەیشت! — snap market',
+      title: '👕 جلوبەرگەکەت گەیشت! — Suppermart',
       closing: 'پیرۆزت بێت و بە خۆشی لەبەری بکەیت!',
     },
     ar: {
-      title: '👕 وصلت ملابسك! — snap market',
+      title: '👕 وصلت ملابسك! — Suppermart',
       closing: 'ملبوس العافية وتتهنى بها!',
     },
     en: {
-      title: '👕 Your Clothes Have Arrived! — snap market',
+      title: '👕 Your Clothes Have Arrived! — Suppermart',
       closing: 'Wear it in style!',
     },
   },
   cosmetics: {
     ku: {
-      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — snap market',
+      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — Suppermart',
       closing: 'بە خۆشی بەکاریبهێنە و هەمیشە گەشاوە بیت!',
     },
     ar: {
-      title: '✨ وصلت مستحضرات التجميل! — snap market',
+      title: '✨ وصلت مستحضرات التجميل! — Suppermart',
       closing: 'تتهنى بها وبالتألق الدائم!',
     },
     en: {
-      title: '✨ Your Beauty Order Arrived! — snap market',
+      title: '✨ Your Beauty Order Arrived! — Suppermart',
       closing: 'Enjoy your glow!',
     },
   },
   home: {
     ku: {
-      title: '🏠 کەلوپەلی ماڵەکەت گەیشت! — snap market',
+      title: '🏠 کەلوپەلی ماڵەکەت گەیشت! — Suppermart',
       closing: 'ماڵتان ئاوەدان بێت و بە خۆشی بەکاریبهێنن!',
     },
     ar: {
-      title: '🏠 وصلت مستلزمات منزلك! — snap market',
+      title: '🏠 وصلت مستلزمات منزلك! — Suppermart',
       closing: 'بيتكم عامر وتتهنون بها!',
     },
     en: {
-      title: '🏠 Your Home Order Arrived! — snap market',
+      title: '🏠 Your Home Order Arrived! — Suppermart',
       closing: 'Enjoy your upgraded home!',
     },
   },
   electronics: {
     ku: {
-      title: '📱 ئامێرە ئەلیکترۆنییەکەت گەیشت! — snap market',
+      title: '📱 ئامێرە ئەلیکترۆنییەکەت گەیشت! — Suppermart',
       closing: 'پیرۆزت بێت و بە خۆشی بەکاریبهێنیت!',
     },
     ar: {
-      title: '📱 وصل طلبك الإلكتروني! — snap market',
+      title: '📱 وصل طلبك الإلكتروني! — Suppermart',
       closing: 'مبروك وتتهنى باستخدامه!',
     },
     en: {
-      title: '📱 Your Tech Order Arrived! — snap market',
+      title: '📱 Your Tech Order Arrived! — Suppermart',
       closing: 'Enjoy your new gear!',
     },
   },
   mixed: {
     ku: {
-      title: '🎉 داواکارییەکەت گەیشت! — snap market',
+      title: '🎉 داواکارییەکەت گەیشت! — Suppermart',
       closing: 'بە خۆشی بەکاریبهێنیت و سوپاس بۆ متمانەکەت!',
     },
     ar: {
-      title: '🎉 وصل طلبك! — snap market',
+      title: '🎉 وصل طلبك! — Suppermart',
       closing: 'تتهنى بها وشكراً لثقتك بنا!',
     },
     en: {
-      title: '🎉 Your Order Has Arrived! — snap market',
+      title: '🎉 Your Order Has Arrived! — Suppermart',
       closing: 'Enjoy your purchase!',
     },
   },
@@ -261,6 +261,53 @@ export function buildPickupNotificationCopy({
   };
 }
 
+export function buildWarehouseReadyNotificationCopy({
+  orderId,
+  itemCount,
+  packerName,
+  lang,
+  brandName,
+}) {
+  const safeLang = lang === 'ar' || lang === 'en' ? lang : 'ku';
+  const safeBrand =
+    typeof brandName === 'string' && brandName.trim()
+      ? brandName.trim().slice(0, 60)
+      : 'Suppermart';
+  const cleanOrderId = orderId ? `#${orderId}` : 'Order';
+  const safeItems = Number.isFinite(Number(itemCount)) && Number(itemCount) > 0
+    ? Math.round(Number(itemCount))
+    : 0;
+  const safePacker =
+    typeof packerName === 'string' && packerName.trim()
+      ? packerName.trim().slice(0, 40)
+      : '';
+
+  if (safeLang === 'ar') {
+    return {
+      title: `📦 الطلب ${cleanOrderId} جاهز للاستلام! — ${safeBrand}`,
+      body: safeItems > 0
+        ? `تم تجهيز ${safeItems} منتج${safePacker ? ` بواسطة ${safePacker}` : ''}. يرجى الاستلام من المخزن الآن.`
+        : `الطلب ${cleanOrderId} مجهّز وجاهز للاستلام من المخزن الآن.`,
+    };
+  }
+
+  if (safeLang === 'en') {
+    return {
+      title: `📦 Order ${cleanOrderId} is packed and ready for pickup! — ${safeBrand}`,
+      body: safeItems > 0
+        ? `${safeItems} item(s) packed${safePacker ? ` by ${safePacker}` : ''}. Head to warehouse dispatch now.`
+        : `Order ${cleanOrderId} is packed and ready for pickup!`,
+    };
+  }
+
+  return {
+    title: `📦 داواکاری ${cleanOrderId} ئامادەیە بۆ هەڵگرتن! — ${safeBrand}`,
+    body: safeItems > 0
+      ? `${safeItems} بەرهەم ئامادەکران${safePacker ? ` لەلایەن ${safePacker}` : ''}. تکایە ئێستا لە کۆگا وەری بگرە.`
+      : `داواکاری ${cleanOrderId} کۆکرایەوە و ئامادەیە بۆ هەڵگرتن!`,
+  };
+}
+
 export async function handler(event) {
   const headers = buildResponseHeaders(event);
   const method = String((event && event.httpMethod) || '').toUpperCase();
@@ -300,14 +347,18 @@ export async function handler(event) {
 
   const userId = sanitizeId(body.userId);
   const subscriptionId = sanitizeId(body.subscriptionId);
+  const isWarehouseReadyEvent = body.eventType === 'warehouse_ready';
+  const driverUserIds = Array.isArray(body.driverUserIds)
+    ? body.driverUserIds.map((id) => sanitizeId(id)).filter(Boolean).slice(0, 20)
+    : [];
 
-  if (!subscriptionId && !userId) {
+  if (!subscriptionId && !userId && (!isWarehouseReadyEvent || driverUserIds.length === 0)) {
     return {
       statusCode: 400,
       headers,
       body: JSON.stringify({
         ok: false,
-        error: 'A valid subscriptionId or userId is required.',
+        error: 'A valid subscriptionId, userId, or driverUserIds list is required.',
       }),
     };
   }
@@ -355,20 +406,28 @@ export async function handler(event) {
   }
 
   const isPickupEvent = body.eventType === 'pickup';
-  const { title, body: messageBody } = isPickupEvent
-    ? buildPickupNotificationCopy({
+  const { title, body: messageBody } = isWarehouseReadyEvent
+    ? buildWarehouseReadyNotificationCopy({
         orderId,
-        driverName: body.driverName,
-        estimatedDeliveryMinutes: body.estimatedDeliveryMinutes,
+        itemCount: body.itemCount,
+        packerName: body.packerName,
         lang,
         brandName: body.brandName,
       })
-    : buildDeliveredNotificationCopy({
-        orderId,
-        departmentId,
-        savings,
-        lang,
-      });
+    : isPickupEvent
+      ? buildPickupNotificationCopy({
+          orderId,
+          driverName: body.driverName,
+          estimatedDeliveryMinutes: body.estimatedDeliveryMinutes,
+          lang,
+          brandName: body.brandName,
+        })
+      : buildDeliveredNotificationCopy({
+          orderId,
+          departmentId,
+          savings,
+          lang,
+        });
 
   const reqHeaders = (event && event.headers) || {};
   const requestOrigin = String(reqHeaders.origin || reqHeaders.Origin || '').trim();
@@ -379,18 +438,22 @@ export async function handler(event) {
       ? requestOrigin
       : APP_BASE_URL;
 
-  const targetUrl = isPickupEvent
-    ? `${safeBaseUrl}/?tab=orders&tracking=${encodeURIComponent(orderId)}`
-    : `${safeBaseUrl}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
+  const targetUrl = isWarehouseReadyEvent
+    ? `${safeBaseUrl}/driver`
+    : isPickupEvent
+      ? `${safeBaseUrl}/?tab=orders&tracking=${encodeURIComponent(orderId)}`
+      : `${safeBaseUrl}/?tab=orders&delivered=${encodeURIComponent(orderId)}`;
 
   const payload = {
     app_id: appId,
     target_channel: 'push',
     ...(subscriptionId
       ? { include_subscription_ids: [String(subscriptionId)] }
-      : {
-          include_aliases: { external_id: [String(userId)] },
-        }),
+      : isWarehouseReadyEvent && driverUserIds.length > 0
+        ? { include_aliases: { external_id: driverUserIds } }
+        : {
+            include_aliases: { external_id: [String(userId)] },
+          }),
     headings: { en: title },
     contents: { en: messageBody },
     url: targetUrl,

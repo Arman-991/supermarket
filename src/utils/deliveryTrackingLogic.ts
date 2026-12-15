@@ -6,7 +6,9 @@ export const MAX_ETA_MINUTES = 45;
 export const ROAD_DISTANCE_FACTOR = 1.3;
 export const CITY_MOTORCYCLE_SPEED_KMH = 25;
 export const HANDOVER_BUFFER_MINUTES = 4;
-export const DRIVER_GPS_THROTTLE_MS = 6000;
+export const DRIVER_GPS_THROTTLE_MS = 5000;
+export const ARRIVAL_PROXIMITY_KM = 0.3;
+export const LIVE_TRACKING_SPEED_KMH = 30;
 
 function isValidLatitude(lat: unknown): lat is number {
   return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90;
@@ -14,6 +16,14 @@ function isValidLatitude(lat: unknown): lat is number {
 
 function isValidLongitude(lng: unknown): lng is number {
   return typeof lng === 'number' && Number.isFinite(lng) && lng >= -180 && lng <= 180;
+}
+
+const KURDISH_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'] as const;
+
+export function formatLocalizedDigits(value: string | number, language: Language): string {
+  const str = String(value);
+  if (language !== 'ku') return str;
+  return str.replace(/[0-9]/g, (digit) => KURDISH_DIGITS[Number(digit)] ?? digit);
 }
 
 /**
@@ -37,6 +47,260 @@ export function haversineDistanceKm(
       Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
+}
+
+/**
+ * Computes real-time Haversine distance (km) and city live ETA (mins at 30 km/h, min 1 min).
+ */
+export function computeLiveDistanceAndEta(
+  driverLat: number | null | undefined,
+  driverLng: number | null | undefined,
+  customerLat: number | null | undefined,
+  customerLng: number | null | undefined
+): { liveDistanceKm: number; liveEtaMinutes: number } | null {
+  if (
+    !isValidLatitude(driverLat) ||
+    !isValidLongitude(driverLng) ||
+    !isValidLatitude(customerLat) ||
+    !isValidLongitude(customerLng)
+  ) {
+    return null;
+  }
+
+  const rawKm = haversineDistanceKm(driverLat, driverLng, customerLat, customerLng);
+  if (!Number.isFinite(rawKm) || rawKm < 0) return null;
+
+  const liveDistanceKm = Math.min(500, Number(rawKm.toFixed(2)));
+  const liveEtaMinutes = Math.min(
+    300,
+    Math.max(1, Math.round((liveDistanceKm / LIVE_TRACKING_SPEED_KMH) * 60))
+  );
+  return { liveDistanceKm, liveEtaMinutes };
+}
+
+/**
+ * Returns true when the driver is within 300 meters (0.3 km) of the customer's pinned doorstep.
+ */
+export function isDriverWithinArrivalRadius(distanceKm: number | null | undefined): boolean {
+  return (
+    typeof distanceKm === 'number' &&
+    Number.isFinite(distanceKm) &&
+    distanceKm >= 0 &&
+    distanceKm <= ARRIVAL_PROXIMITY_KM
+  );
+}
+
+/**
+ * Formats the primary low-data live distance & arrival status message in ku / ar / en.
+ */
+export function formatLiveDistanceStatus(
+  distanceKm: number | null | undefined,
+  etaMinutes: number | null | undefined,
+  language: Language
+): { isArrivingSoon: boolean; headline: string; shortBadge: string } {
+  if (
+    typeof distanceKm !== 'number' ||
+    !Number.isFinite(distanceKm) ||
+    distanceKm < 0
+  ) {
+    const fallbackMins = Math.max(1, Math.round(etaMinutes || FALLBACK_ETA_MINUTES));
+    if (language === 'ku') {
+      const m = formatLocalizedDigits(fallbackMins, 'ku');
+      return {
+        isArrivingSoon: false,
+        headline: `شۆفێر بەڕێوەیە (~${m} خولەک)`,
+        shortBadge: `~${m} خولەک`,
+      };
+    }
+    if (language === 'ar') {
+      return {
+        isArrivingSoon: false,
+        headline: `السائق في الطريق (~${fallbackMins} دقيقة)`,
+        shortBadge: `~${fallbackMins} د`,
+      };
+    }
+    return {
+      isArrivingSoon: false,
+      headline: `Driver is on the way (~${fallbackMins} mins)`,
+      shortBadge: `~${fallbackMins} mins`,
+    };
+  }
+
+  if (isDriverWithinArrivalRadius(distanceKm)) {
+    const meters = Math.max(10, Math.round((distanceKm * 1000) / 10) * 10);
+    if (language === 'ku') {
+      const mStr = formatLocalizedDigits(meters, 'ku');
+      return {
+        isArrivingSoon: true,
+        headline: `شۆفێر گەیشتە نزیک ماڵەکەت! (~${mStr} مەتر)`,
+        shortBadge: `~${mStr} مەتر`,
+      };
+    }
+    if (language === 'ar') {
+      return {
+        isArrivingSoon: true,
+        headline: `السائق وصل بالقرب من موقعك! (~${meters} متر)`,
+        shortBadge: `~${meters} متر`,
+      };
+    }
+    return {
+      isArrivingSoon: true,
+      headline: `Driver is right beside your location! (~${meters} m)`,
+      shortBadge: `~${meters} m`,
+    };
+  }
+
+  const kmText = distanceKm < 10 ? distanceKm.toFixed(1) : Math.round(distanceKm).toString();
+  const safeMins = Math.max(
+    1,
+    Math.round(
+      typeof etaMinutes === 'number' && Number.isFinite(etaMinutes) && etaMinutes > 0
+        ? etaMinutes
+        : (distanceKm / LIVE_TRACKING_SPEED_KMH) * 60
+    )
+  );
+
+  if (language === 'ku') {
+    const k = formatLocalizedDigits(kmText, 'ku');
+    const m = formatLocalizedDigits(safeMins, 'ku');
+    return {
+      isArrivingSoon: false,
+      headline: `شۆفێر ${k} کم دوورە (~${m} خولەک)`,
+      shortBadge: `${k} کم • ~${m} خ`,
+    };
+  }
+  if (language === 'ar') {
+    return {
+      isArrivingSoon: false,
+      headline: `السائق على بعد ${kmText} كم (~${safeMins} ${safeMins === 1 ? 'دقيقة' : 'دقائق'})`,
+      shortBadge: `${kmText} كم • ~${safeMins} د`,
+    };
+  }
+  return {
+    isArrivingSoon: false,
+    headline: `Driver is ${kmText} km away (~${safeMins} ${safeMins === 1 ? 'min' : 'mins'})`,
+    shortBadge: `${kmText} km • ~${safeMins}m`,
+  };
+}
+
+/**
+ * Formats a compact relative "Updated Xs ago" string for low-data live telemetry.
+ */
+export function formatUpdatedAgo(
+  updatedAtMs: number | null | undefined,
+  nowMs: number,
+  language: Language
+): string {
+  if (typeof updatedAtMs !== 'number' || !Number.isFinite(updatedAtMs) || updatedAtMs <= 0) {
+    if (language === 'ku') return 'چاوەڕوانی GPS';
+    if (language === 'ar') return 'بانتظار GPS';
+    return 'Waiting for GPS';
+  }
+  const diffSec = Math.max(0, Math.floor((nowMs - updatedAtMs) / 1000));
+  if (diffSec < 2) {
+    if (language === 'ku') return 'ئێستا نوێکرایەوە';
+    if (language === 'ar') return 'تم التحديث للتو';
+    return 'Updated just now';
+  }
+  if (diffSec < 60) {
+    if (language === 'ku') {
+      return `پێش ${formatLocalizedDigits(diffSec, 'ku')} چرکە نوێکرایەوە`;
+    }
+    if (language === 'ar') {
+      return `تم التحديث قبل ${diffSec} ثوانٍ`;
+    }
+    return `Updated ${diffSec}s ago`;
+  }
+  const mins = Math.floor(diffSec / 60);
+  if (language === 'ku') {
+    return `پێش ${formatLocalizedDigits(mins, 'ku')} خولەک نوێکرایەوە`;
+  }
+  if (language === 'ar') {
+    return `تم التحديث قبل ${mins} دقيقة`;
+  }
+  return `Updated ${mins}m ago`;
+}
+
+/**
+ * Computes delivery progress percentage (8..98) for the low-data text progress track.
+ */
+export function computeDeliveryProgressPercent(
+  liveDistanceKm: number | null | undefined,
+  initialDistanceKm: number | null | undefined
+): number {
+  if (typeof liveDistanceKm !== 'number' || !Number.isFinite(liveDistanceKm) || liveDistanceKm < 0) {
+    return 35;
+  }
+  if (liveDistanceKm <= ARRIVAL_PROXIMITY_KM) {
+    return Math.min(98, Math.max(88, Math.round(98 - (liveDistanceKm / ARRIVAL_PROXIMITY_KM) * 10)));
+  }
+  const baseline = Math.max(
+    typeof initialDistanceKm === 'number' && Number.isFinite(initialDistanceKm) && initialDistanceKm > 0
+      ? initialDistanceKm
+      : 4.0,
+    liveDistanceKm + 0.5,
+    1.0
+  );
+  const ratio = 1 - liveDistanceKm / baseline;
+  return Math.max(12, Math.min(88, Math.round(12 + ratio * 76)));
+}
+
+/**
+ * Builds the 1-tap clipboard string for drivers to paste directly into Waze or any map app.
+ */
+export function buildDriverCopyLocationText(lat: number, lng: number): string {
+  const latStr = lat.toFixed(5);
+  const lngStr = lng.toFixed(5);
+  return `${latStr}, ${lngStr} — https://maps.google.com/?q=${latStr},${lngStr}`;
+}
+
+/**
+ * Builds direct Waze deep-link navigation URL.
+ */
+export function buildWazeNavigationUrl(lat: number, lng: number): string {
+  return `https://waze.com/ul?ll=${lat.toFixed(6)},${lng.toFixed(6)}&navigate=yes`;
+}
+
+/**
+ * Builds direct Google Maps turn-by-turn directions URL.
+ */
+export function buildGoogleMapsNavigationUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+const TRACKABLE_ACTIVE_STATUS_PRIORITY: Record<string, number> = {
+  'On the Way': 5,
+  Accepted: 4,
+  'Ready for Pickup': 4,
+  Bought: 4,
+  Packing: 3,
+  Confirmed: 3,
+  Called: 2,
+  Pending: 1,
+  New: 1,
+};
+
+/**
+ * Picks the highest-priority active order to highlight in the top LiveOrderTracker banner.
+ */
+export function selectPrimaryActiveOrderForTracker(orders: OrderRecord[]): OrderRecord | null {
+  let best: OrderRecord | null = null;
+  let bestPriority = 0;
+
+  for (const order of orders) {
+    const priority = TRACKABLE_ACTIVE_STATUS_PRIORITY[order.status] ?? 0;
+    if (priority <= 0) continue;
+    if (
+      !best ||
+      priority > bestPriority ||
+      (priority === bestPriority && order.createdAtMs > best.createdAtMs)
+    ) {
+      best = order;
+      bestPriority = priority;
+    }
+  }
+
+  return best;
 }
 
 /**
@@ -133,7 +397,7 @@ export function formatEstimatedArrivalClock(
 }
 
 /**
- * Returns true if enough time (>= throttleMs, default 6000ms) has elapsed since last Firestore GPS write.
+ * Returns true if less than throttleMs (default 5000ms) has elapsed since last Firestore GPS write.
  */
 export function shouldThrottleGpsWrite(
   lastWrittenAtMs: number,

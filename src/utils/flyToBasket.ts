@@ -185,7 +185,7 @@ export function triggerSyncedBasketBounce(): void {
   replayCssClass(topBadge ?? null, 'animate-basket-count-pop', 260);
 
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('snapmarket:basket-land'));
+    window.dispatchEvent(new CustomEvent('suppermart:basket-land'));
   }
 }
 

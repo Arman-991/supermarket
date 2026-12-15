@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
 import type { AppView, DepartmentId } from '../types/grocery';
 
-const FCM_TOKEN_STORAGE_KEY = 'snap_market_fcm_token_v1';
+const FCM_TOKEN_STORAGE_KEY = 'suppermart_fcm_token_v1';
 const MAX_FCM_TOKEN_LENGTH = 512;
 
 let cachedFcmToken: string | null = null;

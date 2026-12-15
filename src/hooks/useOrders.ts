@@ -14,6 +14,7 @@ import type {
 } from '../types/grocery';
 
 export type OrderSubmitErrorCode =
+  | 'EMPTY_CART'
   | 'PHONE_BLOCKED'
   | 'RATE_LIMIT_EXCEEDED'
   | 'STORE_CLOSED'
@@ -72,10 +73,15 @@ export function useOrders(uid: string | null, authReady: boolean) {
       cashbackEarned?: number;
       deliveryFeeOverride?: number;
       grossMarginIqd?: number;
+      onOrderIdAllocated?: (orderId: string) => void;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
       if (!params.profile) {
         setSubmitErrorCode('PROFILE_REQUIRED');
+        return null;
+      }
+      if (!Array.isArray(params.lines) || params.lines.length === 0) {
+        setSubmitErrorCode('EMPTY_CART');
         return null;
       }
 
@@ -103,11 +109,13 @@ export function useOrders(uid: string | null, authReady: boolean) {
           cashbackEarned: params.cashbackEarned,
           deliveryFeeOverride: params.deliveryFeeOverride,
           grossMarginIqd: params.grossMarginIqd,
+          onOrderIdAllocated: params.onOrderIdAllocated,
         });
         return order;
       } catch (err) {
         if (err instanceof OrderGuardError) {
-          if (err.code === 'PHONE_BLOCKED') setSubmitErrorCode('PHONE_BLOCKED');
+          if (err.code === 'EMPTY_CART') setSubmitErrorCode('EMPTY_CART');
+          else if (err.code === 'PHONE_BLOCKED') setSubmitErrorCode('PHONE_BLOCKED');
           else if (err.code === 'RATE_LIMIT_EXCEEDED')
             setSubmitErrorCode('RATE_LIMIT_EXCEEDED');
           else if (err.code === 'STORE_CLOSED') setSubmitErrorCode('STORE_CLOSED');

@@ -38,9 +38,12 @@ export interface DepartmentConfigItem {
 export type ProductSection = 'deals' | 'popular' | 'new' | 'recommended';
 
 export type OrderStatus =
+  | 'Pending'
   | 'New'
   | 'Called'
   | 'Confirmed'
+  | 'Packing'
+  | 'Ready for Pickup'
   | 'Bought'
   | 'Accepted'
   | 'On the Way'
@@ -54,6 +57,7 @@ export type AdminRole = 'owner' | 'staff';
 
 export type AdminTabId =
   | 'orders'
+  | 'warehouse'
   | 'products'
   | 'categories'
   | 'media'
@@ -173,6 +177,8 @@ export interface ProductAddon {
 
 export interface Product {
   id: string;
+  itemCode?: string;
+  sku?: string;
   categoryId: string;
   subcategoryId: string;
   nameKu: string;
@@ -252,6 +258,8 @@ export interface CartItem {
   selectedOptionLabel?: string;
   selectedAddonIds?: string[];
   kitchenNote?: string;
+  /** Local-only product snapshot fallback (stripped before writing cart to Firestore users/{uid}) */
+  productSnapshot?: Product;
 }
 
 export interface SavedWeeklyList {
@@ -372,6 +380,9 @@ export interface LiveCartSummary {
 
 export interface OrderItemSnapshot {
   productId: string;
+  itemCode?: string;
+  sku?: string;
+  imageUrl?: string;
   nameKu: string;
   nameAr: string;
   nameEn: string;
@@ -431,6 +442,13 @@ export interface OrderRecord {
   driverName?: string;
   driverPhone?: string;
   orderCode?: string;
+  packingStartedAtMs?: number;
+  packingCompletedAtMs?: number;
+  packingDurationSeconds?: number;
+  packingDurationMinutes?: number;
+  packedById?: string;
+  packedByName?: string;
+  collectedProductIds?: string[];
   acceptedAtMs?: number;
   pickedUpAtMs?: number;
   deliveredAtMs?: number;
@@ -444,6 +462,8 @@ export interface OrderRecord {
   feePerOrderIqd?: number;
   estimatedDeliveryMinutes?: number;
   estimatedArrivalAt?: number;
+  liveDistanceKm?: number;
+  liveEtaMinutes?: number;
   driverLocation?: DriverLocation | null;
   walletUsed?: number;
   cashbackEarned?: number;
@@ -482,6 +502,29 @@ export interface DriverAccountRecord {
   vehicle?: string;
   isActive: boolean;
   createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface WarehouseStaffRecord {
+  id: string;
+  name: string;
+  username: string;
+  passwordHash: string;
+  assignedZone: string;
+  isActive: boolean;
+  ordersPackedCount?: number;
+  totalPackingSeconds?: number;
+  fastestPackingSeconds?: number | null;
+  activeOrderId?: string | null;
+  lastActiveAtMs?: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface OwnerAuthSettings {
+  username: string;
+  salt: string;
+  updatedBy?: string;
   updatedAtMs?: number;
 }
 

@@ -97,8 +97,10 @@ function createEmptyProduct(
     (c) => resolveDepartmentId(c.departmentId) === departmentId
   );
   const firstCat = deptCategories[0];
+  const seqCode = `SM-${String(Math.floor(100 + Math.random() * 899))}`;
   return {
     id: `p-${Date.now().toString(36)}`,
+    itemCode: seqCode,
     departmentId,
     categoryId: firstCat?.id ?? `${departmentId}-general`,
     subcategoryId: firstCat?.subcategories[0]?.id ?? 'general',
@@ -315,6 +317,9 @@ export function ProductsTab({
       editingProduct.categoryId.trim() || `${deptId}-general`;
     const normalizedProduct: Product = {
       ...editingProduct,
+      itemCode:
+        (editingProduct.itemCode || editingProduct.sku || '').trim().toUpperCase().slice(0, 40) ||
+        undefined,
       departmentId: deptId,
       categoryId: safeCategoryId,
       nameKu: (editingProduct.nameKu.trim() || primaryName).slice(0, 120),
@@ -1232,6 +1237,26 @@ export function ProductsTab({
                     setEditingProduct({ ...editingProduct, size: e.target.value })
                   }
                   className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
+                  Item Code / SKU (shown on Warehouse Picker /warehouse)
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  data-testid="product-item-code-input"
+                  value={editingProduct.itemCode ?? editingProduct.sku ?? ''}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      itemCode: e.target.value.toUpperCase(),
+                    })
+                  }
+                  placeholder="e.g. SM-104"
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 font-mono text-sm font-bold uppercase"
                 />
               </div>
 

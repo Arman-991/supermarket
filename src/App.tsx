@@ -5,17 +5,36 @@ import {
 } from './components/VideoSplashScreen';
 import { APP_CONFIG } from './config/appConfig';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
-import { APP_NAVIGATE_EVENT } from './utils/secretAdminUnlock';
+import {
+  APP_NAVIGATE_EVENT,
+  TEAM_LOGIN_MODAL_EVENT,
+  type AppPortalRoute,
+} from './utils/secretAdminUnlock';
 import {
   DEFAULT_THEME_COLOR,
   syncDocumentThemeColor,
 } from './utils/themeColor';
+import {
+  OWNER_AUTH_CHANGED_EVENT,
+  loadActiveOwnerAuthSession,
+} from './utils/unifiedAuthSession';
 
 const CustomerApp = lazy(() =>
   import('./CustomerApp').then((m) => ({ default: m.CustomerApp }))
 );
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const DriverApp = lazy(() => import('./pages/DriverApp'));
+const WarehouseApp = lazy(() => import('./pages/WarehouseApp'));
+const TeamLoginModal = lazy(() =>
+  import('./components/TeamLoginModal').then((m) => ({
+    default: m.TeamLoginModal,
+  }))
+);
+const OwnerQuickSwitchBar = lazy(() =>
+  import('./components/OwnerQuickSwitchBar').then((m) => ({
+    default: m.OwnerQuickSwitchBar,
+  }))
+);
 
 function isAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -29,11 +48,26 @@ function isDriverPath(): boolean {
   return pathname === '/driver' || pathname.startsWith('/driver/');
 }
 
+function isWarehousePath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname;
+  return pathname === '/warehouse' || pathname.startsWith('/warehouse/');
+}
+
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminPath);
   const [isDriverRoute, setIsDriverRoute] = useState<boolean>(isDriverPath);
+  const [isWarehouseRoute, setIsWarehouseRoute] = useState<boolean>(isWarehousePath);
+  const [teamLoginOpen, setTeamLoginOpen] = useState<boolean>(false);
+  const [ownerSession, setOwnerSession] = useState(() =>
+    loadActiveOwnerAuthSession()
+  );
   const [showSplash, setShowSplash] = useState<boolean>(
-    () => !isAdminPath() && !isDriverPath() && shouldShowSplashOnLaunch()
+    () =>
+      !isAdminPath() &&
+      !isDriverPath() &&
+      !isWarehousePath() &&
+      shouldShowSplashOnLaunch()
   );
 
   const handleSplashFinish = useCallback(() => {
@@ -44,54 +78,122 @@ export default function App() {
     const syncRoute = () => {
       const admin = isAdminPath();
       const driver = isDriverPath();
+      const warehouse = isWarehousePath();
       setIsAdminRoute(admin);
       setIsDriverRoute(driver);
-      if (admin || driver) setShowSplash(false);
+      setIsWarehouseRoute(warehouse);
+      if (admin || driver || warehouse) setShowSplash(false);
     };
+    const handleOpenTeamLogin = () => {
+      setTeamLoginOpen(true);
+    };
+    const syncOwnerSession = () => {
+      setOwnerSession(loadActiveOwnerAuthSession());
+    };
+
     window.addEventListener('popstate', syncRoute);
     window.addEventListener(APP_NAVIGATE_EVENT, syncRoute);
+    window.addEventListener(TEAM_LOGIN_MODAL_EVENT, handleOpenTeamLogin);
+    window.addEventListener(OWNER_AUTH_CHANGED_EVENT, syncOwnerSession);
+    window.addEventListener('storage', syncOwnerSession);
     return () => {
       window.removeEventListener('popstate', syncRoute);
       window.removeEventListener(APP_NAVIGATE_EVENT, syncRoute);
+      window.removeEventListener(TEAM_LOGIN_MODAL_EVENT, handleOpenTeamLogin);
+      window.removeEventListener(OWNER_AUTH_CHANGED_EVENT, syncOwnerSession);
+      window.removeEventListener('storage', syncOwnerSession);
     };
   }, []);
 
   useEffect(() => {
-    if (isAdminRoute || isDriverRoute) {
+    if (isAdminRoute || isDriverRoute || isWarehouseRoute) {
       syncDocumentThemeColor(DEFAULT_THEME_COLOR);
     }
-  }, [isAdminRoute, isDriverRoute]);
+  }, [isAdminRoute, isDriverRoute, isWarehouseRoute]);
+
+  const currentRoute: AppPortalRoute = isAdminRoute
+    ? '/admin'
+    : isWarehouseRoute
+      ? '/warehouse'
+      : isDriverRoute
+        ? '/driver'
+        : '/';
+
+  const ownerQuickSwitchBar = ownerSession && !showSplash ? (
+    <Suspense fallback={null}>
+      <OwnerQuickSwitchBar
+        currentPath={currentRoute}
+        ownerUsername={ownerSession.username}
+      />
+    </Suspense>
+  ) : null;
+
+  const teamLoginModal = teamLoginOpen ? (
+    <Suspense fallback={null}>
+      <TeamLoginModal
+        isOpen={teamLoginOpen}
+        onClose={() => setTeamLoginOpen(false)}
+      />
+    </Suspense>
+  ) : null;
 
   if (isAdminRoute) {
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-dvh items-center justify-center bg-[#F6F7F5] p-6">
-            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
-          </div>
-        }
-      >
-        <AdminApp />
-      </Suspense>
+      <>
+        {ownerQuickSwitchBar}
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh items-center justify-center bg-[#F6F7F5] p-6">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+            </div>
+          }
+        >
+          <AdminApp />
+        </Suspense>
+        {teamLoginModal}
+      </>
     );
   }
 
   if (isDriverRoute) {
     return (
-      <Suspense
-        fallback={
-          <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F5] p-6">
-            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
-          </div>
-        }
-      >
-        <DriverApp />
-      </Suspense>
+      <>
+        {ownerQuickSwitchBar}
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F5] p-6">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+            </div>
+          }
+        >
+          <DriverApp />
+        </Suspense>
+        {teamLoginModal}
+      </>
+    );
+  }
+
+  if (isWarehouseRoute) {
+    return (
+      <>
+        {ownerQuickSwitchBar}
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh items-center justify-center bg-[#F4F7F5] p-6">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+            </div>
+          }
+        >
+          <WarehouseApp />
+        </Suspense>
+        {teamLoginModal}
+      </>
     );
   }
 
   return (
     <FlyToBasketProvider>
+      {ownerQuickSwitchBar}
       {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
       <Suspense
         fallback={
@@ -106,6 +208,7 @@ export default function App() {
       >
         <CustomerApp splashDone={!showSplash} />
       </Suspense>
+      {teamLoginModal}
     </FlyToBasketProvider>
   );
 }

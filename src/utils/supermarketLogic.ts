@@ -113,24 +113,255 @@ export function sanitizeCartQuantity(quantity: number): number {
   return Math.min(Math.floor(quantity), MAX_CART_QUANTITY);
 }
 
+export const UNIFIED_CART_STORAGE_KEY = 'suppermart_cart_v1';
+
+export const LEGACY_CART_KEYS_FOR_MIGRATION = [
+  'snap_market_cart',
+  'bazar_fresh_cart_v2',
+  'bazar_fresh_cart_v1',
+  'cart',
+  'cartItems',
+  'cart_draft',
+] as const;
+
+export function sanitizeProductSnapshot(raw: unknown): Product | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const p = raw as Record<string, unknown>;
+  const id = typeof p.id === 'string' ? p.id.trim().slice(0, 80) : '';
+  const rawOurPrice =
+    typeof p.ourPrice === 'number'
+      ? p.ourPrice
+      : typeof p.price === 'number'
+        ? p.price
+        : 0;
+  if (!id || !Number.isFinite(rawOurPrice) || rawOurPrice <= 0) return undefined;
+
+  const fallbackName =
+    (typeof p.name === 'string' && p.name.trim()) ||
+    (typeof p.nameEn === 'string' && p.nameEn.trim()) ||
+    (typeof p.nameKu === 'string' && p.nameKu.trim()) ||
+    'Item';
+  const nameKu =
+    (typeof p.nameKu === 'string' && p.nameKu.trim()) || fallbackName;
+  const nameAr =
+    (typeof p.nameAr === 'string' && p.nameAr.trim()) || fallbackName;
+  const nameEn =
+    (typeof p.nameEn === 'string' && p.nameEn.trim()) || fallbackName;
+  const rawMarketPrice =
+    typeof p.marketPrice === 'number' && Number.isFinite(p.marketPrice)
+      ? p.marketPrice
+      : typeof p.referencePrice === 'number' && Number.isFinite(p.referencePrice)
+        ? p.referencePrice
+        : rawOurPrice;
+
+  return {
+    id,
+    categoryId:
+      typeof p.categoryId === 'string' && p.categoryId.trim()
+        ? p.categoryId.trim().slice(0, 64)
+        : 'staples',
+    subcategoryId:
+      typeof p.subcategoryId === 'string' ? p.subcategoryId.trim().slice(0, 64) : '',
+    nameKu: nameKu.slice(0, 120),
+    nameAr: nameAr.slice(0, 120),
+    nameEn: nameEn.slice(0, 120),
+    size:
+      typeof p.size === 'string' && p.size.trim()
+        ? p.size.trim().slice(0, 40)
+        : '1 pc',
+    ourPrice: Math.max(1, Math.round(rawOurPrice)),
+    marketPrice: Math.max(0, Math.round(rawMarketPrice)),
+    ...(typeof p.referencePrice === 'number' && Number.isFinite(p.referencePrice)
+      ? { referencePrice: Math.max(0, Math.round(p.referencePrice)) }
+      : {}),
+    imageUrl: typeof p.imageUrl === 'string' ? p.imageUrl.trim().slice(0, 500) : '',
+    section:
+      p.section === 'deals' ||
+      p.section === 'popular' ||
+      p.section === 'new' ||
+      p.section === 'recommended'
+        ? p.section
+        : 'recommended',
+    inStock: p.inStock !== false,
+    isActive: p.isActive !== false,
+    ...(typeof p.departmentId === 'string' && p.departmentId
+      ? { departmentId: p.departmentId as Product['departmentId'] }
+      : {}),
+    ...(typeof p.restaurantName === 'string' && p.restaurantName.trim()
+      ? { restaurantName: p.restaurantName.trim().slice(0, 100) }
+      : {}),
+    ...(typeof p.brand === 'string' && p.brand.trim()
+      ? { brand: p.brand.trim().slice(0, 80) }
+      : {}),
+    ...(typeof p.warranty === 'string' && p.warranty.trim()
+      ? { warranty: p.warranty.trim().slice(0, 80) }
+      : {}),
+    ...(p.isFragile === true ? { isFragile: true } : {}),
+  };
+}
+
+export function normalizeRawStoredCart(parsed: unknown): CartItem[] {
+  if (!parsed) return [];
+  const results: CartItem[] = [];
+  const seen = new Map<string, number>();
+
+  const pushNormalized = (entry: CartItem) => {
+    const existingIdx = seen.get(entry.productId);
+    if (existingIdx !== undefined) {
+      const prev = results[existingIdx];
+      results[existingIdx] = {
+        ...prev,
+        ...entry,
+        quantity: sanitizeCartQuantity(prev.quantity + entry.quantity),
+        productSnapshot: entry.productSnapshot ?? prev.productSnapshot,
+      };
+    } else {
+      seen.set(entry.productId, results.length);
+      results.push(entry);
+    }
+  };
+
+  if (Array.isArray(parsed)) {
+    for (const raw of parsed) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      const nestedProduct = sanitizeProductSnapshot(item.product ?? item.productSnapshot);
+      const productId =
+        typeof item.productId === 'string' && item.productId.trim()
+          ? item.productId.trim().slice(0, 80)
+          : nestedProduct?.id ?? '';
+      const qty = sanitizeCartQuantity(Number(item.quantity));
+      if (!productId || qty <= 0) continue;
+
+      const addonIds = Array.isArray(item.selectedAddonIds)
+        ? item.selectedAddonIds
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .map((id) => id.trim().slice(0, 60))
+            .slice(0, 12)
+        : [];
+      const note =
+        typeof item.kitchenNote === 'string' ? item.kitchenNote.trim().slice(0, 200) : '';
+      const selectedSize =
+        typeof item.selectedSize === 'string' ? item.selectedSize.trim().slice(0, 40) : '';
+      const selectedColor =
+        typeof item.selectedColor === 'string' ? item.selectedColor.trim().slice(0, 40) : '';
+      const selectedVariant =
+        typeof item.selectedVariant === 'string'
+          ? item.selectedVariant.trim().slice(0, 80)
+          : '';
+      const selectedOptionLabel =
+        typeof item.selectedOptionLabel === 'string'
+          ? item.selectedOptionLabel.trim().slice(0, 140)
+          : '';
+
+      pushNormalized({
+        productId,
+        quantity: qty,
+        ...(selectedSize ? { selectedSize } : {}),
+        ...(selectedColor ? { selectedColor } : {}),
+        ...(selectedVariant ? { selectedVariant } : {}),
+        ...(selectedOptionLabel ? { selectedOptionLabel } : {}),
+        ...(addonIds.length > 0 ? { selectedAddonIds: addonIds } : {}),
+        ...(note ? { kitchenNote: note } : {}),
+        ...(nestedProduct ? { productSnapshot: nestedProduct } : {}),
+      });
+    }
+    return results.slice(0, 60);
+  }
+
+  // Support legacy cartMap format: Record<productId, quantity>
+  if (typeof parsed === 'object') {
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      const productId = key.trim().slice(0, 80);
+      const qty = sanitizeCartQuantity(Number(val));
+      if (!productId || qty <= 0) continue;
+      pushNormalized({ productId, quantity: qty });
+    }
+    return results.slice(0, 60);
+  }
+
+  return [];
+}
+
+/**
+ * Loads cart from the single unified key (`suppermart_cart_v1`) and automatically
+ * migrates any leftover items from legacy keys (`snap_market_cart`, `bazar_fresh_cart_v2`, etc.).
+ */
+export function migrateAndNormalizeStoredCart(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+): CartItem[] {
+  try {
+    const rawUnified = storage.getItem(UNIFIED_CART_STORAGE_KEY);
+    if (rawUnified !== null) {
+      const unifiedItems = normalizeRawStoredCart(JSON.parse(rawUnified));
+      if (unifiedItems.length > 0) {
+        return unifiedItems;
+      }
+      // If unified key was explicitly set to "[]", respect empty cart and do not re-import stale legacy keys
+      if (rawUnified.trim() === '[]') {
+        return [];
+      }
+    }
+
+    for (const legacyKey of LEGACY_CART_KEYS_FOR_MIGRATION) {
+      const rawLegacy = storage.getItem(legacyKey);
+      if (!rawLegacy) continue;
+      try {
+        const migrated = normalizeRawStoredCart(JSON.parse(rawLegacy));
+        if (migrated.length > 0) {
+          storage.setItem(UNIFIED_CART_STORAGE_KEY, JSON.stringify(migrated));
+          storage.removeItem(legacyKey);
+          return migrated;
+        }
+      } catch {
+        // Ignore malformed legacy entry
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return [];
+}
+
 export function updateCartItems(
   items: CartItem[],
   productId: string,
-  nextQuantity: number
+  nextQuantity: number,
+  productSnapshot?: Product
 ): CartItem[] {
   const safeQty = sanitizeCartQuantity(nextQuantity);
   const exists = items.some((entry) => entry.productId === productId);
+  const cleanSnap = productSnapshot
+    ? sanitizeProductSnapshot(productSnapshot)
+    : undefined;
 
   if (safeQty === 0) {
     return exists ? items.filter((entry) => entry.productId !== productId) : items;
   }
 
   if (!exists) {
-    return [...items, { productId, quantity: safeQty }];
+    return [
+      ...items,
+      {
+        productId,
+        quantity: safeQty,
+        ...(cleanSnap ? { productSnapshot: cleanSnap } : {}),
+      },
+    ];
   }
 
   return items.map((entry) =>
-    entry.productId === productId ? { ...entry, quantity: safeQty } : entry
+    entry.productId === productId
+      ? {
+          ...entry,
+          quantity: safeQty,
+          ...(cleanSnap
+            ? { productSnapshot: cleanSnap }
+            : entry.productSnapshot
+              ? { productSnapshot: entry.productSnapshot }
+              : {}),
+        }
+      : entry
   );
 }
 
@@ -145,7 +376,8 @@ export function setCartItemOptions(
     selectedAddonIds?: string[];
     kitchenNote?: string;
     quantityDelta?: number;
-  }
+  },
+  productSnapshot?: Product
 ): CartItem[] {
   const cleanSize = (options.selectedSize ?? '').trim().slice(0, 40);
   const cleanColor = (options.selectedColor ?? '').trim().slice(0, 40);
@@ -162,6 +394,9 @@ export function setCartItemOptions(
   const existing = items.find((entry) => entry.productId === productId);
   const delta = options.quantityDelta ?? 1;
   const nextQty = sanitizeCartQuantity((existing?.quantity ?? 0) + delta);
+  const cleanSnap = productSnapshot
+    ? sanitizeProductSnapshot(productSnapshot)
+    : existing?.productSnapshot;
 
   if (nextQty === 0) {
     return existing ? items.filter((entry) => entry.productId !== productId) : items;
@@ -176,6 +411,7 @@ export function setCartItemOptions(
     ...(cleanOptionLabel ? { selectedOptionLabel: cleanOptionLabel } : {}),
     ...(cleanAddonIds.length > 0 ? { selectedAddonIds: cleanAddonIds } : {}),
     ...(cleanNote ? { kitchenNote: cleanNote } : {}),
+    ...(cleanSnap ? { productSnapshot: cleanSnap } : {}),
   };
 
   if (!existing) {
@@ -196,8 +432,18 @@ export function resolveLiveCartLines(
   const lines: ResolvedCartLine[] = [];
 
   for (const item of items) {
-    const product = productsMap.get(item.productId);
-    if (!isProductOrderable(product)) continue;
+    const liveProduct = productsMap.get(item.productId);
+    // Prefer live Firestore catalog product when present; if a starter/cached product ID
+    // is not yet in the Firestore `products` collection, fall back to the validated cart snapshot
+    // instead of silently dropping the item into an empty basket.
+    const product = liveProduct
+      ? isProductOrderable(liveProduct)
+        ? liveProduct
+        : undefined
+      : item.productSnapshot && isProductOrderable(item.productSnapshot)
+        ? item.productSnapshot
+        : undefined;
+    if (!product) continue;
     const qty = sanitizeCartQuantity(item.quantity);
     if (qty <= 0) continue;
 
@@ -215,7 +461,11 @@ export function resolveLiveCartLines(
     const selectedVariant = (item.selectedVariant ?? '').trim().slice(0, 80);
     const selectedOptionLabel = (item.selectedOptionLabel ?? '').trim().slice(0, 140);
     const kitchenNote = (item.kitchenNote ?? '').trim().slice(0, 200);
-    const unitSavings = Math.max(0, product.marketPrice - product.ourPrice);
+    const referencePrice =
+      typeof product.referencePrice === 'number' && product.referencePrice > product.ourPrice
+        ? product.referencePrice
+        : product.marketPrice;
+    const unitSavings = Math.max(0, referencePrice - product.ourPrice);
 
     lines.push({
       product,

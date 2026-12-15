@@ -32,14 +32,23 @@
       rel="stylesheet"
     />
     <script>
-      window.__ONESIGNAL_INLINE_INIT__ = true;
-      window.OneSignalDeferred = window.OneSignalDeferred || [];
-      window.OneSignalDeferred.push(async function(OneSignal) {
-        await OneSignal.init({
-          appId: "808d45e0-d4ca-4f4f-833a-de863fedc127",
-        });
-      });
       (function () {
+        var allowedOrigin = 'https://supermarket-bxpf.netlify.app';
+        if (!window.location || window.location.origin !== allowedOrigin) {
+          window.__ONESIGNAL_INLINE_INIT__ = false;
+          return;
+        }
+        window.__ONESIGNAL_INLINE_INIT__ = true;
+        window.OneSignalDeferred = window.OneSignalDeferred || [];
+        window.OneSignalDeferred.push(async function(OneSignal) {
+          try {
+            await OneSignal.init({
+              appId: "808d45e0-d4ca-4f4f-833a-de863fedc127",
+            });
+          } catch (_err) {
+            // Non-fatal: keep app running smoothly if push SDK is blocked
+          }
+        });
         var loaded = false;
         function loadOneSignalSdk() {
           if (loaded) return;

@@ -4,7 +4,7 @@ import { APP_CONFIG } from '../config/appConfig';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { Language } from '../types/grocery';
 
-const DISMISS_STORAGE_KEY = 'snap_market_install_banner_dismissed_v1';
+const DISMISS_STORAGE_KEY = 'suppermart_install_banner_dismissed_v1';
 
 interface InstallAppPromptProps {
   language: Language;

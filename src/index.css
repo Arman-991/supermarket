@@ -309,7 +309,7 @@ h1, h2, h3, .font-display {
 }
 
 /* Smooth motorcycle marker glide on live delivery tracker map */
-.snap-live-driver-map .leaflet-marker-icon {
+.suppermart-live-driver-map .leaflet-marker-icon {
   transition: transform 1.2s linear;
 }
 

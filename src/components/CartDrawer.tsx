@@ -27,6 +27,7 @@ import type {
   DeliverySlotOption,
   Language,
   OrderRecord,
+  ResolvedCartLine,
   RewardRulesConfig,
   StoreSettings,
   UserProfile,
@@ -67,7 +68,10 @@ interface CartDrawerProps {
   onDismissOrderAlert?: () => void;
   onClose: () => void;
   onEditProfile: () => void;
-  onPlaceOrder: (options?: CheckoutSubmissionOptions) => Promise<void>;
+  onPlaceOrder: (
+    options?: CheckoutSubmissionOptions,
+    submittedLines?: ResolvedCartLine[]
+  ) => Promise<void>;
   onViewOrders: () => void;
   onResetConfirmation: () => void;
   browserAlertStatus?: BrowserAlertStatus;
@@ -183,10 +187,11 @@ export function CartDrawer({
   onToggleBrowserAlerts,
 }: CartDrawerProps) {
   const {
-    items,
+    cartItems,
     lines,
     summary,
-    itemCount,
+    cartCount: itemCount,
+    getLiveLines,
     increment: onIncrement,
     decrement: onDecrement,
     remove: onRemove,
@@ -255,6 +260,8 @@ export function CartDrawer({
 
   const getErrorMessage = (code: OrderSubmitErrorCode): string => {
     switch (code) {
+      case 'EMPTY_CART':
+        return t.cart.emptyTitle;
       case 'PHONE_BLOCKED':
         return t.cart.errors.blockedPhone;
       case 'RATE_LIMIT_EXCEEDED':
@@ -272,9 +279,9 @@ export function CartDrawer({
     }
   };
 
-  const isCartEmpty = items.length === 0 || lines.length === 0;
+  const isCartEmpty = cartItems.length === 0 && !isSubmitting;
   const canBuy =
-    !isCartEmpty &&
+    cartItems.length > 0 &&
     settings.isStoreOpen &&
     summary.meetsMinimumOrder &&
     Boolean(profile) &&
@@ -296,16 +303,21 @@ export function CartDrawer({
         : pc.allTiersUnlocked(formatIqd(effectiveRules.bonusTierCashbackIqd, language));
 
   const handleCheckoutClick = () => {
-    void onPlaceOrder({
-      deliverySlot,
-      landmarkNote: landmarkNote.trim(),
-      whatsappOptIn,
-      useWalletBalance,
-      walletUsedIqd: cashBankBreakdown.walletAppliedIqd,
-      cashbackEarnedIqd: cashBankBreakdown.totalCashbackEarnedIqd,
-      effectiveDeliveryFeeIqd: tierProgress.effectiveDeliveryFeeIqd,
-      grossMarginIqd: cashBankBreakdown.estimatedGrossMarginIqd,
-    });
+    const liveLines = getLiveLines();
+    if (liveLines.length === 0) return;
+    void onPlaceOrder(
+      {
+        deliverySlot,
+        landmarkNote: landmarkNote.trim(),
+        whatsappOptIn,
+        useWalletBalance,
+        walletUsedIqd: cashBankBreakdown.walletAppliedIqd,
+        cashbackEarnedIqd: cashBankBreakdown.totalCashbackEarnedIqd,
+        effectiveDeliveryFeeIqd: tierProgress.effectiveDeliveryFeeIqd,
+        grossMarginIqd: cashBankBreakdown.estimatedGrossMarginIqd,
+      },
+      liveLines
+    );
   };
 
   return (

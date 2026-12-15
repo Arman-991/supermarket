@@ -61,7 +61,8 @@ export interface DeliveredPushSendResult {
 }
 
 const DELIVERED_PUSH_ENDPOINT = '/.netlify/functions/send-delivered-push';
-const SUBSCRIPTION_ID_STORAGE_KEY = 'snap_market_onesignal_sub_id_v1';
+const SUBSCRIPTION_ID_STORAGE_KEY = 'suppermart_onesignal_sub_id_v1';
+const LEGACY_SUBSCRIPTION_ID_STORAGE_KEY = 'snap_market_onesignal_sub_id_v1';
 
 const ALLOWED_DEPARTMENTS = new Set<OrderDepartmentId>([
   'grocery',
@@ -74,9 +75,34 @@ const ALLOWED_DEPARTMENTS = new Set<OrderDepartmentId>([
 ]);
 
 export const OFFICIAL_ONESIGNAL_APP_ID = '808d45e0-d4ca-4f4f-833a-de863fedc127';
+export const OFFICIAL_ONESIGNAL_ORIGIN = 'https://supermarket-bxpf.netlify.app';
 
 let initializedAppId: string | null = null;
 let lastLoggedInUid: string | null = null;
+
+export function isOneSignalAllowedOrigin(explicitOrigin?: string): boolean {
+  let allowedOrigin = OFFICIAL_ONESIGNAL_ORIGIN;
+  try {
+    const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+    const raw = env?.VITE_ONESIGNAL_ALLOWED_ORIGIN;
+    if (typeof raw === 'string' && raw.trim()) {
+      allowedOrigin = raw.trim().replace(/\/+$/, '');
+    }
+  } catch {
+    // use default official origin
+  }
+
+  const candidate =
+    typeof explicitOrigin === 'string'
+      ? explicitOrigin.trim().replace(/\/+$/, '')
+      : typeof window !== 'undefined' && window.location && typeof window.location.origin === 'string'
+        ? window.location.origin.trim().replace(/\/+$/, '')
+        : '';
+
+  // Allow unit tests where synthetic window has no location.origin
+  if (!candidate) return true;
+  return candidate === allowedOrigin;
+}
 
 export function getOneSignalAppId(): string {
   try {
@@ -124,7 +150,8 @@ export function getCachedOneSignalSubscriptionId(): string | null {
   if (typeof window === 'undefined') return null;
   try {
     return sanitizeOneSignalSubscriptionId(
-      window.localStorage.getItem(SUBSCRIPTION_ID_STORAGE_KEY)
+      window.localStorage.getItem(SUBSCRIPTION_ID_STORAGE_KEY) ||
+        window.localStorage.getItem(LEGACY_SUBSCRIPTION_ID_STORAGE_KEY)
     );
   } catch {
     return null;
@@ -219,6 +246,7 @@ export function buildDeliveredPushRequestBody(params: {
  */
 export function initOneSignalWebPush(overrideAppId?: string): boolean {
   if (typeof window === 'undefined') return false;
+  if (!overrideAppId && !isOneSignalAllowedOrigin()) return false;
   const appId = (overrideAppId ?? getOneSignalAppId()).trim();
   if (!appId) return false;
   if (initializedAppId === appId) return true;
@@ -663,3 +691,82 @@ export async function sendDriverPickupOneSignalPush(params: {
     };
   }
 }
+
+/**
+ * Notifies available drivers via OneSignal when a warehouse picker marks an order
+ * as "Ready for Pickup". Never throws so warehouse completion remains fast.
+ */
+export async function sendWarehouseOrderReadyDriverPush(params: {
+  orderNumber: string;
+  itemCount: number;
+  packerName: string;
+  driverUserIds?: string[];
+  lang?: Language;
+  brandName?: string;
+}): Promise<DeliveredPushSendResult> {
+  const targetDrivers = (params.driverUserIds ?? [])
+    .map((id) => sanitizeOneSignalUserId(id))
+    .filter((id): id is string => Boolean(id));
+
+  // Always include standard driver alias fallback so subscribed driver devices receive alerts
+  const externalIds = Array.from(new Set([...targetDrivers, 'driver1', 'suppermart-drivers']));
+
+  try {
+    const response = await fetch(DELIVERED_PUSH_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        eventType: 'warehouse_ready',
+        driverUserIds: externalIds,
+        orderId: String(params.orderNumber || '').trim().slice(0, 40),
+        itemCount: Math.max(0, Math.round(params.itemCount || 0)),
+        packerName: String(params.packerName || '').trim().slice(0, 40),
+        lang: params.lang || 'ku',
+        brandName: params.brandName || 'Suppermart',
+      }),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      httpStatus?: number;
+      id?: string;
+      error?: string;
+      onesignal?: unknown;
+    };
+
+    if (!response.ok || !data.ok) {
+      const msg =
+        data.error ||
+        `Push endpoint returned HTTP ${data.httpStatus ?? response.status}`;
+      const isNotConfigured =
+        response.status === 500 && /not configured|ONESIGNAL/i.test(msg);
+      return {
+        ok: false,
+        status: isNotConfigured ? 'not_configured' : 'error',
+        httpStatus: data.httpStatus ?? response.status,
+        error: msg,
+        onesignal: data.onesignal,
+      };
+    }
+
+    return {
+      ok: true,
+      status: 'sent',
+      httpStatus: data.httpStatus ?? response.status,
+      id: data.id,
+      onesignal: data.onesignal,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 'error',
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Could not reach /.netlify/functions/send-delivered-push',
+    };
+  }
+}
+

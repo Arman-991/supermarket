@@ -46,11 +46,20 @@ export interface AddWithOptionsInput {
   quantityDelta?: number;
 }
 
+export interface NormalizedCartEntry {
+  product: Product;
+  quantity: number;
+}
+
 export interface CartContextValue {
   items: CartItem[];
+  cartItems: NormalizedCartEntry[];
+  cartMap: Record<string, number>;
   lines: ResolvedCartLine[];
   summary: LiveCartSummary;
   itemCount: number;
+  cartCount: number;
+  getLiveLines: () => ResolvedCartLine[];
   getQuantity: (productId: string) => number;
   increment: (product: Product) => void;
   addWithOptions: (product: Product, options: AddWithOptionsInput) => void;
@@ -89,6 +98,8 @@ export function CartProvider({
   const [items, setItems] = useState<CartItem[]>(() => loadCachedCart());
   const hydratedFromRemoteRef = useRef(false);
   const clearedLocallyRef = useRef(false);
+  const itemsRef = useRef<CartItem[]>(items);
+  itemsRef.current = items;
 
   // Hydrate cart from Firestore profile ONLY on a brand-new device with no local cart key yet,
   // and ONLY after orders finish loading so stale items from completed orders can never be restored.
@@ -106,7 +117,7 @@ export function CartProvider({
 
     // Never override an explicit localStorage cart key (including "[]")
     if (hasExplicitCachedCart()) return;
-    if (profile.cart.length === 0 || items.length > 0) return;
+    if (profile.cart.length === 0 || itemsRef.current.length > 0) return;
 
     // Never hydrate stale items that belong to an already Confirmed/Delivered order
     if (hasStaleCartFromOrders(profile.cart, orders)) {
@@ -116,19 +127,21 @@ export function CartProvider({
       return;
     }
 
+    itemsRef.current = profile.cart;
     setItems(profile.cart);
     saveCachedCart(profile.cart);
-  }, [items.length, onCartCleared, orders, ordersLoading, profile, uid]);
+  }, [onCartCleared, orders, ordersLoading, profile, uid]);
 
   /**
    * Single atomic helper that synchronously clears the cart across all 3 stores:
    * 1. React CartContext items -> []
-   * 2. localStorage cart key -> "[]" (plus removes any draft/legacy keys & profile cart mirror)
+   * 2. localStorage suppermart_cart_v1 -> "[]" (plus removes any legacy keys & profile cart mirror)
    * 3. Firestore users/{uid} -> setDoc(..., { cart: [] }, { merge: true })
    */
   const clearCart = useCallback(() => {
     hydratedFromRemoteRef.current = true;
     clearedLocallyRef.current = true;
+    itemsRef.current = [];
     setItems([]);
     clearCachedCartEverywhere();
     onCartCleared?.();
@@ -143,6 +156,7 @@ export function CartProvider({
       }
       hydratedFromRemoteRef.current = true;
       clearedLocallyRef.current = false;
+      itemsRef.current = nextItems;
       setItems(nextItems);
       saveCachedCart(nextItems);
       void syncCartToUserDoc(uid, nextItems, Boolean(profile));
@@ -155,52 +169,78 @@ export function CartProvider({
     [items, productsById]
   );
 
+  const linesRef = useRef<ResolvedCartLine[]>(lines);
+  linesRef.current = lines;
+
+  const cartItems = useMemo<NormalizedCartEntry[]>(
+    () => lines.map((line) => ({ product: line.product, quantity: line.quantity })),
+    [lines]
+  );
+
+  const cartMap = useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const line of lines) {
+      map[line.product.id] = line.quantity;
+    }
+    return map;
+  }, [lines]);
+
   const summary = useMemo(
     () => calculateLiveCartSummary(lines, settings),
     [lines, settings]
   );
 
-  // Badge count and Cart screen count derive from the exact same CartContext state
-  const itemCount = items.length === 0 ? 0 : summary.itemCount;
+  // Badge count and Cart screen count derive identically from normalized cartItems
+  const cartCount = useMemo(
+    () => cartItems.reduce((sum, entry) => sum + entry.quantity, 0),
+    [cartItems]
+  );
+  const itemCount = cartCount;
+
+  const getLiveLines = useCallback(() => linesRef.current, []);
 
   const getQuantity = useCallback(
     (productId: string) =>
-      items.find((entry) => entry.productId === productId)?.quantity ?? 0,
-    [items]
+      cartMap[productId] ??
+      items.find((entry) => entry.productId === productId)?.quantity ??
+      0,
+    [cartMap, items]
   );
 
   const increment = useCallback(
     (product: Product) => {
       if (!isProductOrderable(product)) return;
+      const currentItems = itemsRef.current;
       const current =
-        items.find((e) => e.productId === product.id)?.quantity ?? 0;
-      commitCart(updateCartItems(items, product.id, current + 1));
+        currentItems.find((e) => e.productId === product.id)?.quantity ?? 0;
+      commitCart(updateCartItems(currentItems, product.id, current + 1, product));
     },
-    [commitCart, items]
+    [commitCart]
   );
 
   const addWithOptions = useCallback(
     (product: Product, options: AddWithOptionsInput) => {
       if (!isProductOrderable(product)) return;
-      commitCart(setCartItemOptions(items, product.id, options));
+      commitCart(setCartItemOptions(itemsRef.current, product.id, options, product));
     },
-    [commitCart, items]
+    [commitCart]
   );
 
   const decrement = useCallback(
     (product: Product) => {
+      const currentItems = itemsRef.current;
       const current =
-        items.find((e) => e.productId === product.id)?.quantity ?? 0;
-      commitCart(updateCartItems(items, product.id, current - 1));
+        currentItems.find((e) => e.productId === product.id)?.quantity ?? 0;
+      commitCart(updateCartItems(currentItems, product.id, current - 1, product));
     },
-    [commitCart, items]
+    [commitCart]
   );
 
   const remove = useCallback(
     (productId: string) => {
-      commitCart(updateCartItems(items, productId, 0));
+      commitCart(updateCartItems(itemsRef.current, productId, 0));
     },
-    [commitCart, items]
+    [commitCart]
   );
 
   const reorderFromItems = useCallback(
@@ -208,22 +248,30 @@ export function CartProvider({
       orderItems: OrderItemSnapshot[]
     ): { addedCount: number; skippedCount: number } => {
       const { nextCart, addedCount, skippedCount } =
-        reorderCartItemsFromLiveCatalog(items, orderItems, productsById);
+        reorderCartItemsFromLiveCatalog(itemsRef.current, orderItems, productsById);
 
       if (addedCount > 0) {
-        commitCart(nextCart);
+        const enriched = nextCart.map((entry) => {
+          const prod = productsById.get(entry.productId);
+          return prod ? { ...entry, productSnapshot: prod } : entry;
+        });
+        commitCart(enriched);
       }
       return { addedCount, skippedCount };
     },
-    [commitCart, items, productsById]
+    [commitCart, productsById]
   );
 
   const value = useMemo<CartContextValue>(
     () => ({
       items,
+      cartItems,
+      cartMap,
       lines,
       summary,
       itemCount,
+      cartCount,
+      getLiveLines,
       getQuantity,
       increment,
       addWithOptions,
@@ -235,8 +283,12 @@ export function CartProvider({
     }),
     [
       addWithOptions,
+      cartCount,
+      cartItems,
+      cartMap,
       clearCart,
       decrement,
+      getLiveLines,
       getQuantity,
       increment,
       itemCount,

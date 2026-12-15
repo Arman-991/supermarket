@@ -230,6 +230,14 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "maxLength": 80
         },
+        "itemCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 32
+        },
         "categoryId": {
           "type": "string",
           "pattern": "^[a-zA-Z0-9_\\-]+$",
@@ -629,7 +637,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["New", "Called", "Confirmed", "Bought", "On the Way", "Delivered", "Cancelled", "Fake"]
+          "enum": ["Pending", "New", "Called", "Confirmed", "Packing", "Ready for Pickup", "Bought", "Accepted", "On the Way", "Delivered", "Cancelled", "Fake"]
         },
         "departmentId": {
           "type": "string",
@@ -692,6 +700,14 @@
         "estimatedArrivalAt": {
           "type": "number",
           "description": "Epoch milliseconds timestamp of estimated customer arrival."
+        },
+        "liveDistanceKm": {
+          "type": "number",
+          "description": "Live Haversine distance in kilometers between the driver GPS and customer doorstep."
+        },
+        "liveEtaMinutes": {
+          "type": "number",
+          "description": "Live ETA in minutes calculated from liveDistanceKm at ~30 km/h city speed."
         },
         "driverLocation": {
           "type": "object",
@@ -1045,16 +1061,63 @@
         "isActive": { "type": "boolean" }
       },
       "required": ["id", "name", "phone", "pin", "isActive"]
+    },
+    "WarehouseStaff": {
+      "title": "WarehouseStaff",
+      "description": "Warehouse/retail picker account for /warehouse with salted SHA-256 passwordHash and live packing speed stats.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "passwordHash": { "type": "string", "maxLength": 64 },
+        "assignedZone": { "type": "string", "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "ordersPackedCount": { "type": "number" },
+        "totalPackingSeconds": { "type": "number" },
+        "fastestPackingSeconds": { "type": "number" }
+      },
+      "required": ["id", "name", "username", "passwordHash", "assignedZone", "isActive"]
+    },
+    "OwnerAuthSettings": {
+      "title": "OwnerAuthSettings",
+      "description": "Public salt and username metadata for Owner /admin login (settings/ownerAuth); password hash stored privately in adminConfig/ownerAuthSecret.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "salt": { "type": "string", "minLength": 6, "maxLength": 64 }
+      },
+      "required": ["username", "salt"]
+    },
+    "PortalSession": {
+      "title": "PortalSession",
+      "description": "Server-verified active role session for Owner, Warehouse, or Driver portal bound to request.auth.uid.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "warehouse", "driver"] },
+        "actorId": { "type": "string", "maxLength": 64 },
+        "expiresAtMs": { "type": "number" }
+      },
+      "required": ["uid", "role", "actorId", "expiresAtMs"]
     }
   },
   "firestore": {
+    "/portalSessions/{uid}": {
+      "schema": { "$ref": "#/entities/PortalSession" },
+      "description": "Cryptographically verified portal role sessions bound to request.auth.uid."
+    },
+    "/warehouseStaff/{staffId}": {
+      "schema": { "$ref": "#/entities/WarehouseStaff" },
+      "description": "Warehouse/retail employee accounts and live packing speed counters."
+    },
     "/adminConfig/{docId}": {
       "schema": { "$ref": "#/entities/OneSignalPushConfig" },
-      "description": "Admin-only integration & operations config (onesignal: admin read / owner write; backups: owner-only read & write)."
+      "description": "Admin-only integration & operations config (onesignal, backups, ownerAuthSecret)."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates, ownerAuth)."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/DriverAccount" },

@@ -46,6 +46,8 @@ import { triggerOrderStatusPushAdmin } from '../../services/oneSignalPushService
 import { sendAdminOrderArrivedWebPush } from '../../utils/webPushSubscription';
 import { sendAdminOrderDeliveredOneSignalPush } from '../../utils/oneSignalPush';
 
+import { formatPackingDuration } from '../../utils/warehouseLogic';
+
 interface OrdersTabProps {
   t: AdminDictionary;
   language: Language;
@@ -56,9 +58,12 @@ interface OrdersTabProps {
 }
 
 const ALL_STATUSES: OrderStatus[] = [
+  'Pending',
   'New',
   'Called',
   'Confirmed',
+  'Packing',
+  'Ready for Pickup',
   'Bought',
   'Accepted',
   'On the Way',
@@ -780,6 +785,14 @@ export function OrdersTab({
                       {selectedOrder.whatsappOptIn && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-[#EFF6F2] px-2 py-0.5 text-[#15663C]">
                           WhatsApp Opt-In ✓
+                        </span>
+                      )}
+                      {selectedOrder.packedByName && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-bold text-amber-900">
+                          Packed by: {selectedOrder.packedByName}
+                          {typeof selectedOrder.packingDurationSeconds === 'number' &&
+                            selectedOrder.packingDurationSeconds > 0 &&
+                            ` (${formatPackingDuration(selectedOrder.packingDurationSeconds)})`}
                         </span>
                       )}
                     </div>

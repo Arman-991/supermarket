@@ -199,6 +199,7 @@ test('buildDepartmentDeliveredMessage matches department meaning across all 7 ke
       assert.ok(withSav.body.includes('#SM-777'));
       assert.ok(withSav.body.includes('3,500'));
       assert.ok(withSav.body.includes(DEPT_DELIVERED_TEMPLATES[deptId][lang].closing));
+      assert.ok(!withSav.headline.includes('Suppermart'));
       assert.ok(!withSav.headline.includes('snap market'));
 
       const noSav = buildDepartmentDeliveredMessage({

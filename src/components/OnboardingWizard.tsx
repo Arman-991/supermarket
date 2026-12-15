@@ -54,7 +54,8 @@ const LogoPinMap = lazy(() =>
   import('./LogoPinMap').then((m) => ({ default: m.LogoPinMap }))
 );
 
-export const ONBOARDING_DONE_STORAGE_KEY = 'snap_onboarding_done';
+export const ONBOARDING_DONE_STORAGE_KEY = 'suppermart_onboarding_done';
+export const LEGACY_ONBOARDING_DONE_STORAGE_KEY = 'snap_onboarding_done';
 
 export interface OnboardingWizardProps {
   language: Language;
@@ -108,7 +109,7 @@ const WIZARD_COPY = {
     optionalTag: 'ئارەزوومەندانە',
     neighborhoodPlaceholder: 'نموونە: ئیمپایەر وۆرڵد، نزیک مارکێتی سەرەکی',
     referralLabel: 'کۆدی بانگهێشتی هاوڕێ',
-    referralPlaceholder: 'نموونە: SNAP-AB12',
+    referralPlaceholder: 'نموونە: SM-AB12',
     referralHint: 'هەردووکتان ١,٥٠٠ دینار لە بانکی کاش وەردەگرن دوای یەکەم داواکاری گەیشتوو',
     referralCheck: 'پشکنین',
     referralValid: 'کۆدەکە دروستە! ١,٥٠٠ دینار بەسترایەوە ✓',
@@ -157,7 +158,7 @@ const WIZARD_COPY = {
     optionalTag: 'اختياري',
     neighborhoodPlaceholder: 'مثال: إمباير وورلد، قرب المدخل الرئيسي',
     referralLabel: 'كود دعوة صديق',
-    referralPlaceholder: 'مثال: SNAP-AB12',
+    referralPlaceholder: 'مثال: SM-AB12',
     referralHint: 'يحصل كلاكما على ١,٥٠٠ د.ع في رصيد الكاش باك بعد توصيل أول طلب',
     referralCheck: 'تحقق',
     referralValid: 'الكود صحيح! تم ربط مكافأة ١,٥٠٠ د.ع ✓',
@@ -206,7 +207,7 @@ const WIZARD_COPY = {
     optionalTag: 'Optional',
     neighborhoodPlaceholder: 'e.g. Empire World, near Gate 2',
     referralLabel: 'Friend Referral Code',
-    referralPlaceholder: 'e.g. SNAP-AB12',
+    referralPlaceholder: 'e.g. SM-AB12',
     referralHint: 'Both you and your friend earn 1,500 IQD Cash Bank after your first delivered order',
     referralCheck: 'Check',
     referralValid: 'Referral linked! 1,500 IQD Cash Bank bonus unlocked ✓',

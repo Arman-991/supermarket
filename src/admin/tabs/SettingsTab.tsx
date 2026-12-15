@@ -57,9 +57,11 @@ import {
 } from '../../services/oneSignalPushService';
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
+  fetchOwnerAuthSettingsAdmin,
   saveAppOnboardingSettingsAdmin,
   saveCityConfigAdmin,
   saveDepartmentsSettingsAdmin,
+  saveOwnerAuthCredentialsAdmin,
   saveRewardRulesAdmin,
   saveStoreSettingsAdmin,
   saveZoneConfigAdmin,
@@ -132,6 +134,54 @@ export function SettingsTab({
   const [savingOnboarding, setSavingOnboarding] = useState(false);
   const [onboardingSavedNotice, setOnboardingSavedNotice] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
+  // Owner Security credentials (settings/ownerAuth + adminConfig/ownerAuthSecret)
+  const [ownerUsername, setOwnerUsername] = useState('owner');
+  const [newOwnerPassword, setNewOwnerPassword] = useState('');
+  const [confirmOwnerPassword, setConfirmOwnerPassword] = useState('');
+  const [savingOwnerAuth, setSavingOwnerAuth] = useState(false);
+  const [ownerAuthSavedMsg, setOwnerAuthSavedMsg] = useState<string | null>(null);
+  const [ownerAuthError, setOwnerAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetchOwnerAuthSettingsAdmin().then((cfg) => {
+      if (cfg.username) setOwnerUsername(cfg.username);
+    });
+  }, []);
+
+  async function handleSaveOwnerSecurity(e: React.FormEvent) {
+    e.preventDefault();
+    setOwnerAuthError(null);
+    setOwnerAuthSavedMsg(null);
+    if (newOwnerPassword.trim().length < 6) {
+      setOwnerAuthError('New owner password must be at least 6 characters.');
+      return;
+    }
+    if (newOwnerPassword.trim() !== confirmOwnerPassword.trim()) {
+      setOwnerAuthError('Passwords do not match.');
+      return;
+    }
+    setSavingOwnerAuth(true);
+    try {
+      const saved = await saveOwnerAuthCredentialsAdmin(actor, {
+        username: ownerUsername,
+        newPassword: newOwnerPassword,
+      });
+      setOwnerUsername(saved.username);
+      setNewOwnerPassword('');
+      setConfirmOwnerPassword('');
+      setOwnerAuthSavedMsg(
+        `Owner credentials updated for "${saved.username}". Use the new password next time you unlock /admin.`
+      );
+      await onRefresh();
+    } catch (err) {
+      setOwnerAuthError(
+        err instanceof Error ? err.message : 'Failed to update owner password.'
+      );
+    } finally {
+      setSavingOwnerAuth(false);
+    }
+  }
 
   useEffect(() => {
     setDraft(settings);
@@ -1587,6 +1637,98 @@ export function SettingsTab({
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Owner Security & Admin Password Card */}
+      <section
+        data-testid="owner-security-card"
+        className="rounded-2xl border border-[#DCE5DE] bg-white p-5 shadow-xs"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-display text-base font-black text-[#141A15]">
+              {language === 'ku'
+                ? 'ئاسایشی خاوەن و وشەی نهێنی /admin'
+                : language === 'ar'
+                  ? 'أمان المالك وكلمة مرور /admin'
+                  : 'Owner Security & /admin Password'}
+            </h3>
+            <p className="mt-1 text-xs font-medium text-[#5B665D]">
+              {language === 'ku'
+                ? 'ناوی بەکارهێنەر و وشەی نهێنی قفڵی خاوەن لە Firestore دەگۆڕێت (بە هاشکراوی SHA-256).'
+                : language === 'ar'
+                  ? 'تحديث اسم مستخدم وكلمة مرور قفل المالك في Firestore (مشفر بـ SHA-256).'
+                  : 'Update the Owner-Only lock username and password stored hashed in Firestore (adminConfig/ownerAuthSecret).'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveOwnerSecurity} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs font-bold text-[#3C463E]">
+              Owner Username
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              required
+              value={ownerUsername}
+              onChange={(e) => setOwnerUsername(e.target.value)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] px-3 font-mono text-sm font-bold"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#3C463E]">
+              New Owner Password
+            </label>
+            <input
+              type="password"
+              dir="ltr"
+              required
+              minLength={6}
+              value={newOwnerPassword}
+              onChange={(e) => setNewOwnerPassword(e.target.value)}
+              placeholder="Min 6 characters"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] px-3 text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#3C463E]">
+              Confirm New Password
+            </label>
+            <input
+              type="password"
+              dir="ltr"
+              required
+              minLength={6}
+              value={confirmOwnerPassword}
+              onChange={(e) => setConfirmOwnerPassword(e.target.value)}
+              placeholder="Repeat password"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] px-3 text-sm font-semibold"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+            <div className="text-xs font-bold">
+              {ownerAuthError && <span className="text-rose-700">{ownerAuthError}</span>}
+              {ownerAuthSavedMsg && (
+                <span className="text-emerald-700">{ownerAuthSavedMsg}</span>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={savingOwnerAuth}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {savingOwnerAuth ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>Update Owner Password</span>
+            </button>
+          </div>
+        </form>
       </section>
     </div>
   );

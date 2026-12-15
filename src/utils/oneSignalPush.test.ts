@@ -6,6 +6,7 @@ import {
   enableOneSignalPush,
   getPushStatus,
   initOneSignalWebPush,
+  isOneSignalAllowedOrigin,
   loginOneSignalUser,
   sanitizeOneSignalSubscriptionId,
   sanitizeOneSignalUserId,
@@ -260,5 +261,15 @@ test('initOneSignalWebPush skips duplicate OneSignal.init when index.html alread
     (globalThis as { Notification?: unknown }).Notification = prevNotification;
     __resetOneSignalPushStateForTests();
   }
+});
+
+test('isOneSignalAllowedOrigin only enables OneSignal Web SDK on configured production origin', () => {
+  assert.equal(isOneSignalAllowedOrigin('https://supermarket-bxpf.netlify.app'), true);
+  assert.equal(isOneSignalAllowedOrigin('https://supermarket-bxpf.netlify.app/'), true);
+  assert.equal(
+    isOneSignalAllowedOrigin('https://ais-dev-2twa6ir6f4jflutvn7hxuy-398053932032.europe-west2.run.app'),
+    false
+  );
+  assert.equal(isOneSignalAllowedOrigin('http://localhost:3000'), false);
 });
 

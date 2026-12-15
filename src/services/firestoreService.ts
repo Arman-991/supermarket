@@ -8,6 +8,7 @@ import {
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -101,33 +102,41 @@ import {
   resolveOrderDepartmentId,
 } from '../utils/departmentsLogic';
 import {
+  LEGACY_CART_KEYS_FOR_MIGRATION,
+  UNIFIED_CART_STORAGE_KEY,
   buildGoogleMapsUrl,
   calculateLiveCartSummary,
   checkHourlyOrderRateLimit,
   generateShortOrderNumber,
+  migrateAndNormalizeStoredCart,
   normalizeIraqiPhone,
 } from '../utils/supermarketLogic';
 import { mergeBrandingSettings } from '../utils/storefrontCatalogLogic';
+import { resolveProductItemCode } from '../utils/warehouseLogic';
 
-export const CART_STORAGE_KEY = 'bazar_fresh_cart_v2';
+export const CART_STORAGE_KEY = UNIFIED_CART_STORAGE_KEY;
 
 const STORAGE_KEYS = {
-  profile: 'bazar_fresh_profile_v2',
+  profile: 'suppermart_profile_v2',
   cart: CART_STORAGE_KEY,
+  language: 'suppermart_lang_v2',
+  favorites: 'suppermart_favorites_v1',
+} as const;
+
+const LEGACY_STORAGE_KEYS = {
+  profile: 'bazar_fresh_profile_v2',
   language: 'bazar_fresh_lang_v2',
   favorites: 'bazar_fresh_favorites_v1',
 } as const;
 
 const LEGACY_CART_STORAGE_KEYS = [
-  'bazar_fresh_cart_v1',
+  ...LEGACY_CART_KEYS_FOR_MIGRATION,
   'bazar_fresh_local_orders_v2',
-  'cart',
-  'cartItems',
-  'cart_draft',
 ] as const;
 
 export class OrderGuardError extends Error {
   code:
+    | 'EMPTY_CART'
     | 'PHONE_BLOCKED'
     | 'RATE_LIMIT_EXCEEDED'
     | 'STORE_CLOSED'
@@ -160,7 +169,9 @@ function timestampToMs(val: unknown): number {
 export function loadCachedLanguage(): Language {
   if (typeof window === 'undefined') return 'ku';
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.language);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEYS.language) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEYS.language);
     if (raw === 'ku' || raw === 'ar' || raw === 'en') return raw;
     if (raw === 'ckb') return 'ku';
   } catch {
@@ -181,7 +192,9 @@ export function saveCachedLanguage(lang: Language): void {
 export function loadCachedProfile(): UserProfile | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.profile);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEYS.profile) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEYS.profile);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UserProfile;
     if (parsed && typeof parsed.fullName === 'string' && typeof parsed.phoneNormalized === 'string') {
@@ -198,6 +211,7 @@ export function saveCachedProfile(profile: UserProfile | null): void {
   try {
     if (!profile) {
       window.localStorage.removeItem(STORAGE_KEYS.profile);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEYS.profile);
     } else {
       // Never duplicate cart items inside the profile cache; CART_STORAGE_KEY is the single localStorage cart key
       const profileWithoutCart: UserProfile = { ...profile, cart: [] };
@@ -222,40 +236,7 @@ export function hasExplicitCachedCart(): boolean {
 
 export function loadCachedCart(): CartItem[] {
   if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.cart);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (entry): entry is CartItem =>
-          Boolean(entry) &&
-          typeof entry.productId === 'string' &&
-          typeof entry.quantity === 'number' &&
-          entry.quantity > 0
-      )
-      .map((entry) => {
-        const addonIds = Array.isArray(entry.selectedAddonIds)
-          ? entry.selectedAddonIds
-              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-              .map((id) => id.trim().slice(0, 60))
-              .slice(0, 12)
-          : [];
-        const note =
-          typeof entry.kitchenNote === 'string'
-            ? entry.kitchenNote.trim().slice(0, 200)
-            : '';
-        return {
-          productId: entry.productId.slice(0, 80),
-          quantity: Math.max(1, Math.min(50, Math.floor(entry.quantity))),
-          ...(addonIds.length > 0 ? { selectedAddonIds: addonIds } : {}),
-          ...(note ? { kitchenNote: note } : {}),
-        };
-      });
-  } catch {
-    return [];
-  }
+  return migrateAndNormalizeStoredCart(window.localStorage);
 }
 
 export function saveCachedCart(items: CartItem[]): void {
@@ -291,7 +272,9 @@ export function clearCachedCartEverywhere(): void {
 export function loadCachedFavorites(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.favorites);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEYS.favorites) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEYS.favorites);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -660,6 +643,12 @@ function mapProductDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Product {
   const addons = sanitizeProductAddons(d.addons);
   return {
     id: docSnap.id,
+    ...(typeof d.itemCode === 'string' && d.itemCode.trim()
+      ? { itemCode: d.itemCode.trim().slice(0, 40) }
+      : {}),
+    ...(typeof d.sku === 'string' && d.sku.trim()
+      ? { sku: d.sku.trim().slice(0, 40) }
+      : {}),
     categoryId: String(d.categoryId || ''),
     subcategoryId: String(d.subcategoryId || ''),
     nameKu: String(d.nameKu || ''),
@@ -1088,7 +1077,10 @@ export async function upsertUserProfile(
 
   saveCachedProfile(cleanProfile);
   saveCachedLanguage(cleanProfile.language);
-  saveCachedCart(cleanProfile.cart);
+  // Keep local cached cart intact with productSnapshot fallbacks; only overwrite when caller passed non-empty cart
+  if (profile.cart.length > 0) {
+    saveCachedCart(profile.cart);
+  }
 
   if (!uid || !auth.currentUser) {
     return cleanProfile;
@@ -1358,6 +1350,7 @@ export async function placeCashOnDeliveryOrder(params: {
   cashbackEarned?: number;
   deliveryFeeOverride?: number;
   grossMarginIqd?: number;
+  onOrderIdAllocated?: (orderId: string) => void;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
   const resolvedDept: OrderDepartmentId =
@@ -1373,7 +1366,10 @@ export async function placeCashOnDeliveryOrder(params: {
   }
 
   const summary = calculateLiveCartSummary(lines, settings);
-  if (!summary.meetsMinimumOrder || summary.itemCount === 0) {
+  if (lines.length === 0 || summary.itemCount === 0) {
+    throw new OrderGuardError('EMPTY_CART');
+  }
+  if (!summary.meetsMinimumOrder) {
     throw new OrderGuardError('BELOW_MINIMUM');
   }
 
@@ -1481,10 +1477,26 @@ export async function placeCashOnDeliveryOrder(params: {
   const itemsSnapshot: OrderItemSnapshot[] = lines.slice(0, 60).map((line) => {
     const safeQty = Math.max(1, Math.min(50, Math.floor(Number(line.quantity) || 1)));
     const safeOurPrice = Math.max(1, Math.round(Number(line.product.ourPrice) || 1));
-    const safeMarketPrice = Math.max(0, Math.round(Number(line.product.marketPrice) || 0));
+    const rawRefPrice =
+      typeof line.product.referencePrice === 'number' && line.product.referencePrice > 0
+        ? line.product.referencePrice
+        : line.product.marketPrice;
+    const safeMarketPrice = Math.max(
+      0,
+      Math.round(Number(rawRefPrice) || safeOurPrice)
+    );
     const safeLineTotal = Math.max(1, Math.round(Number(line.lineTotal) || safeOurPrice * safeQty));
+    const itemCode = resolveProductItemCode(line.product).slice(0, 40);
+    const safeImageUrl =
+      typeof line.product.imageUrl === 'string' &&
+      line.product.imageUrl.trim().length > 0 &&
+      line.product.imageUrl.length <= 60000
+        ? line.product.imageUrl.trim()
+        : '';
     return {
       productId: String(line.product.id || 'item').slice(0, 80),
+      itemCode,
+      ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
       nameKu: String(line.product.nameKu || line.product.nameEn || 'کاڵا').slice(0, 120),
       nameAr: String(line.product.nameAr || line.product.nameEn || 'منتج').slice(0, 120),
       nameEn: String(line.product.nameEn || line.product.nameKu || 'Item').slice(0, 120),
@@ -1604,9 +1616,11 @@ export async function placeCashOnDeliveryOrder(params: {
   const cleanBuildingNotes = (profile.buildingNotes || '').trim().slice(0, 200);
 
   const orderPath = `orders/${orderId}`;
+  params.onOrderIdAllocated?.(orderId);
   try {
     await setDoc(doc(db, 'orders', orderId), {
       orderNumber,
+      orderCode: orderNumber,
       userId: activeUid,
       customerName: cleanCustomerName,
       phoneDisplay: cleanPhoneDisplay,
@@ -1703,12 +1717,13 @@ export async function placeCashOnDeliveryOrder(params: {
     }
   }
 
-  // 6. Clear cart in users/{uid} and localStorage immediately after order creation
+  // 6. Clear cart in users/{uid} and localStorage strictly AFTER order document is written
   await clearCartInFirestore(activeUid);
 
   return {
     id: orderId,
     orderNumber,
+    orderCode: orderNumber,
     userId: activeUid,
     customerName: cleanCustomerName,
     phoneDisplay: cleanPhoneDisplay,
@@ -1946,6 +1961,12 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     ...(typeof d.estimatedArrivalAt === 'number' && Number.isFinite(d.estimatedArrivalAt)
       ? { estimatedArrivalAt: Math.round(d.estimatedArrivalAt) }
       : {}),
+    ...(typeof d.liveDistanceKm === 'number' && Number.isFinite(d.liveDistanceKm) && d.liveDistanceKm >= 0
+      ? { liveDistanceKm: Number(d.liveDistanceKm.toFixed(2)) }
+      : {}),
+    ...(typeof d.liveEtaMinutes === 'number' && Number.isFinite(d.liveEtaMinutes) && d.liveEtaMinutes >= 1
+      ? { liveEtaMinutes: Math.max(1, Math.round(d.liveEtaMinutes)) }
+      : {}),
     ...(d.driverLocation &&
     typeof d.driverLocation.lat === 'number' &&
     typeof d.driverLocation.lng === 'number'
@@ -1964,6 +1985,27 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
                 ? d.driverLocation.updatedAt
                 : Date.now(),
           },
+        }
+      : {}),
+    ...(d.packingStartedAt ? { packingStartedAtMs: timestampToMs(d.packingStartedAt) } : {}),
+    ...(d.packingCompletedAt ? { packingCompletedAtMs: timestampToMs(d.packingCompletedAt) } : {}),
+    ...(typeof d.packingDurationSeconds === 'number' && Number.isFinite(d.packingDurationSeconds)
+      ? { packingDurationSeconds: Math.max(0, Math.round(d.packingDurationSeconds)) }
+      : {}),
+    ...(typeof d.packingDurationMinutes === 'number' && Number.isFinite(d.packingDurationMinutes)
+      ? { packingDurationMinutes: Math.max(0, Number(d.packingDurationMinutes)) }
+      : {}),
+    ...(typeof d.packedById === 'string' && d.packedById.trim()
+      ? { packedById: d.packedById.trim() }
+      : {}),
+    ...(typeof d.packedByName === 'string' && d.packedByName.trim()
+      ? { packedByName: d.packedByName.trim() }
+      : {}),
+    ...(Array.isArray(d.collectedProductIds)
+      ? {
+          collectedProductIds: d.collectedProductIds
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .slice(0, 100),
         }
       : {}),
     pushEnabled: Boolean(d.pushEnabled || mappedOneSignalSubId),
@@ -2348,12 +2390,15 @@ export async function claimScratchCardReward(
   }
 }
 
-const SAVED_LISTS_LOCAL_KEY = 'snap_market_saved_lists_v1';
+const SAVED_LISTS_LOCAL_KEY = 'suppermart_saved_lists_v1';
+const LEGACY_SAVED_LISTS_LOCAL_KEY = 'snap_market_saved_lists_v1';
 
 export function loadCachedSavedLists(): SavedWeeklyList[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(SAVED_LISTS_LOCAL_KEY);
+    const raw =
+      window.localStorage.getItem(SAVED_LISTS_LOCAL_KEY) ||
+      window.localStorage.getItem(LEGACY_SAVED_LISTS_LOCAL_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as SavedWeeklyList[]).slice(0, 12) : [];
@@ -2508,4 +2553,55 @@ export async function recordPendingReferral(
     // non-fatal
   }
 }
+
+export type PortalSessionRole = 'owner' | 'warehouse' | 'driver';
+
+/**
+ * Authenticates a portal device (`owner`, `warehouse`, or `driver`) against
+ * server-enforced Firestore Security Rules (`portalSessions/{uid}`).
+ * If the credential proof does not match the Firestore secret or staff/driver doc,
+ * Firestore rejects the write with `permission-denied`.
+ */
+export async function establishPortalSession(params: {
+  role: PortalSessionRole;
+  actorId: string;
+  proofHash?: string;
+  pin?: string;
+  ttlMs?: number;
+}): Promise<{ uid: string; expiresAtMs: number }> {
+  let activeUser = auth.currentUser;
+  if (!activeUser) {
+    const cred = await signInAnonymously(auth);
+    activeUser = cred.user;
+  }
+  const uid = activeUser.uid;
+  const expiresAtMs = Date.now() + (params.ttlMs ?? 12 * 60 * 60 * 1000);
+  const payload: Record<string, unknown> = {
+    uid,
+    role: params.role,
+    actorId: params.actorId.trim().slice(0, 80),
+    expiresAtMs,
+    createdAt: serverTimestamp(),
+  };
+  if (typeof params.proofHash === 'string' && params.proofHash.trim()) {
+    payload.proofHash = params.proofHash.trim().slice(0, 128);
+  }
+  if (typeof params.pin === 'string' && params.pin.trim()) {
+    payload.pin = params.pin.trim().slice(0, 20);
+  }
+
+  await setDoc(doc(db, 'portalSessions', uid), payload);
+  return { uid, expiresAtMs };
+}
+
+export async function clearPortalSession(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  try {
+    await deleteDoc(doc(db, 'portalSessions', uid));
+  } catch {
+    // ignore if session doc already absent
+  }
+}
+
 
