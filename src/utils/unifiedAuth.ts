@@ -8,13 +8,11 @@ import {
 import { normalizeDriverPin } from './driverMetrics';
 import {
   DEFAULT_OWNER_USERNAME,
-  OWNER_AUTH_SALT,
-  OWNER_SESSION_TTL_MS,
   WAREHOUSE_AUTH_SALT,
   computePortalCredentialHash,
   normalizePortalUsername,
-  type OwnerPortalSession,
 } from './ownerAuthLogic';
+import { verifyOwnerPassword } from './ownerSecurity';
 import type { AppPortalRoute } from './secretAdminUnlock';
 import {
   DRIVER_SESSION_PRIMARY_KEY,
@@ -57,7 +55,12 @@ export type UnifiedLoginResult =
     }
   | {
       ok: false;
-      errorCode: 'missing_fields' | 'invalid_credentials' | 'network_error';
+      errorCode:
+        | 'missing_fields'
+        | 'invalid_credentials'
+        | 'locked_out'
+        | 'network_error';
+      errorMessage?: string;
     };
 
 export async function signOutOwnerQuickSwitch(): Promise<void> {
@@ -88,19 +91,18 @@ export async function loginUnifiedUser(
   const cleanPortalUser = normalizePortalUsername(rawUser);
 
   // -------------------------------------------------------------------------
-  // 1. OWNER CHECK (`settings/ownerAuth` metadata + server-verified proofHash)
+  // 1. OWNER CHECK (`settings/ownerAuth` + SHA-256 + 5-attempt lockout)
   // -------------------------------------------------------------------------
   if (cleanPortalUser.length >= 2) {
     try {
-      let salt = OWNER_AUTH_SALT;
       let expectedUsername = DEFAULT_OWNER_USERNAME;
       try {
+        if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
         const metaSnap = await getDoc(doc(db, 'settings', 'ownerAuth'));
         if (metaSnap.exists()) {
           const d = metaSnap.data();
-          if (typeof d.salt === 'string' && d.salt.trim()) {
-            salt = d.salt.trim();
-          }
           if (typeof d.username === 'string' && d.username.trim()) {
             expectedUsername = normalizePortalUsername(d.username);
           }
@@ -109,39 +111,29 @@ export async function loginUnifiedUser(
         // Use defaults if settings/ownerAuth is not yet initialized
       }
 
-      // Allow matching the configured owner username (or "owner" fallback)
       if (
         cleanPortalUser === expectedUsername ||
         cleanPortalUser === DEFAULT_OWNER_USERNAME
       ) {
-        const proofHash = await computePortalCredentialHash(
-          salt,
-          cleanPortalUser,
-          rawSecret
+        const ownerCheck = await verifyOwnerPassword(
+          rawSecret,
+          cleanPortalUser
         );
-        const { uid, expiresAtMs } = await establishPortalSession({
-          role: 'owner',
-          actorId: cleanPortalUser,
-          proofHash,
-          ttlMs: OWNER_SESSION_TTL_MS,
-        });
-
-        const ownerSession: OwnerPortalSession = {
-          uid,
-          username: cleanPortalUser,
-          role: 'owner',
-          authMethod: 'password',
-          authenticatedAtMs: Date.now(),
-          expiresAtMs,
-        };
-        persistOwnerAuthSession(ownerSession);
-
-        return {
-          ok: true,
-          role: 'owner',
-          redirectPath: '/admin',
-          displayName: cleanPortalUser,
-        };
+        if (ownerCheck.ok && ownerCheck.username) {
+          return {
+            ok: true,
+            role: 'owner',
+            redirectPath: '/admin',
+            displayName: ownerCheck.username,
+          };
+        }
+        if (ownerCheck.lockedOut) {
+          return {
+            ok: false,
+            errorCode: 'locked_out',
+            errorMessage: ownerCheck.error,
+          };
+        }
       }
     } catch {
       // Not a matching owner credential — fall through to Warehouse & Driver checks
@@ -187,6 +179,7 @@ export async function loginUnifiedUser(
         // Fallback metadata for built-in test staff account
       }
 
+      clearOwnerAuthSessionStorage();
       persistWarehouseSessionStorage({
         staffId: cleanPortalUser,
         username: cleanPortalUser,
@@ -253,6 +246,7 @@ export async function loginUnifiedUser(
             pin: cleanPin,
           });
 
+          clearOwnerAuthSessionStorage();
           persistDriverSessionStorage({
             driverId,
             name: driverName,

@@ -488,11 +488,19 @@ export function subscribeToAllOrdersAdmin(
   onOrders: (orders: OrderRecord[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!auth.currentUser) {
+    onOrders([]);
+    return () => undefined;
+  }
   const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(300));
   return onSnapshot(
     q,
     (snap) => onOrders(snap.docs.map(mapOrder)),
     (err) => {
+      if (err.code === 'permission-denied' && !auth.currentUser) {
+        onOrders([]);
+        return;
+      }
       try {
         handleFirestoreError(err, OperationType.LIST, 'orders');
       } catch (wrapped) {
@@ -632,6 +640,10 @@ export function subscribeToOrderAdminNotes(
   onNotes: (notes: OrderAdminNote[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!auth.currentUser) {
+    onNotes([]);
+    return () => undefined;
+  }
   const q = query(
     collection(db, 'orders', orderId, 'adminNotes'),
     orderBy('createdAt', 'desc')
@@ -653,6 +665,10 @@ export function subscribeToOrderAdminNotes(
       );
     },
     (err) => {
+      if (err.code === 'permission-denied' && !auth.currentUser) {
+        onNotes([]);
+        return;
+      }
       try {
         handleFirestoreError(err, OperationType.LIST, `orders/${orderId}/adminNotes`);
       } catch (wrapped) {

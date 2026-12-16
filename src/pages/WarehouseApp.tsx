@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Eye,
   EyeOff,
@@ -10,7 +12,6 @@ import {
   LogOut,
   Package,
   PackageCheck,
-  Play,
   RefreshCw,
   Timer,
 } from 'lucide-react';
@@ -20,37 +21,53 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   updateDoc,
-  limit,
 } from 'firebase/firestore';
+import { OrderPickingDrawer } from '../components/warehouse/OrderPickingDrawer';
 import { APP_CONFIG } from '../config/appConfig';
-import { db } from '../lib/firebase';
+import { SEED_PRODUCTS } from '../data/erbilSeedData';
+import {
+  OperationType,
+  auth,
+  buildFirestoreErrorInfo,
+  db,
+} from '../lib/firebase';
 import {
   clearPortalSession,
   establishPortalSession,
   loadCachedLanguage,
   saveCachedLanguage,
 } from '../services/firestoreService';
-import type { Language, OrderRecord, Product } from '../types/grocery';
+import type { Language, OrderRecord } from '../types/grocery';
+import { sendWarehouseOrderReadyDriverPush } from '../utils/oneSignalPush';
 import {
   WAREHOUSE_AUTH_SALT,
   WAREHOUSE_SESSION_STORAGE_KEY,
   computePortalCredentialHash,
   normalizePortalUsername,
 } from '../utils/ownerAuthLogic';
-import { sendWarehouseOrderReadyDriverPush } from '../utils/oneSignalPush';
 import {
+  DEFAULT_WAREHOUSE_LATE_MINUTES,
+  computeOrderElapsedSeconds,
   computeWarehouseEmployeeScorecard,
-  formatElapsedTimer,
+  formatOrderStopwatch,
   formatPackingDuration,
   formatRelativeOrderTime,
+  getLocalDateKey,
+  isOrderActiveInWarehouse,
+  isOrderVisibleOnWarehouseToday,
+  isWarehouseDoneStatus,
   isWarehouseWaitingStatus,
+  isWarehouseOrderLate,
   projectOrderForWarehouse,
+  sortWarehouseDailyOrders,
   type WarehouseOrderView,
+  type WarehouseProductVisualEntry,
 } from '../utils/warehouseLogic';
 
 interface WarehouseSession {
@@ -61,6 +78,8 @@ interface WarehouseSession {
   proofHash: string;
   loggedInAtMs: number;
 }
+
+type QueueFilterMode = 'all' | 'active' | 'done';
 
 const WAREHOUSE_COPY: Record<
   Language,
@@ -78,97 +97,105 @@ const WAREHOUSE_COPY: Record<
     statPackedToday: string;
     statAvgSpeed: string;
     statWaitingQueue: string;
-    tabActive: string;
-    tabReady: string;
+    filterAllToday: string;
+    filterActive: string;
+    filterDone: string;
+    openItemsLabel: string;
+    viewItemsLabel: string;
     statusWaiting: string;
     statusPacking: string;
     statusReady: string;
+    lateWarningBadge: string;
+    doneInPrefix: string;
     itemsCountLabel: string;
-    codePrefix: string;
-    tapToCollect: string;
-    collectedBadge: string;
-    startOrderBtn: string;
-    orderReadyBtn: string;
-    allItemsCollectedHint: string;
-    collectAllHint: string;
-    emptyQueueTitle: string;
-    emptyQueueBody: string;
-    emptyReadyTitle: string;
+    collectedCountLabel: string;
+    emptyTodayTitle: string;
+    emptyTodayBody: string;
+    emptyFilterBody: string;
     readyToast: string;
     startedToast: string;
-    packedInLabel: string;
     zeroPriceBadge: string;
+    todayHeaderPrefix: string;
+    doneSectionLabel: string;
+    activeSectionLabel: string;
   }
 > = {
   ku: {
     portalTitle: `کۆگای ${APP_CONFIG.brandName}`,
     portalSubtitle: 'پۆرتاڵی کۆکردنەوە و ئامادەکردنی داواکاری',
     loginTitle: 'چوونەژوورەوەی کارمەندی کۆگا',
-    loginSubtitle: 'ناوی بەکارهێنەر و وشەی نهێنی کۆگاکەت بنووسە بۆ دەستپێکردنی کۆکردنەوەی داواکارییەکان.',
+    loginSubtitle:
+      'ناوی بەکارهێنەر و وشەی نهێنی کۆگاکەت بنووسە بۆ دەستپێکردنی کۆکردنەوەی داواکارییەکان.',
     usernameLabel: 'ناوی بەکارهێنەر',
     passwordLabel: 'وشەی نهێنی',
     signInBtn: 'چوونەژوورەوە بۆ کۆگا',
     signingIn: 'پشکنینی هەژمار…',
-    invalidCreds: 'ناوی بەکارهێنەر یان وشەی نهێنی هەڵەیە، یان هەژمارەکە ناچالاکە.',
+    invalidCreds:
+      'ناوی بەکارهێنەر یان وشەی نهێنی هەڵەیە، یان هەژمارەکە ناچالاکە.',
     logout: 'چوونەدەرەوە',
     statPackedToday: 'ئەمڕۆ ئامادەکراو',
     statAvgSpeed: 'تێکڕای خێرایی',
     statWaitingQueue: 'چاوەڕوانی کۆگا',
-    tabActive: 'داواکاری چالاک',
-    tabReady: 'ئامادەکراو (تەواو)',
+    filterAllToday: 'هەموو داواکارییەکانی ئەمڕۆ',
+    filterActive: 'چالاک',
+    filterDone: 'تەواوبوو ✓',
+    openItemsLabel: 'کردنەوەی کاڵاکان',
+    viewItemsLabel: 'بینینی کاڵاکان',
     statusWaiting: 'چاوەڕوانە',
     statusPacking: 'لە کۆکردنەوەدایە',
     statusReady: 'ئامادەیە بۆ شۆفێر',
+    lateWarningBadge: 'LATE • دواکەوتوو',
+    doneInPrefix: 'تەواوبوو لە',
     itemsCountLabel: 'کاڵا',
-    codePrefix: 'کۆد',
-    tapToCollect: 'پەنجە بنێ بۆ کۆکردنەوە',
-    collectedBadge: 'کۆکرایەوە ✓',
-    startOrderBtn: '١. دەستپێکردنی داواکاری',
-    orderReadyBtn: '٢. داواکاری ئامادەیە (تەواو)',
-    allItemsCollectedHint: 'هەموو کاڵاکان کۆکرانەوە — ئامادەیە بۆ ناردن بۆ شۆفێر!',
-    collectAllHint: 'کاڵاکان هەڵبگرە و نیشانەیان بکە',
-    emptyQueueTitle: 'هیچ داواکارییەکی چاوەڕوان نییە',
-    emptyQueueBody: 'هەر کە کڕیارێک داواکاری بنێرێت ڕاستەوخۆ لێرە دەردەکەوێت.',
-    emptyReadyTitle: 'هێشتا هیچ داواکارییەک ئامادە نەکراوە.',
+    collectedCountLabel: 'کۆکراوە',
+    emptyTodayTitle: 'هیچ داواکارییەک بۆ ئەمڕۆ نییە',
+    emptyTodayBody:
+      'هەر کە کڕیارێک داواکاری بنێرێت ڕاستەوخۆ لێرە دەردەکەوێت.',
+    emptyFilterBody: 'هیچ داواکارییەک لەم بەشەدا نییە.',
     readyToast: 'داواکاری #{order} ئامادەکرا و شۆفێر ئاگادارکرایەوە!',
-    startedToast: 'کۆکردنەوەی داواکاری #{order} دەستی پێکرد — کاتژمێر کاردەکات.',
-    packedInLabel: 'کاتی ئامادەکردن',
+    startedToast: 'کۆکردنەوەی داواکاری #{order} دەستی پێکرد.',
     zeroPriceBadge: 'مۆدی کۆگا · بێ نرخ',
+    todayHeaderPrefix: 'داواکارییەکانی ئەمڕۆ',
+    doneSectionLabel: 'تەواوبووەکان (ئەمڕۆ)',
+    activeSectionLabel: 'داواکاری چالاک',
   },
   ar: {
     portalTitle: `مخزن ${APP_CONFIG.brandName}`,
     portalSubtitle: 'بوابة تجهيز وتجميع الطلبات',
     loginTitle: 'دخول موظف المخزن',
-    loginSubtitle: 'أدخل اسم المستخدم وكلمة المرور لبدء تجميع وتجهيز طلبات العملاء.',
+    loginSubtitle:
+      'أدخل اسم المستخدم وكلمة المرور لبدء تجميع وتجهيز طلبات العملاء.',
     usernameLabel: 'اسم المستخدم',
     passwordLabel: 'كلمة المرور',
     signInBtn: 'دخول بوابة المخزن',
     signingIn: 'جاري التحقق…',
-    invalidCreds: 'اسم المستخدم أو كلمة المرور غير صحيحة أو الحساب غير مفعّل.',
+    invalidCreds:
+      'اسم المستخدم أو كلمة المرور غير صحيحة أو الحساب غير مفعّل.',
     logout: 'خروج',
     statPackedToday: 'مجهّز اليوم',
     statAvgSpeed: 'متوسط السرعة',
     statWaitingQueue: 'قيد الانتظار',
-    tabActive: 'الطلبات النشطة',
-    tabReady: 'جاهز للسائق',
+    filterAllToday: 'جميع طلبات اليوم',
+    filterActive: 'نشط',
+    filterDone: 'مكتمل ✓',
+    openItemsLabel: 'فتح المنتجات',
+    viewItemsLabel: 'عرض المنتجات',
     statusWaiting: 'بانتظار التجهيز',
     statusPacking: 'جاري التجهيز',
-    statusReady: 'جاهز للاستلام',
+    statusReady: 'جاهز للسائق',
+    lateWarningBadge: 'LATE • متأخر',
+    doneInPrefix: 'تم خلال',
     itemsCountLabel: 'منتج',
-    codePrefix: 'كود',
-    tapToCollect: 'اضغط عند التجميع',
-    collectedBadge: 'تم التجميع ✓',
-    startOrderBtn: '1. بدء تجهيز الطلب',
-    orderReadyBtn: '2. الطلب جاهز (تم)',
-    allItemsCollectedHint: 'تم تجميع كل المنتجات — جاهز لإشعار السائق!',
-    collectAllHint: 'اضغط على كل منتج بعد وضعه في السلة',
-    emptyQueueTitle: 'لا توجد طلبات بانتظار التجهيز حالياً',
-    emptyQueueBody: 'بمجرد إرسال أي طلب جديد من العميل سيظهر هنا فوراً.',
-    emptyReadyTitle: 'لا توجد طلبات جاهزة للاستلام بعد.',
+    collectedCountLabel: 'تم تجميعه',
+    emptyTodayTitle: 'لا توجد طلبات لليوم حالياً',
+    emptyTodayBody: 'بمجرد إرسال أي طلب جديد من العميل سيظهر هنا فوراً.',
+    emptyFilterBody: 'لا توجد طلبات في هذا التصنيف حالياً.',
     readyToast: 'تم تجهيز الطلب #{order} وإشعار السائق للاستلام!',
-    startedToast: 'بدأ تجهيز الطلب #{order} — مؤقت السرعة يعمل الآن.',
-    packedInLabel: 'مدة التجهيز',
+    startedToast: 'بدأ تجهيز الطلب #{order}.',
     zeroPriceBadge: 'وضع المخزن · بدون أسعار',
+    todayHeaderPrefix: 'طلبات اليوم',
+    doneSectionLabel: 'مكتملة اليوم',
+    activeSectionLabel: 'الطلبات النشطة',
   },
   en: {
     portalTitle: `${APP_CONFIG.brandName} Warehouse`,
@@ -180,31 +207,34 @@ const WAREHOUSE_COPY: Record<
     passwordLabel: 'Password',
     signInBtn: 'Sign In to Warehouse',
     signingIn: 'Verifying employee…',
-    invalidCreds: 'Invalid username or password, or your picker account is paused.',
+    invalidCreds:
+      'Invalid username or password, or your picker account is paused.',
     logout: 'Logout',
     statPackedToday: 'Packed Today',
     statAvgSpeed: 'Avg Speed',
     statWaitingQueue: 'Waiting Queue',
-    tabActive: 'Picking Queue',
-    tabReady: 'Ready / Packed',
+    filterAllToday: "Today's Orders",
+    filterActive: 'Active',
+    filterDone: 'Done ✓',
+    openItemsLabel: 'Open Items',
+    viewItemsLabel: 'View Items',
     statusWaiting: 'Waiting',
-    statusPacking: 'Packing Live',
+    statusPacking: 'Packing',
     statusReady: 'Ready for Pickup',
+    lateWarningBadge: 'LATE • دواکەوتوو',
+    doneInPrefix: 'Done in',
     itemsCountLabel: 'items',
-    codePrefix: 'CODE',
-    tapToCollect: 'Tap to collect',
-    collectedBadge: 'Collected ✓',
-    startOrderBtn: '1. Start Order',
-    orderReadyBtn: '2. Order Ready (Done)',
-    allItemsCollectedHint: 'All items collected — tap to alert driver!',
-    collectAllHint: 'Tap each item photo as you collect it',
-    emptyQueueTitle: 'No waiting orders right now',
-    emptyQueueBody: 'New customer orders appear here live the moment they are placed.',
-    emptyReadyTitle: 'No orders marked Ready for Pickup yet.',
+    collectedCountLabel: 'collected',
+    emptyTodayTitle: 'Clean slate for today',
+    emptyTodayBody:
+      'New customer orders appear here live the moment they are placed.',
+    emptyFilterBody: 'No orders in this filter right now.',
     readyToast: 'Order #{order} is packed and ready for pickup! Driver alerted.',
-    startedToast: 'Started picking #{order} — live speed timer running.',
-    packedInLabel: 'Packed in',
+    startedToast: 'Started picking #{order}.',
     zeroPriceBadge: 'Picker Mode · Zero Prices',
+    todayHeaderPrefix: "Today's Queue",
+    doneSectionLabel: 'Completed Today',
+    activeSectionLabel: 'Active Queue',
   },
 };
 
@@ -216,6 +246,38 @@ function tsToMs(val: unknown): number {
     return Number((val as { seconds: number }).seconds) * 1000;
   }
   return Date.now();
+}
+
+function playLateOrderChime(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(660, now);
+    osc1.frequency.setValueAtTime(520, now + 0.14);
+    gain1.gain.setValueAtTime(0.001, now);
+    gain1.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + 0.36);
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 500);
+  } catch {
+    // Web Audio may be blocked until first user gesture
+  }
 }
 
 function loadStoredWarehouseSession(): WarehouseSession | null {
@@ -245,6 +307,22 @@ function loadStoredWarehouseSession(): WarehouseSession | null {
   }
 }
 
+function buildSeedVisualLookup(): Record<string, WarehouseProductVisualEntry> {
+  const map: Record<string, WarehouseProductVisualEntry> = {};
+  for (const p of SEED_PRODUCTS) {
+    map[p.id] = {
+      id: p.id,
+      itemCode: p.itemCode,
+      sku: p.sku,
+      imageUrl: p.imageUrl || '',
+      nameKu: p.nameKu,
+      nameAr: p.nameAr,
+      nameEn: p.nameEn,
+    };
+  }
+  return map;
+}
+
 export default function WarehouseApp() {
   const [language, setLanguage] = useState<Language>(() => loadCachedLanguage());
   const [session, setSession] = useState<WarehouseSession | null>(() =>
@@ -263,15 +341,22 @@ export default function WarehouseApp() {
   const [rawOrders, setRawOrders] = useState<OrderRecord[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [productLookup, setProductLookup] = useState<
-    Record<string, Pick<Product, 'id' | 'itemCode' | 'sku' | 'imageUrl'>>
-  >({});
+    Record<string, WarehouseProductVisualEntry>
+  >(() => buildSeedVisualLookup());
+  const [lateMinutes, setLateMinutes] = useState<number>(
+    DEFAULT_WAREHOUSE_LATE_MINUTES
+  );
 
   // UI state
-  const [activeTab, setActiveTab] = useState<'active' | 'ready'>('active');
-  const [localCollectedMap, setLocalCollectedMap] = useState<Record<string, string[]>>({});
+  const [filterMode, setFilterMode] = useState<QueueFilterMode>('all');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [localCollectedMap, setLocalCollectedMap] = useState<
+    Record<string, string[]>
+  >({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const alertedLateOrderIdsRef = useRef<Set<string>>(new Set());
 
   const copy = WAREHOUSE_COPY[language];
   const isRtl = language === 'ku' || language === 'ar';
@@ -282,11 +367,57 @@ export default function WarehouseApp() {
     saveCachedLanguage(language);
   }, [isRtl, language]);
 
-  // 1-second live ticking clock for active packing timers
+  // 1-second live ticking clock for order stopwatches & midnight auto-clean rollover
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  async function ensureWarehouseWriteAccess(forceReestablish = false): Promise<boolean> {
+    if (!session) return false;
+    try {
+      if (typeof auth.authStateReady === 'function') {
+        await auth.authStateReady();
+      }
+    } catch {
+      // continue
+    }
+
+    const currentUser = auth.currentUser;
+    const currentUid = currentUser?.uid;
+    if (currentUid && !forceReestablish) {
+      try {
+        const existingPortal = await getDoc(
+          doc(db, 'portalSessions', currentUid)
+        );
+        const pd = existingPortal.exists() ? existingPortal.data() : null;
+        if (
+          (pd?.role === 'owner' || pd?.role === 'warehouse') &&
+          typeof pd?.expiresAtMs === 'number' &&
+          pd.expiresAtMs > Date.now() + 60_000
+        ) {
+          return true;
+        }
+      } catch {
+        // fall through to establish warehouse session
+      }
+    }
+
+    try {
+      await establishPortalSession({
+        role: 'warehouse',
+        actorId: session.staffId,
+        proofHash: session.proofHash,
+      });
+      return true;
+    } catch (err) {
+      // If signed in as a verified Google Owner, allow proceeding directly via isOwner() rules
+      if (currentUser && !currentUser.isAnonymous && currentUser.emailVerified) {
+        return true;
+      }
+      throw err;
+    }
+  }
 
   // Re-establish server-verified portalSessions/{uid} when returning with stored session
   useEffect(() => {
@@ -297,11 +428,7 @@ export default function WarehouseApp() {
         return;
       }
       try {
-        await establishPortalSession({
-          role: 'warehouse',
-          actorId: session.staffId,
-          proofHash: session.proofHash,
-        });
+        await ensureWarehouseWriteAccess(false);
         if (!cancelled) setSessionReady(true);
       } catch {
         if (!cancelled) {
@@ -321,43 +448,58 @@ export default function WarehouseApp() {
     };
   }, [session]);
 
-  // Fetch product photo + SKU lookup once logged in (zero prices stored!)
+  // Fetch live product photos + SKUs + names (ZERO prices) and optional warehouseLateMinutes setting
   useEffect(() => {
     if (!session || !sessionReady) return;
     let cancelled = false;
-    async function loadProductVisuals() {
+    async function loadCatalogVisualsAndConfig() {
       try {
-        const snap = await getDocs(collection(db, 'products'));
+        const [productsSnap, storeSnap] = await Promise.all([
+          getDocs(collection(db, 'products')),
+          getDoc(doc(db, 'settings', 'store')).catch(() => null),
+        ]);
         if (cancelled) return;
-        const map: Record<string, Pick<Product, 'id' | 'itemCode' | 'sku' | 'imageUrl'>> = {};
-        snap.docs.forEach((docSnap) => {
+
+        const map = buildSeedVisualLookup();
+        productsSnap.docs.forEach((docSnap) => {
           const d = docSnap.data();
           map[docSnap.id] = {
             id: docSnap.id,
             itemCode: typeof d.itemCode === 'string' ? d.itemCode : undefined,
             sku: typeof d.sku === 'string' ? d.sku : undefined,
             imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : '',
+            nameKu: typeof d.nameKu === 'string' ? d.nameKu : undefined,
+            nameAr: typeof d.nameAr === 'string' ? d.nameAr : undefined,
+            nameEn: typeof d.nameEn === 'string' ? d.nameEn : undefined,
           };
         });
         setProductLookup(map);
+
+        if (storeSnap?.exists()) {
+          const storeData = storeSnap.data();
+          const configuredLate = Number(storeData.warehouseLateMinutes);
+          if (Number.isFinite(configuredLate) && configuredLate >= 1) {
+            setLateMinutes(Math.round(configuredLate));
+          }
+        }
       } catch {
-        // non-fatal: itemsSnapshot already includes itemCode and imageUrl
+        // Seed lookup already provides fallback photos & names
       }
     }
-    void loadProductVisuals();
+    void loadCatalogVisualsAndConfig();
     return () => {
       cancelled = true;
     };
   }, [session, sessionReady]);
 
-  // Live Firestore orders subscription for Warehouse Portal
+  // Live Firestore orders subscription for Warehouse Portal (read-only; NEVER deletes orders)
   useEffect(() => {
     if (!session || !sessionReady) return;
     setOrdersLoading(true);
     const q = query(
       collection(db, 'orders'),
       orderBy('createdAt', 'desc'),
-      limit(120)
+      limit(150)
     );
     const unsub = onSnapshot(
       q,
@@ -367,6 +509,8 @@ export default function WarehouseApp() {
           return {
             id: docSnap.id,
             orderNumber: String(d.orderNumber || docSnap.id),
+            orderCode:
+              typeof d.orderCode === 'string' ? d.orderCode : undefined,
             userId: String(d.userId || ''),
             customerName: String(d.customerName || ''),
             phoneDisplay: '',
@@ -395,10 +539,14 @@ export default function WarehouseApp() {
               typeof d.packingDurationMinutes === 'number'
                 ? d.packingDurationMinutes
                 : undefined,
-            packedById: typeof d.packedById === 'string' ? d.packedById : undefined,
-            packedByName: typeof d.packedByName === 'string' ? d.packedByName : undefined,
+            packedById:
+              typeof d.packedById === 'string' ? d.packedById : undefined,
+            packedByName:
+              typeof d.packedByName === 'string' ? d.packedByName : undefined,
             collectedProductIds: Array.isArray(d.collectedProductIds)
-              ? d.collectedProductIds.filter((x): x is string => typeof x === 'string')
+              ? d.collectedProductIds.filter(
+                  (x): x is string => typeof x === 'string'
+                )
               : [],
             createdAtMs: tsToMs(d.createdAt),
             updatedAtMs: tsToMs(d.updatedAt),
@@ -416,8 +564,46 @@ export default function WarehouseApp() {
 
   // Project all orders strictly through ZERO-PRICE projection
   const projectedOrders: WarehouseOrderView[] = useMemo(
-    () => rawOrders.map((order) => projectOrderForWarehouse(order, productLookup)),
+    () =>
+      rawOrders.map((order) => projectOrderForWarehouse(order, productLookup)),
     [rawOrders, productLookup]
+  );
+
+  // Daily Automatic Clean Main Page (Today's local date YYYY-MM-DD + uncompleted active orders)
+  // Sorted: Active orders on top (FIFO), Done orders automatically sorted to the bottom with green tick
+  const todayDateKey = getLocalDateKey(nowMs);
+  const dailyOrders = useMemo(() => {
+    const visibleToday = projectedOrders.filter((order) =>
+      isOrderVisibleOnWarehouseToday(order, nowMs)
+    );
+    return sortWarehouseDailyOrders(visibleToday, session?.staffId);
+  }, [projectedOrders, todayDateKey, session?.staffId]);
+
+  const activeCount = useMemo(
+    () => dailyOrders.filter((o) => isOrderActiveInWarehouse(o.status)).length,
+    [dailyOrders]
+  );
+  const doneCount = useMemo(
+    () => dailyOrders.filter((o) => isWarehouseDoneStatus(o.status)).length,
+    [dailyOrders]
+  );
+
+  const filteredDailyOrders = useMemo(() => {
+    if (filterMode === 'active') {
+      return dailyOrders.filter((o) => isOrderActiveInWarehouse(o.status));
+    }
+    if (filterMode === 'done') {
+      return dailyOrders.filter((o) => isWarehouseDoneStatus(o.status));
+    }
+    return dailyOrders;
+  }, [dailyOrders, filterMode]);
+
+  const selectedOrder = useMemo(
+    () =>
+      selectedOrderId
+        ? projectedOrders.find((o) => o.id === selectedOrderId) ?? null
+        : null,
+    [projectedOrders, selectedOrderId]
   );
 
   const scorecard = useMemo(
@@ -435,40 +621,28 @@ export default function WarehouseApp() {
     [rawOrders, session, nowMs]
   );
 
-  // Active picking queue: Packing orders assigned to this picker first, then other Packing, then Waiting (FIFO oldest first!)
-  const activePickingOrders = useMemo(() => {
-    const active = projectedOrders.filter(
-      (o) => isWarehouseWaitingStatus(o.status) || o.status === 'Packing'
-    );
-    return active.sort((a, b) => {
-      const aMine = a.status === 'Packing' && a.packedById === session?.staffId ? 0 : 1;
-      const bMine = b.status === 'Packing' && b.packedById === session?.staffId ? 0 : 1;
-      if (aMine !== bMine) return aMine - bMine;
-      const aPacking = a.status === 'Packing' ? 0 : 1;
-      const bPacking = b.status === 'Packing' ? 0 : 1;
-      if (aPacking !== bPacking) return aPacking - bPacking;
-      return a.createdAtMs - b.createdAtMs;
-    });
-  }, [projectedOrders, session?.staffId]);
-
-  const readyOrders = useMemo(
-    () =>
-      projectedOrders
-        .filter((o) => o.status === 'Ready for Pickup' || Boolean(o.packingCompletedAtMs))
-        .sort(
-          (a, b) =>
-            (b.packingCompletedAtMs ?? b.createdAtMs) -
-            (a.packingCompletedAtMs ?? a.createdAtMs)
-        )
-        .slice(0, 30),
-    [projectedOrders]
-  );
+  // Play a subtle alert chime ONCE per active order that crosses the late threshold
+  useEffect(() => {
+    if (!session) return;
+    let shouldChime = false;
+    for (const order of dailyOrders) {
+      if (isWarehouseOrderLate(order, nowMs, lateMinutes)) {
+        if (!alertedLateOrderIdsRef.current.has(order.id)) {
+          alertedLateOrderIdsRef.current.add(order.id);
+          shouldChime = true;
+        }
+      }
+    }
+    if (shouldChime) {
+      playLateOrderChime();
+    }
+  }, [dailyOrders, lateMinutes, nowMs, session]);
 
   function showToast(message: string) {
     setToast(message);
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 3500);
+    }, 3800);
   }
 
   async function handleLoginSubmit(e: FormEvent) {
@@ -489,8 +663,6 @@ export default function WarehouseApp() {
         cleanPass
       );
 
-      // Server-enforced Firestore Security Rules verify proofHash against warehouseStaff/{cleanUser}
-      // (or the built-in test account staff1/1234 if not yet seeded)
       await establishPortalSession({
         role: 'warehouse',
         actorId: cleanUser,
@@ -550,6 +722,7 @@ export default function WarehouseApp() {
     await clearPortalSession().catch(() => undefined);
     setSession(null);
     setRawOrders([]);
+    setSelectedOrderId(null);
     setUsernameInput('');
     setPasswordInput('');
   }
@@ -558,21 +731,80 @@ export default function WarehouseApp() {
     return localCollectedMap[order.id] ?? order.collectedProductIds;
   }
 
+  function isPermissionDeniedError(err: unknown): boolean {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '').toLowerCase()
+        : '';
+    const msg =
+      err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    return (
+      code.includes('permission-denied') ||
+      msg.includes('permission-denied') ||
+      msg.includes('missing or insufficient permissions')
+    );
+  }
+
+  async function updateWarehouseOrderWithRetry(
+    orderId: string,
+    payload: Record<string, unknown>
+  ): Promise<void> {
+    try {
+      if (typeof auth.authStateReady === 'function') {
+        await auth.authStateReady();
+      }
+    } catch {
+      // continue
+    }
+
+    if (!auth.currentUser) {
+      await ensureWarehouseWriteAccess(true);
+    }
+
+    try {
+      await updateDoc(doc(db, 'orders', orderId), payload);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        try {
+          await ensureWarehouseWriteAccess(true);
+        } catch (sessionErr) {
+          console.warn(
+            'Warehouse portal session refresh failed:',
+            JSON.stringify(
+              buildFirestoreErrorInfo(
+                sessionErr,
+                OperationType.WRITE,
+                `portalSessions/${auth.currentUser?.uid ?? 'unknown'}`
+              )
+            )
+          );
+          throw err;
+        }
+        await updateDoc(doc(db, 'orders', orderId), payload);
+        return;
+      }
+      throw err;
+    }
+  }
+
   async function handleToggleItemCollected(
     order: WarehouseOrderView,
     productKey: string
   ) {
+    if (isWarehouseDoneStatus(order.status)) return;
     const current = getCollectedIds(order);
     const exists = current.includes(productKey);
-    const next = exists
-      ? current.filter((id) => id !== productKey)
-      : [...current, productKey];
+    const next = (
+      exists
+        ? current.filter((id) => id !== productKey)
+        : [...current, productKey]
+    ).slice(0, 120);
 
     setLocalCollectedMap((prev) => ({ ...prev, [order.id]: next }));
 
     if (order.status === 'Packing') {
       try {
-        await updateDoc(doc(db, 'orders', order.id), {
+        await updateWarehouseOrderWithRetry(order.id, {
           collectedProductIds: next,
           updatedAt: serverTimestamp(),
         });
@@ -584,21 +816,35 @@ export default function WarehouseApp() {
 
   async function handleStartOrder(order: WarehouseOrderView) {
     if (!session) return;
+    if (order.status === 'Packing' || isWarehouseDoneStatus(order.status)) return;
     setBusyOrderId(order.id);
     try {
-      await updateDoc(doc(db, 'orders', order.id), {
+      await updateWarehouseOrderWithRetry(order.id, {
         status: 'Packing',
         packingStartedAt: serverTimestamp(),
-        packedById: session.staffId,
-        packedByName: session.name,
-        collectedProductIds: getCollectedIds(order),
+        packedById: session.staffId.slice(0, 80),
+        packedByName: session.name.slice(0, 100),
+        collectedProductIds: getCollectedIds(order).slice(0, 120),
         updatedAt: serverTimestamp(),
       });
       showToast(copy.startedToast.replace('{order}', order.orderNumber));
     } catch (err) {
-      console.error('Failed to start order packing:', err);
+      const info = buildFirestoreErrorInfo(
+        err,
+        OperationType.UPDATE,
+        `orders/${order.id}`
+      );
+      console.error('Failed to start order packing:', JSON.stringify(info));
     } finally {
       setBusyOrderId(null);
+    }
+  }
+
+  function handleOpenOrderPicking(order: WarehouseOrderView) {
+    setSelectedOrderId(order.id);
+    // Auto-start packing when opening a waiting order so picking timer & attribution record immediately
+    if (isWarehouseWaitingStatus(order.status) && !order.packingStartedAtMs) {
+      void handleStartOrder(order);
     }
   }
 
@@ -606,26 +852,37 @@ export default function WarehouseApp() {
     if (!session) return;
     setBusyOrderId(order.id);
     try {
-      const startedMs = order.packingStartedAtMs ?? Date.now() - 5000;
-      const durationSeconds = Math.max(1, Math.round((Date.now() - startedMs) / 1000));
-      const durationMinutes = Math.round((durationSeconds / 60) * 10) / 10;
+      const now = Date.now();
+      const startedMs = order.packingStartedAtMs ?? order.createdAtMs ?? now - 5000;
+      const durationSeconds = Math.max(
+        1,
+        Math.min(604800, Math.round((now - startedMs) / 1000))
+      );
+      const durationMinutes = Math.min(
+        10080,
+        Math.round((durationSeconds / 60) * 10) / 10
+      );
 
-      const allItemKeys = order.items.map((item, idx) => `${item.productId}__${idx}`);
+      const allItemKeys = order.items.map(
+        (item, idx) => `${item.productId}__${idx}`
+      );
       const collected = getCollectedIds(order);
-      const finalCollected = collected.length > 0 ? collected : allItemKeys;
+      const finalCollected = (
+        collected.length > 0 ? collected : allItemKeys
+      ).slice(0, 120);
 
-      await updateDoc(doc(db, 'orders', order.id), {
+      await updateWarehouseOrderWithRetry(order.id, {
         status: 'Ready for Pickup',
         packingCompletedAt: serverTimestamp(),
         packingDurationSeconds: durationSeconds,
         packingDurationMinutes: durationMinutes,
-        packedById: session.staffId,
-        packedByName: session.name,
+        packedById: session.staffId.slice(0, 80),
+        packedByName: session.name.slice(0, 100),
         collectedProductIds: finalCollected,
         updatedAt: serverTimestamp(),
       });
 
-      // Best-effort update of warehouseStaff counters for Admin speed dashboard
+      // Best-effort update of warehouseStaff counters (using exact firestore.rules allowed keys)
       try {
         const staffRef = doc(db, 'warehouseStaff', session.staffId);
         const staffSnap = await getDoc(staffRef);
@@ -634,7 +891,8 @@ export default function WarehouseApp() {
           const prevCount = Number(d.ordersPackedCount || 0);
           const prevTotal = Number(d.totalPackingSeconds || 0);
           const prevFastest =
-            typeof d.fastestPackingSeconds === 'number' && d.fastestPackingSeconds > 0
+            typeof d.fastestPackingSeconds === 'number' &&
+            d.fastestPackingSeconds > 0
               ? d.fastestPackingSeconds
               : null;
           await updateDoc(staffRef, {
@@ -644,14 +902,16 @@ export default function WarehouseApp() {
               prevFastest === null
                 ? durationSeconds
                 : Math.min(prevFastest, durationSeconds),
+            activeOrderId: null,
+            lastActiveAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
         }
       } catch {
-        // Admin speed table also computes live aggregates directly from orders!
+        // Admin speed table also computes live aggregates directly from orders
       }
 
-      // Trigger OneSignal driver notification (non-blocking)
+      // Send immediate push notification alert to Drivers (non-blocking)
       void sendWarehouseOrderReadyDriverPush({
         orderNumber: order.orderNumber,
         itemCount: order.totalUnits,
@@ -660,18 +920,19 @@ export default function WarehouseApp() {
         brandName: APP_CONFIG.brandName,
       });
 
+      // Close full-screen picking drawer and return to main page where order now sits at bottom with ✓
+      setSelectedOrderId(null);
       showToast(copy.readyToast.replace('{order}', order.orderNumber));
     } catch (err) {
-      console.error('Failed to mark order ready:', err);
+      const info = buildFirestoreErrorInfo(
+        err,
+        OperationType.UPDATE,
+        `orders/${order.id}`
+      );
+      console.error('Failed to mark order ready:', JSON.stringify(info));
     } finally {
       setBusyOrderId(null);
     }
-  }
-
-  function getLocalizedItemName(item: WarehouseOrderView['items'][number]): string {
-    if (language === 'ku') return item.nameKu || item.nameEn;
-    if (language === 'ar') return item.nameAr || item.nameEn;
-    return item.nameEn || item.nameKu;
   }
 
   // --- LOGIN VIEW ---
@@ -684,7 +945,7 @@ export default function WarehouseApp() {
       >
         <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl sm:p-8">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-extrabold text-amber-300 ring-1 ring-amber-500/30">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
               <Package className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.zeroPriceBadge}</span>
             </span>
@@ -726,7 +987,10 @@ export default function WarehouseApp() {
               data-testid="warehouse-login-error"
               className="mt-5 flex items-start gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-3 text-xs font-bold text-rose-200"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+                aria-hidden="true"
+              />
               <span>{loginError}</span>
             </div>
           )}
@@ -735,7 +999,7 @@ export default function WarehouseApp() {
             <div>
               <label
                 htmlFor="warehouse-username"
-                className="block text-xs font-extrabold uppercase tracking-wider text-slate-400"
+                className="block text-xs font-extrabold text-slate-300"
               >
                 {copy.usernameLabel}
               </label>
@@ -756,7 +1020,7 @@ export default function WarehouseApp() {
             <div>
               <label
                 htmlFor="warehouse-password"
-                className="block text-xs font-extrabold uppercase tracking-wider text-slate-400"
+                className="block text-xs font-extrabold text-slate-300"
               >
                 {copy.passwordLabel}
               </label>
@@ -796,7 +1060,10 @@ export default function WarehouseApp() {
             >
               {loginBusy ? (
                 <>
-                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="h-5 w-5 animate-spin"
+                    aria-hidden="true"
+                  />
                   <span>{copy.signingIn}</span>
                 </>
               ) : (
@@ -812,7 +1079,7 @@ export default function WarehouseApp() {
     );
   }
 
-  // --- MAIN WAREHOUSE PICKER PORTAL (ZERO PRICES ANYWHERE) ---
+  // --- MAIN WAREHOUSE ORDER QUEUE (ZERO PRICES ANYWHERE) ---
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
@@ -820,28 +1087,24 @@ export default function WarehouseApp() {
       className="min-h-screen bg-[#F3F5F4] pb-16 text-slate-900"
     >
       {/* Top Sticky Picker Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-900 text-white shadow-sm">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900 text-white shadow-sm">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
               <PackageCheck className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-display text-base font-black tracking-tight text-white">
-                  {copy.portalTitle}
-                </h1>
-                <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
-                  {copy.zeroPriceBadge}
-                </span>
-              </div>
-              <p className="text-xs font-semibold text-slate-300">
-                {session.name} · <span className="text-emerald-300">{session.assignedZone}</span>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-base font-black tracking-tight text-white">
+                {copy.portalTitle}
+              </h1>
+              <p className="truncate text-xs font-semibold text-slate-300">
+                {session.name} ·{' '}
+                <span className="text-emerald-300">{session.assignedZone}</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="flex items-center gap-0.5 rounded-xl bg-slate-800 p-1 text-[11px] font-bold">
               {(['ku', 'ar', 'en'] as Language[]).map((code) => (
                 <button
@@ -862,16 +1125,18 @@ export default function WarehouseApp() {
               type="button"
               onClick={() => void handleLogout()}
               data-testid="warehouse-logout-btn"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-extrabold text-rose-200 hover:bg-rose-500/25"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 text-xs font-extrabold text-rose-200 hover:bg-rose-500/25"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{copy.logout}</span>
+              <span className="hidden whitespace-nowrap sm:inline">
+                {copy.logout}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-3.5 pt-4 sm:px-5">
+      <main className="mx-auto max-w-5xl px-4 pt-4 sm:px-6">
         {/* Live Toast Banner */}
         {toast && (
           <div
@@ -887,29 +1152,27 @@ export default function WarehouseApp() {
         {/* Top Live 3-Stat Employee Speed Scorecard */}
         <section
           data-testid="warehouse-speed-scorecard"
-          className="grid grid-cols-3 gap-2.5 sm:gap-3.5"
+          className="grid grid-cols-3 gap-2.5 sm:gap-4"
         >
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500">
-              <PackageCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-              <span className="truncate">{copy.statPackedToday}</span>
-            </div>
+            <p className="truncate text-xs font-bold text-slate-500">
+              {copy.statPackedToday}
+            </p>
             <p
               data-testid="scorecard-packed-today"
-              className="mt-1.5 font-display text-2xl font-black text-slate-900 tabular-nums sm:text-3xl"
+              className="mt-1 font-display text-2xl font-black text-slate-900 tabular-nums sm:text-3xl"
             >
               {scorecard.ordersPackedToday}
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500">
-              <Timer className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-              <span className="truncate">{copy.statAvgSpeed}</span>
-            </div>
+            <p className="truncate text-xs font-bold text-slate-500">
+              {copy.statAvgSpeed}
+            </p>
             <p
               data-testid="scorecard-avg-speed"
-              className="mt-1.5 font-display text-xl font-black text-emerald-700 tabular-nums sm:text-2xl"
+              className="mt-1 font-display text-xl font-black text-emerald-700 tabular-nums sm:text-3xl"
               dir="ltr"
             >
               {(scorecard.averagePackingSeconds ?? 0) > 0
@@ -919,325 +1182,283 @@ export default function WarehouseApp() {
           </div>
 
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 shadow-2xs">
-            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-800">
-              <Clock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-              <span className="truncate">{copy.statWaitingQueue}</span>
-            </div>
+            <p className="truncate text-xs font-bold text-amber-900">
+              {copy.statWaitingQueue}
+            </p>
             <p
               data-testid="scorecard-waiting-queue"
-              className="mt-1.5 font-display text-2xl font-black text-amber-900 tabular-nums sm:text-3xl"
+              className="mt-1 font-display text-2xl font-black text-amber-950 tabular-nums sm:text-3xl"
             >
               {scorecard.waitingQueueCount}
             </p>
           </div>
         </section>
 
-        {/* Queue / Ready Tabs */}
-        <div className="mt-4 flex items-center gap-2 rounded-2xl bg-slate-200/75 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('active')}
-            data-testid="warehouse-tab-active"
-            className={`flex-1 rounded-xl py-2.5 text-sm font-black transition-all ${
-              activeTab === 'active'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {copy.tabActive} ({activePickingOrders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('ready')}
-            data-testid="warehouse-tab-ready"
-            className={`flex-1 rounded-xl py-2.5 text-sm font-black transition-all ${
-              activeTab === 'ready'
-                ? 'bg-white text-emerald-800 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {copy.tabReady} ({readyOrders.length})
-          </button>
+        {/* Daily Queue Header + Segmented Filter */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-black text-slate-900">
+              {copy.todayHeaderPrefix}
+            </h2>
+            <p className="text-xs font-semibold text-slate-500 tabular-nums">
+              <span dir="ltr">{todayDateKey}</span> · {activeCount}{' '}
+              {copy.activeSectionLabel} · {doneCount} {copy.filterDone}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-xl bg-slate-200/80 p-1">
+            {(
+              [
+                { id: 'all', label: `${copy.filterAllToday} (${dailyOrders.length})` },
+                { id: 'active', label: `${copy.filterActive} (${activeCount})` },
+                { id: 'done', label: `${copy.filterDone} (${doneCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterMode(tab.id)}
+                data-testid={`warehouse-filter-${tab.id}`}
+                className={`min-h-[38px] whitespace-nowrap rounded-lg px-3 text-xs font-black transition-all ${
+                  filterMode === tab.id
+                    ? 'bg-white text-slate-950 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Orders Stream */}
+        {/* Today's Order Code Button Cards (Active Top -> Done Sorted Bottom with Green Tick) */}
         {ordersLoading ? (
           <div className="mt-6 flex flex-col items-center justify-center gap-2 rounded-3xl bg-white py-14 text-sm font-bold text-slate-500">
-            <RefreshCw className="h-6 w-6 animate-spin text-emerald-600" aria-hidden="true" />
+            <RefreshCw
+              className="h-6 w-6 animate-spin text-emerald-600"
+              aria-hidden="true"
+            />
             <span>Loading live warehouse queue…</span>
           </div>
-        ) : activeTab === 'active' ? (
-          activePickingOrders.length === 0 ? (
-            <div className="mt-6 rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                <PackageCheck className="h-7 w-7" aria-hidden="true" />
-              </div>
-              <h2 className="mt-3 font-display text-lg font-black text-slate-900">
-                {copy.emptyQueueTitle}
-              </h2>
-              <p className="mt-1 text-sm font-medium text-slate-500">
-                {copy.emptyQueueBody}
-              </p>
+        ) : filteredDailyOrders.length === 0 ? (
+          <div className="mt-6 rounded-3xl border border-slate-200 bg-white px-6 py-14 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <PackageCheck className="h-7 w-7" aria-hidden="true" />
             </div>
-          ) : (
-            <div className="mt-4 space-y-4">
-              {activePickingOrders.map((order) => {
-                const isPacking = order.status === 'Packing';
-                const collectedIds = getCollectedIds(order);
-                const collectedCount = order.items.filter((item, idx) =>
-                  collectedIds.includes(`${item.productId}__${idx}`)
-                ).length;
-                const allCollected =
-                  order.items.length > 0 && collectedCount === order.items.length;
-                const isBusy = busyOrderId === order.id;
-
-                return (
-                  <article
-                    key={order.id}
-                    data-testid={`warehouse-order-card-${order.id}`}
-                    className={`overflow-hidden rounded-3xl border-2 bg-white shadow-sm transition-all ${
-                      isPacking ? 'border-emerald-500 shadow-emerald-100' : 'border-slate-200'
-                    }`}
-                  >
-                    {/* Card Header: Giant Order Code + Relative Time + Live Timer (ZERO PRICES) */}
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 ${
-                        isPacking ? 'bg-emerald-50/90' : 'bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span
-                            dir="ltr"
-                            className="font-display text-2xl font-black tracking-tight text-slate-950"
-                          >
-                            #{order.orderNumber}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                              isPacking
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-amber-200 text-amber-950'
-                            }`}
-                          >
-                            {isPacking ? copy.statusPacking : copy.statusWaiting}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs font-bold text-slate-500">
-                          {formatRelativeOrderTime(order.createdAtMs, nowMs, language)} ·{' '}
-                          <span className="text-slate-900">
-                            {order.totalUnits} {copy.itemsCountLabel}
-                          </span>{' '}
-                          ({collectedCount}/{order.items.length})
-                        </p>
-                      </div>
-
-                      {isPacking && (
-                        <div
-                          dir="ltr"
-                          data-testid={`warehouse-live-timer-${order.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-900 px-3.5 py-2 font-mono text-base font-black text-emerald-400 shadow-xs tabular-nums"
-                        >
-                          <Timer className="h-4 w-4 animate-pulse" aria-hidden="true" />
-                          <span>{formatElapsedTimer(order.packingStartedAtMs, nowMs)}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Big-Photo SKU Item Picking Checklist Grid (ZERO PRICES) */}
-                    <div className="divide-y divide-slate-100 p-3 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:divide-y-0">
-                      {order.items.map((item, idx) => {
-                        const itemKey = `${item.productId}__${idx}`;
-                        const isChecked = collectedIds.includes(itemKey);
-                        const itemName = getLocalizedItemName(item);
-
-                        return (
-                          <button
-                            key={itemKey}
-                            type="button"
-                            onClick={() => void handleToggleItemCollected(order, itemKey)}
-                            data-testid={`pick-item-${order.id}-${idx}`}
-                            className={`flex w-full items-center gap-3 rounded-2xl border-2 p-2.5 text-start transition-all active:scale-[0.99] ${
-                              isChecked
-                                ? 'border-emerald-400 bg-emerald-50/70'
-                                : 'border-slate-100 bg-white hover:border-slate-300'
-                            }`}
-                          >
-                            {/* Big Item Photo (w-20 h-20) */}
-                            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                              {item.imageUrl ? (
-                                <img
-                                  src={item.imageUrl}
-                                  alt={itemName}
-                                  loading="lazy"
-                                  className={`h-full w-full object-contain p-1 transition-opacity ${
-                                    isChecked ? 'opacity-50' : 'opacity-100'
-                                  }`}
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-slate-300">
-                                  <Package className="h-8 w-8" aria-hidden="true" />
-                                </div>
-                              )}
-                              {isChecked && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-emerald-600/35">
-                                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md">
-                                    <Check className="h-5 w-5 stroke-[3]" aria-hidden="true" />
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* SKU Badge + Localized Name + Pack Size */}
-                            <div className="min-w-0 flex-1">
-                              <span
-                                dir="ltr"
-                                className="inline-block rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-black tracking-wide text-amber-300"
-                              >
-                                {copy.codePrefix}: {item.itemCode}
-                              </span>
-                              <p
-                                className={`mt-1 line-clamp-2 text-sm font-black leading-snug ${
-                                  isChecked
-                                    ? 'text-slate-400 line-through'
-                                    : 'text-slate-900'
-                                }`}
-                              >
-                                {itemName}
-                              </p>
-                              <p className="mt-0.5 text-xs font-bold text-slate-500">
-                                {item.size}
-                                {item.selectedOptionLabel
-                                  ? ` · ${item.selectedOptionLabel}`
-                                  : ''}
-                              </p>
-                              {item.kitchenNote && (
-                                <p className="mt-0.5 text-[11px] font-bold text-amber-700">
-                                  {item.kitchenNote}
-                                </p>
-                              )}
-                            </div>
-
-                            {/* Giant Quantity Badge + Check Indicator */}
-                            <div className="flex shrink-0 flex-col items-end gap-1.5">
-                              <span
-                                dir="ltr"
-                                className={`flex h-11 min-w-[46px] items-center justify-center rounded-xl px-2 font-display text-lg font-black tabular-nums ${
-                                  isChecked
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-amber-100 text-amber-950 ring-1 ring-amber-300'
-                                }`}
-                              >
-                                x{item.quantity}
-                              </span>
-                              <span className="text-[10px] font-extrabold text-emerald-700">
-                                {isChecked ? copy.collectedBadge : copy.tapToCollect}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* 2 Big Speed-Tracking Action Buttons */}
-                    <div className="border-t border-slate-100 bg-slate-50/70 p-3.5">
-                      {!isPacking ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleStartOrder(order)}
-                          data-testid={`warehouse-start-btn-${order.id}`}
-                          className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-2xl bg-slate-900 px-5 text-base font-black text-white shadow-md transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-                          )}
-                          <span>{copy.startOrderBtn}</span>
-                        </button>
-                      ) : (
-                        <div className="space-y-2">
-                          <p
-                            className={`text-center text-xs font-extrabold ${
-                              allCollected ? 'text-emerald-700' : 'text-slate-500'
-                            }`}
-                          >
-                            {allCollected
-                              ? copy.allItemsCollectedHint
-                              : copy.collectAllHint}
-                          </p>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleMarkOrderReady(order)}
-                            data-testid={`warehouse-ready-btn-${order.id}`}
-                            className={`flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-2xl px-5 text-base font-black text-white shadow-lg transition-all active:scale-[0.98] disabled:opacity-60 ${
-                              allCollected
-                                ? 'bg-emerald-600 ring-4 ring-emerald-200 hover:bg-emerald-700'
-                                : 'bg-emerald-600/90 hover:bg-emerald-700'
-                            }`}
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                            )}
-                            <span>{copy.orderReadyBtn}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )
-        ) : readyOrders.length === 0 ? (
-          <div className="mt-6 rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center text-sm font-bold text-slate-500">
-            {copy.emptyReadyTitle}
+            <h3 className="mt-3 font-display text-lg font-black text-slate-900">
+              {copy.emptyTodayTitle}
+            </h3>
+            <p className="mt-1 text-sm font-medium text-slate-500">
+              {dailyOrders.length === 0
+                ? copy.emptyTodayBody
+                : copy.emptyFilterBody}
+            </p>
           </div>
         ) : (
-          <div className="mt-4 space-y-3">
-            {readyOrders.map((order) => (
-              <div
-                key={order.id}
-                data-testid={`warehouse-ready-card-${order.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xs"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span dir="ltr" className="font-display text-lg font-black text-slate-900">
-                      #{order.orderNumber}
-                    </span>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-800">
-                      {copy.statusReady}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs font-semibold text-slate-500">
-                    {order.totalUnits} {copy.itemsCountLabel}
-                    {order.packedByName ? ` · ${order.packedByName}` : ''}
-                  </p>
-                </div>
-                {typeof order.packingDurationSeconds === 'number' &&
-                  order.packingDurationSeconds > 0 && (
-                    <div className="rounded-xl bg-emerald-50 px-3 py-1.5 text-end">
-                      <p className="text-[10px] font-bold uppercase text-emerald-700">
-                        {copy.packedInLabel}
-                      </p>
-                      <p
+          <div
+            data-testid="warehouse-daily-orders-list"
+            className="mt-4 grid grid-cols-1 gap-3.5 lg:grid-cols-2"
+          >
+            {filteredDailyOrders.map((order) => {
+              const isDone = isWarehouseDoneStatus(order.status);
+              const isPacking = order.status === 'Packing';
+              const isLate = isWarehouseOrderLate(order, nowMs, lateMinutes);
+              const elapsedSec = computeOrderElapsedSeconds(order, nowMs);
+              const stopwatchText = formatOrderStopwatch(elapsedSec);
+              const collectedIds = getCollectedIds(order);
+              const collectedCount = isDone
+                ? order.items.length
+                : order.items.filter(
+                    (item, idx) =>
+                      collectedIds.includes(`${item.productId}__${idx}`) ||
+                      collectedIds.includes(item.productId)
+                  ).length;
+
+              return (
+                <article
+                  key={order.id}
+                  data-testid={`warehouse-order-card-${order.id}`}
+                  data-order-done={isDone ? 'true' : 'false'}
+                  data-order-late={isLate ? 'true' : 'false'}
+                  className={`rounded-3xl p-4 shadow-xs transition-all ${
+                    isDone
+                      ? 'border-2 border-emerald-400 bg-emerald-50/70 opacity-90'
+                      : isLate
+                        ? 'border-2 border-red-500 bg-red-50/60 shadow-red-100'
+                        : isPacking
+                          ? 'border-2 border-emerald-500 bg-white shadow-emerald-100'
+                          : 'border-2 border-slate-200 bg-white'
+                  }`}
+                >
+                  {/* Top Row: Order Code Tactile Button + Live Stopwatch / Frozen Duration */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenOrderPicking(order)}
+                      data-testid={`warehouse-order-code-btn-${order.id}`}
+                      className={`flex min-h-[56px] items-center gap-3 rounded-2xl px-5 py-3 text-start shadow-sm transition-all active:scale-[0.98] ${
+                        isDone
+                          ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <span
                         dir="ltr"
-                        className="font-display text-sm font-black text-emerald-900 tabular-nums"
+                        className="font-mono text-2xl font-black tracking-tight tabular-nums"
                       >
-                        {formatPackingDuration(order.packingDurationSeconds)}
-                      </p>
+                        #{order.orderNumber}
+                      </span>
+
+                      {isDone ? (
+                        <span
+                          data-testid={`warehouse-done-tick-${order.id}`}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 shadow-xs"
+                          aria-label="Done"
+                        >
+                          <Check className="h-5 w-5 stroke-[3.5]" aria-hidden="true" />
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-300">
+                          <span className="whitespace-nowrap">
+                            {copy.openItemsLabel}
+                          </span>
+                          {isRtl ? (
+                            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Live Ticking Stopwatch OR Frozen Done Duration */}
+                    <div className="flex flex-col items-end gap-1.5">
+                      {isDone ? (
+                        <div
+                          dir="ltr"
+                          data-testid={`warehouse-order-timer-${order.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 font-mono text-sm font-black text-white tabular-nums"
+                        >
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          <span>
+                            {copy.doneInPrefix} {stopwatchText}
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          dir="ltr"
+                          data-testid={`warehouse-order-timer-${order.id}`}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-lg font-black tabular-nums ${
+                            isLate
+                              ? 'animate-pulse bg-red-600 text-white shadow-sm'
+                              : isPacking
+                                ? 'bg-slate-900 text-emerald-400'
+                                : 'bg-slate-100 text-slate-900'
+                          }`}
+                        >
+                          <Timer className="h-4 w-4" aria-hidden="true" />
+                          <span>{stopwatchText}</span>
+                        </div>
+                      )}
+
+                      {isLate && !isDone && (
+                        <span
+                          data-testid={`warehouse-late-badge-${order.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-black text-red-700"
+                        >
+                          <AlertTriangle
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{copy.lateWarningBadge}</span>
+                        </span>
+                      )}
                     </div>
-                  )}
-              </div>
-            ))}
+                  </div>
+
+                  {/* Clean Metadata Row (ZERO PRICES) */}
+                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 text-xs font-bold text-slate-600">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={
+                          isDone
+                            ? 'font-black text-emerald-800'
+                            : isLate
+                              ? 'font-black text-red-700'
+                              : isPacking
+                                ? 'font-black text-emerald-700'
+                                : 'font-black text-amber-800'
+                        }
+                      >
+                        {isDone
+                          ? copy.statusReady
+                          : isPacking
+                            ? copy.statusPacking
+                            : copy.statusWaiting}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-slate-900 tabular-nums">
+                        {order.totalUnits} {copy.itemsCountLabel}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        {collectedCount}/{order.items.length}{' '}
+                        {copy.collectedCountLabel}
+                      </span>
+                      {order.packedByName && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{order.packedByName}</span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-slate-500">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {formatRelativeOrderTime(
+                            order.createdAtMs,
+                            nowMs,
+                            language
+                          )}
+                        </span>
+                      </span>
+                      {isDone && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenOrderPicking(order)}
+                          className="font-black text-emerald-800 underline-offset-2 hover:underline"
+                        >
+                          {copy.viewItemsLabel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </main>
+
+      {/* Full-Screen Dedicated Big-Photo Picking View */}
+      {selectedOrder && (
+        <OrderPickingDrawer
+          order={selectedOrder}
+          language={language}
+          nowMs={nowMs}
+          lateMinutes={lateMinutes}
+          collectedKeys={getCollectedIds(selectedOrder)}
+          busy={busyOrderId === selectedOrder.id}
+          onToggleItem={(order, itemKey) =>
+            void handleToggleItemCollected(order, itemKey)
+          }
+          onStartOrder={(order) => void handleStartOrder(order)}
+          onMarkOrderReady={handleMarkOrderReady}
+          onClose={() => setSelectedOrderId(null)}
+        />
+      )}
     </div>
   );
 }

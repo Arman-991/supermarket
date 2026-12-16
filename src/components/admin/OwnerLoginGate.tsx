@@ -9,26 +9,25 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
 import { APP_CONFIG } from '../../config/appConfig';
-import { db } from '../../lib/firebase';
-import { establishPortalSession } from '../../services/firestoreService';
 import type { Language } from '../../types/grocery';
 import {
-  OWNER_AUTH_SALT,
+  DEFAULT_OWNER_USERNAME,
   OWNER_SESSION_TTL_MS,
-  computePortalCredentialHash,
   normalizePortalUsername,
   type OwnerPortalSession,
 } from '../../utils/ownerAuthLogic';
-import { persistOwnerAuthSession } from '../../utils/unifiedAuth';
+import {
+  loginOwnerWithGoogle,
+  verifyOwnerPassword,
+} from '../../utils/ownerSecurity';
 
 interface OwnerLoginGateProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   onOwnerPasswordUnlocked: (session: OwnerPortalSession) => void;
   onFirebaseEmailLogin: (email: string, password: string) => Promise<void>;
-  onFirebaseGoogleLogin: () => Promise<void>;
+  onFirebaseGoogleLogin?: () => Promise<void>;
   firebaseError?: string | null;
   onBackToStore: () => void;
 }
@@ -39,6 +38,10 @@ const GATE_COPY: Record<
     badge: string;
     title: string;
     subtitle: string;
+    googleOwnerBtn: string;
+    googleOwnerHelper: string;
+    googleSigningIn: string;
+    dividerOr: string;
     usernameLabel: string;
     usernamePlaceholder: string;
     passwordLabel: string;
@@ -50,7 +53,6 @@ const GATE_COPY: Record<
     firebaseToggle: string;
     emailLabel: string;
     signInEmail: string;
-    signInGoogle: string;
     backToStore: string;
     portalHint: string;
   }
@@ -59,7 +61,11 @@ const GATE_COPY: Record<
     badge: 'Owner-Only Protected Area',
     title: `${APP_CONFIG.brandName} Owner Lock`,
     subtitle:
-      'Restricted exclusively to the store owner. Warehouse employees and drivers cannot access prices, orders, or admin settings here.',
+      'Restricted exclusively to the store owner. Sign in with your Primary/Backup Gmail or Owner password.',
+    googleOwnerBtn: 'Continue with Google (Owner / Backup)',
+    googleOwnerHelper: 'Use your Primary or Backup Owner Gmail',
+    googleSigningIn: 'Verifying Google Owner account…',
+    dividerOr: 'or sign in with username & password',
     usernameLabel: 'Owner Username',
     usernamePlaceholder: 'owner',
     passwordLabel: 'Owner Password',
@@ -69,10 +75,9 @@ const GATE_COPY: Record<
     wrongCreds: 'Invalid owner username or password. Access denied.',
     staffBlocked:
       'Staff and driver accounts cannot unlock /admin. Please sign in at /warehouse or /driver.',
-    firebaseToggle: 'Or sign in with Firebase Owner account',
+    firebaseToggle: 'Or sign in with Firebase Email & Password',
     emailLabel: 'Owner Firebase Email',
     signInEmail: 'Sign in with Email',
-    signInGoogle: 'Owner Sign-In with Google',
     backToStore: 'Back to Storefront',
     portalHint: 'Staff → /warehouse · Drivers → /driver',
   },
@@ -80,20 +85,24 @@ const GATE_COPY: Record<
     badge: 'بەشی پارێزراوی تەنها بۆ خاوەن',
     title: `قفڵی خاوەنی ${APP_CONFIG.brandName}`,
     subtitle:
-      'ئەم بەشە تەنها بۆ خاوەنی فرۆشگایە. کارمەندانی کۆگا و شۆفێرەکان ناتوانن بچنە ناو نرخەکان، دارایی و ڕێکخستنەکان.',
+      'ئەم بەشە تەنها بۆ خاوەنی فرۆشگایە. بە ئیمەیڵی گووگڵ (سەرەکی یان یەدەگ) یان وشەی نهێنی خاوەن بچۆ ژوورەوە.',
+    googleOwnerBtn: 'بەردەوامبە بە گووگڵ (خاوەن کار / یەدەگ)',
+    googleOwnerHelper: 'ئیمەیڵی سەرەکی یان یەدەگی خاوەن کار بەکاربهێنە',
+    googleSigningIn: 'پشکنینی هەژماری گووگڵی خاوەن…',
+    dividerOr: 'یان بە ناوی بەکارهێنەر و وشەی نهێنی بچۆ ژوورەوە',
     usernameLabel: 'ناوی بەکارهێنەری خاوەن',
     usernamePlaceholder: 'owner',
     passwordLabel: 'وشەی نهێنی خاوەن',
     passwordPlaceholder: 'وشەی نهێنی خاوەن بنووسە',
     unlockBtn: 'کردنەوەی پانێڵی بەڕێوەبردن',
     unlocking: 'پشکنینی مۆڵەتی خاوەن…',
-    wrongCreds: 'ناوی بەکارهێنەر یان وشەی نهێنی خاوەن هەڵەیە. ڕێگەپێدان ڕەتکرایەوە.',
+    wrongCreds:
+      'ناوی بەکارهێنەر یان وشەی نهێنی خاوەن هەڵەیە. ڕێگەپێدان ڕەتکرایەوە.',
     staffBlocked:
       'هەژماری کارمەندی کۆگا و شۆفێر ناتوانێت /admin بکاتەوە. تکایە لە /warehouse یان /driver بچۆ ژوورەوە.',
-    firebaseToggle: 'یان چوونەژوورەوە بە هەژماری Firebaseی خاوەن',
+    firebaseToggle: 'یان چوونەژوورەوە بە ئیمەیڵ و وشەی نهێنی Firebase',
     emailLabel: 'ئیمەیڵی خاوەن لە Firebase',
     signInEmail: 'چوونەژوورەوە بە ئیمەیڵ',
-    signInGoogle: 'چوونەژوورەوەی خاوەن بە Google',
     backToStore: 'گەڕانەوە بۆ فرۆشگا',
     portalHint: 'کۆگا ← /warehouse · شۆفێر ← /driver',
   },
@@ -101,31 +110,57 @@ const GATE_COPY: Record<
     badge: 'منطقة محمية للمالك فقط',
     title: `قفل مالك ${APP_CONFIG.brandName}`,
     subtitle:
-      'مخصص حصرياً لمالك المتجر. لا يمكن لموظفي المخزن أو السائقين الوصول إلى الأسعار أو التقارير أو الإعدادات هنا.',
+      'مخصص حصرياً لمالك المتجر. سجّل الدخول بحساب جوجل الأساسي/الاحتياطي أو بكلمة مرور المالك.',
+    googleOwnerBtn: 'المتابعة بحساب جوجل (المالك / الاحتياطي)',
+    googleOwnerHelper: 'استخدم بريد المالك الأساسي أو الاحتياطي',
+    googleSigningIn: 'جاري التحقق من حساب جوجل للمالك…',
+    dividerOr: 'أو سجّل الدخول باسم المستخدم وكلمة المرور',
     usernameLabel: 'اسم مستخدم المالك',
     usernamePlaceholder: 'owner',
     passwordLabel: 'كلمة مرور المالك',
     passwordPlaceholder: 'أدخل كلمة مرور المالك',
     unlockBtn: 'فتح لوحة الإدارة',
     unlocking: 'جاري التحقق من صلاحية المالك…',
-    wrongCreds: 'اسم المستخدم أو كلمة مرور المالك غير صحيحة. تم رفض الدخول.',
+    wrongCreds:
+      'اسم المستخدم أو كلمة مرور المالك غير صحيحة. تم رفض الدخول.',
     staffBlocked:
       'حسابات موظفي المخزن والسائقين لا تملك صلاحية فتح /admin. يرجى الدخول عبر /warehouse أو /driver.',
-    firebaseToggle: 'أو الدخول عبر حساب المالك في Firebase',
+    firebaseToggle: 'أو الدخول عبر البريد الإلكتروني وكلمة مرور Firebase',
     emailLabel: 'بريد المالك في Firebase',
     signInEmail: 'الدخول بالبريد الإلكتروني',
-    signInGoogle: 'دخول المالك عبر Google',
     backToStore: 'العودة إلى المتجر',
     portalHint: 'المخزن ← /warehouse · السائقون ← /driver',
   },
 };
+
+function GoogleGIcon() {
+  return (
+    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3c-1.07.72-2.45 1.14-4.08 1.14-3.14 0-5.8-2.12-6.75-4.97H1.25v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.25 14.26a7.21 7.21 0 0 1 0-4.52v-3.1H1.25a12 12 0 0 0 0 10.72l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.23 0 12 0A12 12 0 0 0 1.25 6.64l4 3.1c.95-2.85 3.61-4.97 6.75-4.97z"
+      />
+    </svg>
+  );
+}
 
 export function OwnerLoginGate({
   language,
   onChangeLanguage,
   onOwnerPasswordUnlocked,
   onFirebaseEmailLogin,
-  onFirebaseGoogleLogin,
   firebaseError,
   onBackToStore,
 }: OwnerLoginGateProps) {
@@ -136,14 +171,53 @@ export function OwnerLoginGate({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [showFirebaseAuth, setShowFirebaseAuth] = useState(false);
   const [email, setEmail] = useState('');
   const [fbPassword, setFbPassword] = useState('');
 
+  const busy = submitting || googleSubmitting;
+
+  async function handleGoogleOwnerSignIn() {
+    if (busy) return;
+    setErrorMsg(null);
+    setGoogleSubmitting(true);
+    try {
+      const result = await loginOwnerWithGoogle();
+      if (result.redirecting) {
+        return;
+      }
+      if (!result.ok || !result.uid) {
+        if (!result.cancelled) {
+          setErrorMsg(result.error || copy.wrongCreds);
+        }
+        return;
+      }
+
+      const now = Date.now();
+      onOwnerPasswordUnlocked({
+        uid: result.uid,
+        username: result.username || DEFAULT_OWNER_USERNAME,
+        email: result.email,
+        role: 'owner',
+        authMethod: 'google',
+        authenticatedAtMs: now,
+        expiresAtMs: now + OWNER_SESSION_TTL_MS,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message ? err.message : copy.wrongCreds
+      );
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
+
   async function handleOwnerUnlock(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setErrorMsg(null);
     const cleanUser = normalizePortalUsername(username);
     const cleanPass = password.trim();
@@ -165,47 +239,25 @@ export function OwnerLoginGate({
 
     setSubmitting(true);
     try {
-      // Read public salt metadata from settings/ownerAuth (secret hash stays unreadable on server)
-      let salt = OWNER_AUTH_SALT;
-      try {
-        const metaSnap = await getDoc(doc(db, 'settings', 'ownerAuth'));
-        if (metaSnap.exists()) {
-          const d = metaSnap.data();
-          if (typeof d.salt === 'string' && d.salt.trim()) {
-            salt = d.salt.trim();
-          }
+      const result = await verifyOwnerPassword(cleanPass, cleanUser);
+      if (!result.ok || !result.uid || !result.username) {
+        if (result.lockedOut && result.error) {
+          setErrorMsg(result.error);
+        } else {
+          setErrorMsg(copy.wrongCreds);
         }
-      } catch {
-        // Fallback to default salt if settings/ownerAuth is not yet initialized
+        return;
       }
 
-      const proofHash = await computePortalCredentialHash(
-        salt,
-        cleanUser,
-        cleanPass
-      );
-
-      // Server-side Firestore Security Rules verify `proofHash` against `adminConfig/ownerAuthSecret`
-      // (or the initial default owner hash if not yet initialized) and reject any mismatch.
-      const { uid, expiresAtMs } = await establishPortalSession({
-        role: 'owner',
-        actorId: cleanUser,
-        proofHash,
-        ttlMs: OWNER_SESSION_TTL_MS,
-      });
-
-      const session: OwnerPortalSession = {
-        uid,
-        username: cleanUser,
+      const now = Date.now();
+      onOwnerPasswordUnlocked({
+        uid: result.uid,
+        username: result.username,
         role: 'owner',
         authMethod: 'password',
-        authenticatedAtMs: Date.now(),
-        expiresAtMs,
-      };
-
-      persistOwnerAuthSession(session);
-
-      onOwnerPasswordUnlocked(session);
+        authenticatedAtMs: now,
+        expiresAtMs: now + OWNER_SESSION_TTL_MS,
+      });
     } catch {
       setErrorMsg(copy.wrongCreds);
     } finally {
@@ -219,18 +271,6 @@ export function OwnerLoginGate({
     setSubmitting(true);
     try {
       await onFirebaseEmailLogin(email.trim(), fbPassword);
-    } catch {
-      setErrorMsg(copy.wrongCreds);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleFirebaseGoogleClick() {
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      await onFirebaseGoogleLogin();
     } catch {
       setErrorMsg(copy.wrongCreds);
     } finally {
@@ -293,13 +333,54 @@ export function OwnerLoginGate({
             data-testid="owner-login-error"
             className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-bold text-rose-800"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+              aria-hidden="true"
+            />
             <span>{displayError}</span>
           </div>
         )}
 
+        {/* Primary & Backup Google Auth Button */}
+        <div className="mt-5 space-y-1.5">
+          <button
+            type="button"
+            data-testid="owner-google-login-btn"
+            disabled={busy}
+            onClick={handleGoogleOwnerSignIn}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {googleSubmitting ? (
+              <>
+                <Loader2
+                  className="h-4 w-4 animate-spin text-slate-600"
+                  aria-hidden="true"
+                />
+                <span>{copy.googleSigningIn}</span>
+              </>
+            ) : (
+              <>
+                <GoogleGIcon />
+                <span>{copy.googleOwnerBtn}</span>
+              </>
+            )}
+          </button>
+          <p className="text-center text-[11px] font-medium text-slate-500">
+            {copy.googleOwnerHelper}
+          </p>
+        </div>
+
+        {/* Divider */}
+        <div className="relative my-5 flex items-center">
+          <div className="grow border-t border-slate-200" />
+          <span className="mx-3 shrink text-[11px] font-bold text-slate-400">
+            {copy.dividerOr}
+          </span>
+          <div className="grow border-t border-slate-200" />
+        </div>
+
         {/* Primary Owner Username + Password Form */}
-        <form onSubmit={handleOwnerUnlock} className="mt-6 space-y-4">
+        <form onSubmit={handleOwnerUnlock} className="space-y-4">
           <div>
             <label
               htmlFor="owner-username"
@@ -314,10 +395,11 @@ export function OwnerLoginGate({
               autoComplete="username"
               dir="ltr"
               required
+              disabled={busy}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder={copy.usernamePlaceholder}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-60"
             />
           </div>
 
@@ -328,7 +410,7 @@ export function OwnerLoginGate({
             >
               {copy.passwordLabel}
             </label>
-            <div className="relative mt-1.5">
+            <div className="relative mt-1.5" dir="ltr">
               <input
                 id="owner-password"
                 data-testid="owner-password-input"
@@ -336,10 +418,11 @@ export function OwnerLoginGate({
                 autoComplete="current-password"
                 dir="ltr"
                 required
+                disabled={busy}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={copy.passwordPlaceholder}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 pe-11 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 pe-11 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-60"
               />
               <button
                 type="button"
@@ -358,9 +441,9 @@ export function OwnerLoginGate({
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={busy}
             data-testid="owner-unlock-submit"
-            className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-black text-white shadow-md transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-black text-white shadow-md transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
           >
             {submitting ? (
               <>
@@ -376,7 +459,7 @@ export function OwnerLoginGate({
           </button>
         </form>
 
-        {/* Secondary Firebase Auth Owner Option */}
+        {/* Secondary Firebase Email/Password Owner Option */}
         <div className="mt-5 border-t border-slate-200 pt-4">
           <button
             type="button"
@@ -409,20 +492,12 @@ export function OwnerLoginGate({
                 />
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={busy}
                   className="w-full rounded-xl bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-60"
                 >
                   {copy.signInEmail}
                 </button>
               </form>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleFirebaseGoogleClick}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
-              >
-                {copy.signInGoogle}
-              </button>
             </div>
           )}
         </div>

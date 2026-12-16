@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import { useLanguage } from '../hooks/useLanguage';
+import { loginOwnerWithGoogle } from '../utils/ownerSecurity';
 import { navigateAppRoute } from '../utils/secretAdminUnlock';
 import { loginUnifiedUser } from '../utils/unifiedAuth';
 
@@ -23,6 +24,10 @@ const MODAL_COPY = {
   ku: {
     title: 'چوونەژوورەوەی ستاف و خاوەن کار',
     subtitle: 'خاوەن کار، کارمەندی کۆگا، یان شۆفێر — بە شێوەی خۆکار دەگوازرێیتەوە بۆ بەشەکەت',
+    googleOwnerBtn: 'بەردەوامبە بە گووگڵ (خاوەن کار / یەدەگ)',
+    googleOwnerHelper: 'ئیمەیڵی سەرەکی یان یەدەگی خاوەن کار بەکاربهێنە',
+    googleSigningIn: 'پشکنینی هەژماری گووگڵ…',
+    dividerOr: 'یان بە ناوی بەکارهێنەر و وشەی نهێنی بچۆ ژوورەوە',
     usernameLabel: 'ناو یان ناوی بەکارهێنەر',
     usernamePlaceholder: 'owner · staff1 · driver1 یان ژمارەی مۆبایل',
     passwordLabel: 'وشەی نهێنی یان PIN',
@@ -40,6 +45,10 @@ const MODAL_COPY = {
   ar: {
     title: 'تسجيل دخول الفريق والمالك',
     subtitle: 'المالك، موظف المخزن، أو السائق — سيتم توجيهك تلقائياً لمساحة عملك',
+    googleOwnerBtn: 'المتابعة بحساب جوجل (المالك / الاحتياطي)',
+    googleOwnerHelper: 'استخدم بريد المالك الأساسي أو الاحتياطي',
+    googleSigningIn: 'جاري التحقق من حساب جوجل…',
+    dividerOr: 'أو سجّل الدخول باسم المستخدم وكلمة المرور',
     usernameLabel: 'الاسم أو اسم المستخدم',
     usernamePlaceholder: 'owner · staff1 · driver1 أو رقم الهاتف',
     passwordLabel: 'كلمة المرور أو الرمز',
@@ -57,6 +66,10 @@ const MODAL_COPY = {
   en: {
     title: 'Team & Owner Login',
     subtitle: 'Owner, Warehouse Staff, or Driver — automatically opens your workspace',
+    googleOwnerBtn: 'Continue with Google (Owner / Backup)',
+    googleOwnerHelper: 'Use your Primary or Backup Owner Gmail',
+    googleSigningIn: 'Verifying Google account…',
+    dividerOr: 'or sign in with username & password',
     usernameLabel: 'Name or Username',
     usernamePlaceholder: 'owner · staff1 · driver1 or phone',
     passwordLabel: 'Password or PIN',
@@ -73,6 +86,33 @@ const MODAL_COPY = {
   },
 } as const;
 
+function GoogleGIcon() {
+  return (
+    <svg
+      className="h-5 w-5 shrink-0"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3c-1.07.72-2.45 1.14-4.08 1.14-3.14 0-5.8-2.12-6.75-4.97H1.25v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.25 14.26a7.21 7.21 0 0 1 0-4.52v-3.1H1.25a12 12 0 0 0 0 10.72l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.23 0 12 0A12 12 0 0 0 1.25 6.64l4 3.1c.95-2.85 3.61-4.97 6.75-4.97z"
+      />
+    </svg>
+  );
+}
+
 export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
   const { language } = useLanguage();
   const copy = MODAL_COPY[language] ?? MODAL_COPY.ku;
@@ -82,9 +122,11 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
   const [passwordOrPin, setPasswordOrPin] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
+  const busy = submitting || googleSubmitting;
 
   // Reset form and focus username whenever modal opens
   useEffect(() => {
@@ -102,19 +144,47 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) {
+      if (event.key === 'Escape' && !busy) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, submitting]);
+  }, [isOpen, onClose, busy]);
 
   if (!isOpen) return null;
 
+  async function handleGoogleOwnerLogin() {
+    if (busy) return;
+    setErrorMessage(null);
+    setGoogleSubmitting(true);
+    try {
+      const result = await loginOwnerWithGoogle();
+      if (result.redirecting) {
+        return;
+      }
+      if (!result.ok) {
+        if (!result.cancelled) {
+          setErrorMessage(result.error || copy.invalidCreds);
+        }
+        return;
+      }
+      setNameOrUsername('');
+      setPasswordOrPin('');
+      onClose();
+      navigateAppRoute('/admin');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message ? err.message : copy.networkError
+      );
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (submitting) return;
+    if (busy) return;
     setErrorMessage(null);
 
     const trimmedUser = nameOrUsername.trim();
@@ -128,7 +198,9 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
     try {
       const result = await loginUnifiedUser(trimmedUser, trimmedPass);
       if (!result.ok) {
-        if (result.errorCode === 'missing_fields') {
+        if (result.errorCode === 'locked_out' && result.errorMessage) {
+          setErrorMessage(result.errorMessage);
+        } else if (result.errorCode === 'missing_fields') {
           setErrorMessage(copy.missingFields);
         } else if (result.errorCode === 'network_error') {
           setErrorMessage(copy.networkError);
@@ -157,20 +229,20 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
       dir={dir}
       data-testid="team-login-modal"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) {
+        if (e.target === e.currentTarget && !busy) {
           onClose();
         }
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-2xl">
+      <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-emerald-100 bg-white shadow-2xl">
         {/* Top Branded Header */}
         <div className="relative bg-gradient-to-br from-[#065F46] via-[#059669] to-[#047857] px-5 pt-5 pb-6 text-white">
           <button
             type="button"
             data-testid="team-login-close-btn"
             aria-label={copy.closeAria}
-            disabled={submitting}
+            disabled={busy}
             onClick={onClose}
             className="absolute end-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-95 disabled:opacity-50"
           >
@@ -201,8 +273,8 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
           </p>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        {/* Body */}
+        <div className="space-y-4 p-5">
           {errorMessage && (
             <div
               role="alert"
@@ -217,6 +289,42 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
             </div>
           )}
 
+          {/* Primary / Backup Owner Google Auth Button */}
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              data-testid="team-login-google-btn"
+              disabled={busy}
+              onClick={handleGoogleOwnerLogin}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {googleSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-slate-600" aria-hidden="true" />
+                  <span>{copy.googleSigningIn}</span>
+                </>
+              ) : (
+                <>
+                  <GoogleGIcon />
+                  <span>{copy.googleOwnerBtn}</span>
+                </>
+              )}
+            </button>
+            <p className="text-center text-[11px] font-medium text-slate-500">
+              {copy.googleOwnerHelper}
+            </p>
+          </div>
+
+          {/* Subtle Divider */}
+          <div className="relative flex items-center py-0.5">
+            <div className="grow border-t border-slate-200" />
+            <span className="mx-3 shrink text-[11px] font-bold text-slate-400">
+              {copy.dividerOr}
+            </span>
+            <div className="grow border-t border-slate-200" />
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
           {/* Input 1: Name or Username */}
           <div>
             <label
@@ -240,7 +348,7 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
                 autoCorrect="off"
                 spellCheck={false}
                 autoFocus
-                disabled={submitting}
+                disabled={busy}
                 value={nameOrUsername}
                 onChange={(e) => {
                   setNameOrUsername(e.target.value);
@@ -270,7 +378,7 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
                 data-testid="team-login-password-input"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                disabled={submitting}
+                disabled={busy}
                 value={passwordOrPin}
                 onChange={(e) => {
                   setPasswordOrPin(e.target.value);
@@ -301,7 +409,7 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
           <button
             type="submit"
             data-testid="team-login-submit-btn"
-            disabled={submitting}
+            disabled={busy}
             className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {submitting ? (
@@ -322,6 +430,7 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
             <span>{copy.securityHint}</span>
           </p>
         </form>
+        </div>
       </div>
     </div>
   );

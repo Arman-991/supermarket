@@ -73,10 +73,11 @@ const mockProducts: Product[] = [
 test('RBAC tab visibility restricts staff strictly to orders and products', () => {
   assert.deepEqual(getVisibleAdminTabs('staff'), ['orders', 'products']);
   const ownerTabs = getVisibleAdminTabs('owner');
-  assert.equal(ownerTabs.length, 12);
+  assert.equal(ownerTabs.length, 13);
   assert.ok(ownerTabs.includes('warehouse'));
   assert.ok(ownerTabs.includes('drivers'));
   assert.ok(ownerTabs.includes('media'));
+  assert.ok(ownerTabs.includes('security'));
   assert.ok(ownerTabs.includes('reports'));
   assert.ok(ownerTabs.includes('audit'));
   assert.ok(ownerTabs.includes('admins'));

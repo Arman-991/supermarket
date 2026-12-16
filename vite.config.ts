@@ -35,9 +35,10 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
-      // Pre-bundle all dependencies imported inside lazy chunks upfront so Vite
-      // never triggers a mid-session re-optimization that splits React's ?v= hash
-      // when DISABLE_HMR=true.
+      // Pre-bundle all dependencies imported inside lazy chunks upfront and disable
+      // runtime dep discovery so Vite never triggers a mid-session re-optimization
+      // that splits React's ?v= hash when DISABLE_HMR=true.
+      noDiscovery: true,
       include: [
         'react',
         'react-dom',

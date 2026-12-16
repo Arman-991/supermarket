@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   ArrowLeft,
   BarChart3,
@@ -8,6 +9,7 @@ import {
   ClipboardList,
   FolderTree,
   Image as ImageIcon,
+  KeyRound,
   LayoutTemplate,
   Lock,
   LogOut,
@@ -24,7 +26,7 @@ import {
 import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
 import { APP_CONFIG } from '../config/appConfig';
 import { DEFAULT_STORE_SETTINGS } from '../data/erbilSeedData';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import {
   clearPortalSession,
   fetchAdminRecord,
@@ -62,6 +64,10 @@ import {
   isPortalRoleAllowedForAdmin,
   type OwnerPortalSession,
 } from '../utils/ownerAuthLogic';
+import {
+  checkCurrentGoogleUserIsWhitelistedOwner,
+  persistOwnerPortalSessions,
+} from '../utils/ownerSecurity';
 import {
   clearOwnerAuthSessionStorage,
   loadActiveOwnerAuthSession,
@@ -131,6 +137,18 @@ const AdminWarehouseManager = lazy(() =>
   }))
 );
 
+const ResetOrdersModal = lazy(() =>
+  import('../components/admin/ResetOrdersModal').then((m) => ({
+    default: m.ResetOrdersModal,
+  }))
+);
+
+const AdminSecuritySettings = lazy(() =>
+  import('../components/admin/AdminSecuritySettings').then((m) => ({
+    default: m.AdminSecuritySettings,
+  }))
+);
+
 type AuthGateState = 'checking' | 'login' | 'denied' | 'authorized';
 
 const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
@@ -149,6 +167,7 @@ const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
   drivers: Bike,
   home: LayoutTemplate,
   settings: Settings,
+  security: KeyRound,
   reports: BarChart3,
   audit: ShieldCheck,
   admins: Lock,
@@ -165,6 +184,12 @@ export default function AdminApp() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [ownerPasswordSession, setOwnerPasswordSession] =
     useState<OwnerPortalSession | null>(() => loadActiveOwnerAuthSession());
+  const [signedInViaGoogle, setSignedInViaGoogle] = useState<boolean>(
+    () => loadActiveOwnerAuthSession()?.authMethod === 'google'
+  );
+  const [currentGoogleEmail, setCurrentGoogleEmail] = useState<string | null>(
+    () => loadActiveOwnerAuthSession()?.email ?? null
+  );
 
   // Admin workspace data state
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -200,6 +225,7 @@ export default function AdminApp() {
   const [backupStatusLoaded, setBackupStatusLoaded] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [backupToast, setBackupToast] = useState<string | null>(null);
+  const [resetOrdersModalOpen, setResetOrdersModalOpen] = useState(false);
 
   const t = ADMIN_TRANSLATIONS[language];
   const dir = language === 'en' ? 'ltr' : 'rtl';
@@ -210,33 +236,91 @@ export default function AdminApp() {
     saveCachedLanguage(language);
   }, [dir, language]);
 
-  // Strict Owner-Only auth listener: accepts ONLY verified owner password portal session OR Firebase owner in admins/{uid}
+  // Strict Owner-Only auth listener: accepts ONLY whitelisted Primary/Backup Google Owner, verified owner password portal session, OR Firebase owner in admins/{uid}
   useEffect(() => {
     let active = true;
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
 
-      // 1. Check verified Owner Password portal session first
+      // 1. Check whitelisted Primary or Backup Google Owner account
+      if (user && !user.isAnonymous && user.email && user.emailVerified) {
+        try {
+          const googleCheck = await checkCurrentGoogleUserIsWhitelistedOwner(user);
+          if (!active) return;
+          if (googleCheck.authorized && googleCheck.email) {
+            setSignedInViaGoogle(true);
+            setCurrentGoogleEmail(googleCheck.email);
+            persistOwnerPortalSessions({
+              uid: user.uid,
+              username: DEFAULT_OWNER_USERNAME,
+              email: googleCheck.email,
+              authMethod: 'google',
+              sessionProof: `google:${user.uid}`,
+            });
+            setAdminUser({
+              uid: user.uid,
+              email: googleCheck.email,
+              role: 'owner',
+            });
+            setAuthState('authorized');
+            return;
+          }
+        } catch {
+          if (!active) return;
+        }
+      }
+
+      // 2. Check verified Owner Password portal session against live Firestore portalSessions/{uid}
       const storedOwnerSession: OwnerPortalSession | null =
         ownerPasswordSession ?? loadActiveOwnerAuthSession();
 
-      if (user && storedOwnerSession && storedOwnerSession.uid === user.uid) {
-        setAdminUser({
-          uid: user.uid,
-          email: `${storedOwnerSession.username}@suppermart.owner`,
-          role: 'owner',
-        });
-        setAuthState('authorized');
-        return;
+      if (
+        user &&
+        storedOwnerSession &&
+        storedOwnerSession.uid === user.uid &&
+        storedOwnerSession.authMethod === 'password'
+      ) {
+        try {
+          const portalSnap = await getDoc(doc(db, 'portalSessions', user.uid));
+          if (!active) return;
+          const pd = portalSnap.exists() ? portalSnap.data() : null;
+          const isLiveOwnerPortal =
+            Boolean(pd) &&
+            pd?.role === 'owner' &&
+            typeof pd?.expiresAtMs === 'number' &&
+            pd.expiresAtMs > Date.now();
+
+          if (isLiveOwnerPortal) {
+            setSignedInViaGoogle(false);
+            setCurrentGoogleEmail(null);
+            setAdminUser({
+              uid: user.uid,
+              email: `${storedOwnerSession.username}@suppermart.owner`,
+              role: 'owner',
+            });
+            setAuthState('authorized');
+            return;
+          }
+        } catch {
+          if (!active) return;
+        }
+
+        // Stored browser session is stale, expired, or was replaced by another portal role
+        clearOwnerAuthSessionStorage();
+        setOwnerPasswordSession(null);
       }
 
       if (!user) {
+        setSignedInViaGoogle(false);
+        setCurrentGoogleEmail(null);
         setAdminUser(null);
         setAuthState((prev) => (prev === 'denied' ? 'denied' : 'login'));
         return;
       }
 
       if (user.isAnonymous) {
+        setSignedInViaGoogle(false);
+        setCurrentGoogleEmail(null);
         setAdminUser(null);
         setAuthState('login');
         return;
@@ -250,11 +334,21 @@ export default function AdminApp() {
       if (!record || !isPortalRoleAllowedForAdmin(record.role)) {
         await signOutCurrentUser().catch(() => undefined);
         if (!active) return;
+        clearOwnerAuthSessionStorage();
+        setSignedInViaGoogle(false);
+        setCurrentGoogleEmail(null);
         setAdminUser(null);
         setAuthState('denied');
         return;
       }
 
+      const isGoogleProvider = user.providerData.some(
+        (p) => p.providerId === 'google.com'
+      );
+      setSignedInViaGoogle(isGoogleProvider);
+      setCurrentGoogleEmail(
+        isGoogleProvider && user.email ? user.email.toLowerCase() : null
+      );
       setAdminUser(record);
       setAuthState('authorized');
       const allowed = getVisibleAdminTabs(record.role);
@@ -345,7 +439,7 @@ export default function AdminApp() {
 
   // Real-time orders subscription + initial tab data load when authorized
   useEffect(() => {
-    if (authState !== 'authorized' || !adminUser) return;
+    if (authState !== 'authorized' || !adminUser || !auth.currentUser) return;
 
     setOrdersLoading(true);
     const unsubOrders = subscribeToAllOrdersAdmin(
@@ -368,9 +462,12 @@ export default function AdminApp() {
   const handleOwnerPasswordUnlocked = useCallback((session: OwnerPortalSession) => {
     setLoginError(null);
     setOwnerPasswordSession(session);
+    const isGoogle = session.authMethod === 'google';
+    setSignedInViaGoogle(isGoogle);
+    setCurrentGoogleEmail(isGoogle ? (session.email ?? null) : null);
     setAdminUser({
       uid: session.uid,
-      email: `${session.username}@suppermart.owner`,
+      email: session.email || `${session.username}@suppermart.owner`,
       role: 'owner',
     });
     setAuthState('authorized');
@@ -399,6 +496,8 @@ export default function AdminApp() {
   const handleSignOut = async () => {
     clearOwnerAuthSessionStorage();
     setOwnerPasswordSession(null);
+    setSignedInViaGoogle(false);
+    setCurrentGoogleEmail(null);
     await clearPortalSession().catch(() => undefined);
     await signOutCurrentUser().catch(() => undefined);
     setAdminUser(null);
@@ -591,6 +690,7 @@ export default function AdminApp() {
           <button
             key={tabId}
             type="button"
+            data-testid={`admin-tab-${tabId}`}
             onClick={() => {
               setActiveTab(tabId);
               onPick?.();
@@ -803,6 +903,11 @@ export default function AdminApp() {
               orders={orders}
               loading={ordersLoading}
               cms={cms}
+              onOpenResetOrders={
+                adminUser.role === 'owner'
+                  ? () => setResetOrdersModalOpen(true)
+                  : undefined
+              }
             />
           )}
 
@@ -918,8 +1023,27 @@ export default function AdminApp() {
               actor={actor}
               settings={settings}
               users={users}
+              ordersCount={orders.length}
               onRefresh={loadCatalogAndSettings}
+              onOpenResetOrders={() => setResetOrdersModalOpen(true)}
             />
+          )}
+
+          {activeTab === 'security' && adminUser.role === 'owner' && (
+            <Suspense
+              fallback={
+                <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+              }
+            >
+              <AdminSecuritySettings
+                language={language}
+                actor={actor}
+                signedInViaGoogle={signedInViaGoogle}
+                currentGoogleEmail={currentGoogleEmail}
+                onOpenResetOrders={() => setResetOrdersModalOpen(true)}
+                onToast={(msg) => setBackupToast(msg)}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'reports' && adminUser.role === 'owner' && (
@@ -946,12 +1070,42 @@ export default function AdminApp() {
               language={language}
               actor={actor}
               admins={adminUsers}
+              ordersCount={orders.length}
               loading={dataLoading}
               onRefresh={loadCatalogAndSettings}
+              onOpenResetOrders={() => setResetOrdersModalOpen(true)}
             />
           )}
         </main>
       </div>
+
+      {adminUser.role === 'owner' && resetOrdersModalOpen && (
+        <Suspense fallback={null}>
+          <ResetOrdersModal
+            isOpen={resetOrdersModalOpen}
+            language={language}
+            orders={orders}
+            actor={actor}
+            onClose={() => setResetOrdersModalOpen(false)}
+            onSuccess={(res) => {
+              const successText =
+                language === 'ku'
+                  ? res.mode === 'all'
+                    ? `${res.deletedCount} داواکاری سڕایەوە و ژمێرەرەکان ڕیسێتکران (#SM-1001).`
+                    : `${res.deletedCount} داواکاری تەواوبوو/هەڵوەشاوە سڕایەوە.`
+                  : language === 'ar'
+                    ? res.mode === 'all'
+                      ? `تم حذف ${res.deletedCount} طلب وإعادة ضبط العدادات (#SM-1001).`
+                      : `تم حذف ${res.deletedCount} طلب مكتمل/ملغى من السجل.`
+                    : res.mode === 'all'
+                      ? `Deleted ${res.deletedCount} orders and reset counters (#SM-1001).`
+                      : `Deleted ${res.deletedCount} completed/cancelled orders from history.`;
+              setBackupToast(successText);
+              void loadCatalogAndSettings();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

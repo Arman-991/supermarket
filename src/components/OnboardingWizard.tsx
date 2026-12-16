@@ -50,8 +50,8 @@ import {
 } from '../utils/onboardingLogic';
 import { normalizeDigits } from '../utils/supermarketLogic';
 
-const LogoPinMap = lazy(() =>
-  import('./LogoPinMap').then((m) => ({ default: m.LogoPinMap }))
+const SuppermartMapPicker = lazy(() =>
+  import('./SuppermartMapPicker').then((m) => ({ default: m.SuppermartMapPicker }))
 );
 
 export const ONBOARDING_DONE_STORAGE_KEY = 'suppermart_onboarding_done';
@@ -866,15 +866,17 @@ export function OnboardingWizard({
               </div>
               <Suspense
                 fallback={
-                  <div className="flex h-56 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100">
+                  <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100">
                     <Loader2 className="h-5 w-5 animate-spin text-emerald-600" aria-hidden="true" />
                   </div>
                 }
               >
-                <LogoPinMap
+                <SuppermartMapPicker
                   language={language}
                   value={coords}
                   onChange={setCoords}
+                  autoLocateOnMount={!profile?.gps && !profile?.location}
+                  logoIconUrl={logoIconUrl}
                 />
               </Suspense>
             </div>

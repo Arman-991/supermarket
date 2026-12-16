@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
   BellRing,
@@ -8,7 +16,6 @@ import {
   Globe,
   Loader2,
   LogOut,
-  MapPin,
   MessageCircle,
   Phone,
   PlayCircle,
@@ -20,6 +27,7 @@ import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
 import { ReferralShareButton } from '../components/ReferralShareButton';
 import { SavingsWalletCard } from '../components/SavingsWalletCard';
 import { StreakCard } from '../components/StreakCard';
+import { WhatsAppOtpModal } from '../components/WhatsAppOtpModal';
 import { APP_CONFIG } from '../config/appConfig';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -53,6 +61,16 @@ import {
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
 import { normalizeDigits, validateProfileForm } from '../utils/supermarketLogic';
+import {
+  normalizeIraqiWhatsAppPhone,
+  shouldRequireWhatsAppOtp,
+} from '../utils/whatsappOtpLogic';
+
+const SuppermartMapPicker = lazy(() =>
+  import('../components/SuppermartMapPicker').then((m) => ({
+    default: m.SuppermartMapPicker,
+  }))
+);
 
 interface ProfilePageProps {
   t: TranslationDictionary;
@@ -99,6 +117,8 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'هەڵگرتنی ڕێکخستنەکان',
     prefsSaved: 'ڕێکخستنەکان هەڵگیران!',
     howToInstallBtn: 'چۆنێتی دامەزراندنی ئەپ',
+    whatsappConnectedBadge: 'واتسئاپ بەسترایەوە ✓',
+    whatsappVerifySavedToast: 'پڕۆفایلەکەت پاشەکەوتکرا و واتسئاپ بەسترایەوە ✓',
   },
   ar: {
     prefsTitle: 'المدينة، المنطقة ويوم الراتب',
@@ -111,6 +131,8 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'حفظ الإعدادات',
     prefsSaved: 'تم حفظ الإعدادات!',
     howToInstallBtn: 'كيفية تثبيت التطبيق',
+    whatsappConnectedBadge: 'تم ربط واتساب ✓',
+    whatsappVerifySavedToast: 'تم حفظ الملف الشخصي وربط واتساب بنجاح ✓',
   },
   en: {
     prefsTitle: 'City, Zone & Salary-Week Preferences',
@@ -123,6 +145,8 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'Save Preferences',
     prefsSaved: 'Preferences saved!',
     howToInstallBtn: 'How to Install App',
+    whatsappConnectedBadge: 'WhatsApp Connected ✓',
+    whatsappVerifySavedToast: 'Profile saved & WhatsApp verified ✓',
   },
 } as const;
 
@@ -165,12 +189,15 @@ export function ProfilePage({
     profile?.buildingNotes ?? ''
   );
   const [gps, setGps] = useState<GpsCoordinates | null>(profile?.gps ?? null);
-  const [gpsStatus, setGpsStatus] = useState<
-    'idle' | 'locating' | 'captured' | 'denied' | 'unsupported'
-  >(profile?.gps ? 'captured' : 'idle');
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [justVerifiedWhatsapp, setJustVerifiedWhatsapp] = useState(false);
+  const [pendingOtpSave, setPendingOtpSave] = useState<{
+    input: ProfileFormInput;
+    phoneE164: string;
+    formattedPhone: string;
+  } | null>(null);
 
   const [cityId, setCityId] = useState(profile?.cityId || APP_CONFIG.defaultCityId);
   const [zoneId, setZoneId] = useState(profile?.zoneId || APP_CONFIG.defaultZoneId);
@@ -250,37 +277,21 @@ export function ProfilePage({
     setAddressText(profile.addressText);
     setBuildingNotes(profile.buildingNotes);
     setGps(profile.gps);
-    setGpsStatus(profile.gps ? 'captured' : 'idle');
     if (profile.cityId) setCityId(profile.cityId);
     if (profile.zoneId) setZoneId(profile.zoneId);
     if (profile.salaryDay !== undefined) setSalaryDay(profile.salaryDay ?? '');
     if (typeof profile.whatsappOptIn === 'boolean') setWhatsappOptIn(profile.whatsappOptIn);
   }, [profile]);
 
-  const handleLocateGps = () => {
-    if (!('geolocation' in navigator)) {
-      setGpsStatus('unsupported');
-      return;
-    }
-    setGpsStatus('locating');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setGps({
-          lat: Number(position.coords.latitude.toFixed(6)),
-          lng: Number(position.coords.longitude.toFixed(6)),
-        });
-        setGpsStatus('captured');
-      },
-      () => {
-        setGpsStatus('denied');
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 }
-    );
-  };
+  const isCurrentPhoneVerified = useMemo(
+    () => !shouldRequireWhatsAppOtp(profile, phoneInput),
+    [phoneInput, profile]
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSavedNotice(false);
+    setJustVerifiedWhatsapp(false);
     const input: ProfileFormInput = {
       fullName,
       phoneInput,
@@ -290,12 +301,47 @@ export function ProfilePage({
       language,
     };
     const validation = validateProfileForm(input);
+    const normalizedWa = normalizeIraqiWhatsAppPhone(phoneInput);
+    if (!validation.phoneInput && !normalizedWa.valid) {
+      validation.phoneInput = 'invalid_iraqi';
+    }
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
 
+    // Require WhatsApp OTP verification whenever the phone is new or changed
+    if (shouldRequireWhatsAppOtp(profile, phoneInput)) {
+      setPendingOtpSave({
+        input,
+        phoneE164: normalizedWa.e164,
+        formattedPhone: normalizedWa.formattedE164,
+      });
+      return;
+    }
+
     setSaving(true);
     try {
-      await onSaveProfile(input);
+      await onSaveProfile({
+        ...input,
+        whatsappVerified: true,
+        receiveWhatsappReceipts: true,
+      });
+      setSavedNotice(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOtpVerified = async () => {
+    if (!pendingOtpSave) return;
+    setSaving(true);
+    try {
+      await onSaveProfile({
+        ...pendingOtpSave.input,
+        whatsappVerified: true,
+        receiveWhatsappReceipts: true,
+      });
+      setPendingOtpSave(null);
+      setJustVerifiedWhatsapp(true);
       setSavedNotice(true);
     } finally {
       setSaving(false);
@@ -647,27 +693,48 @@ export function ProfilePage({
         </div>
 
         <div>
-          <label
-            htmlFor="profile-phone"
-            className="block text-xs font-semibold text-[#3F4841]"
-          >
-            {t.onboarding.phoneLabel} *
-          </label>
-          <input
-            id="profile-phone"
-            type="tel"
-            inputMode="tel"
-            dir="ltr"
-            autoComplete="tel"
-            value={phoneInput}
-            onChange={(e) => {
-              setPhoneInput(normalizeDigits(e.target.value));
-              setErrors((prev) => ({ ...prev, phoneInput: undefined }));
-              setSavedNotice(false);
-            }}
-            placeholder={t.onboarding.phonePlaceholder}
-            className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3.5 text-start text-sm text-[#141A15] focus:border-[var(--brand-primary)] focus:outline-none"
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="profile-phone"
+              className="block text-xs font-semibold text-[#3F4841]"
+            >
+              {t.onboarding.phoneLabel} *
+            </label>
+            {isCurrentPhoneVerified && (
+              <span
+                data-testid="profile-whatsapp-connected-badge"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{pc.whatsappConnectedBadge}</span>
+              </span>
+            )}
+          </div>
+          <div className="relative mt-1.5">
+            <input
+              id="profile-phone"
+              type="tel"
+              inputMode="tel"
+              dir="ltr"
+              autoComplete="tel"
+              value={phoneInput}
+              onChange={(e) => {
+                setPhoneInput(normalizeDigits(e.target.value));
+                setErrors((prev) => ({ ...prev, phoneInput: undefined }));
+                setSavedNotice(false);
+              }}
+              placeholder={t.onboarding.phonePlaceholder}
+              className={`min-h-[48px] w-full rounded-xl border bg-white px-3.5 text-start text-sm text-[#141A15] focus:border-[var(--brand-primary)] focus:outline-none ${
+                isCurrentPhoneVerified ? 'border-emerald-400 pe-10' : 'border-[#D4DAD2]'
+              }`}
+            />
+            {isCurrentPhoneVerified && (
+              <CheckCircle2
+                className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600"
+                aria-hidden="true"
+              />
+            )}
+          </div>
           <p className="mt-1 text-xs text-[#6B756D]">{t.onboarding.phoneHint}</p>
           {errors.phoneInput && (
             <p className="mt-1 text-xs font-medium text-[#B42318]">
@@ -678,43 +745,26 @@ export function ProfilePage({
           )}
         </div>
 
+        {/* Interactive Best-View Map Picker with Suppermart Logo Pin & Auto GPS Fallback */}
         <div>
-          <button
-            type="button"
-            onClick={handleLocateGps}
-            disabled={gpsStatus === 'locating'}
-            className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors ${
-              gps
-                ? 'border-[var(--brand-primary)] bg-[#EFF6F2] text-[var(--brand-primary)]'
-                : 'border-[var(--brand-primary)] bg-white text-[var(--brand-primary)] hover:bg-[#EFF6F2]'
-            }`}
+          <Suspense
+            fallback={
+              <div className="flex h-64 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-100 sm:h-72">
+                <Loader2 className="h-5 w-5 animate-spin text-[#059669]" aria-hidden="true" />
+              </div>
+            }
           >
-            {gpsStatus === 'locating' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : gps ? (
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <MapPin className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>
-              {gpsStatus === 'locating'
-                ? t.onboarding.gpsLocating
-                : gps
-                  ? `${t.onboarding.gpsCaptured} (${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)})`
-                  : t.onboarding.gpsButton}
-            </span>
-          </button>
-
-          {gpsStatus === 'denied' && (
-            <p className="mt-2 rounded-lg bg-[#FDF5E6] px-3 py-2 text-xs text-[#8A5A0F]">
-              {t.onboarding.gpsDeniedFallback}
-            </p>
-          )}
-          {gpsStatus === 'unsupported' && (
-            <p className="mt-2 rounded-lg bg-[#F4F6F3] px-3 py-2 text-xs text-[#566058]">
-              {t.onboarding.gpsUnsupportedFallback}
-            </p>
-          )}
+            <SuppermartMapPicker
+              language={language}
+              value={gps}
+              onChange={(nextCoords) => {
+                setGps(nextCoords);
+                setSavedNotice(false);
+              }}
+              autoLocateOnMount={!profile?.gps}
+              gpsButtonLabel={gps ? undefined : t.onboarding.gpsButton}
+            />
+          </Suspense>
         </div>
 
         <div>
@@ -768,10 +818,13 @@ export function ProfilePage({
         {savedNotice && (
           <div
             role="status"
+            data-testid="profile-saved-toast"
             className="flex items-center gap-2 rounded-xl border border-[#BCE0CA] bg-[#EFF6F2] px-3.5 py-2.5 text-xs font-semibold text-[#115532]"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.profile.savedToast}</span>
+            <span>
+              {justVerifiedWhatsapp ? pc.whatsappVerifySavedToast : t.profile.savedToast}
+            </span>
           </div>
         )}
 
@@ -909,6 +962,17 @@ export function ProfilePage({
           {t.profile.appVersionText}
         </button>
       </div>
+
+      {/* WhatsApp OTP Verification Modal */}
+      <WhatsAppOtpModal
+        open={Boolean(pendingOtpSave)}
+        language={language}
+        uid={uid}
+        phoneE164={pendingOtpSave?.phoneE164 ?? ''}
+        formattedPhone={pendingOtpSave?.formattedPhone ?? ''}
+        onClose={() => setPendingOtpSave(null)}
+        onVerified={handleOtpVerified}
+      />
     </main>
   );
 }

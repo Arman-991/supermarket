@@ -65,6 +65,7 @@ export type AdminTabId =
   | 'drivers'
   | 'home'
   | 'settings'
+  | 'security'
   | 'reports'
   | 'audit'
   | 'admins';
@@ -299,6 +300,9 @@ export interface UserProfile {
   referredBy?: string | null;
   referredByCode?: string | null;
   whatsappOptIn?: boolean;
+  whatsappVerified?: boolean;
+  whatsappVerifiedAt?: string | number | null;
+  receiveWhatsappReceipts?: boolean;
   savedLists?: SavedWeeklyList[];
   onesignalExternalId?: string;
   onesignalSubscriptionId?: string | null;
@@ -333,6 +337,8 @@ export interface ProfileFormInput {
   fullName: string;
   phoneInput: string;
   whatsappNumber?: string;
+  whatsappVerified?: boolean;
+  receiveWhatsappReceipts?: boolean;
   addressText: string;
   neighborhoodNote?: string;
   buildingNotes: string;
@@ -524,6 +530,12 @@ export interface WarehouseStaffRecord {
 export interface OwnerAuthSettings {
   username: string;
   salt: string;
+  primaryGoogleEmail?: string | null;
+  backupGoogleEmail?: string | null;
+  failedAttempts?: number;
+  lockoutUntil?: number | null;
+  lastOwnerLoginAtMs?: number | null;
+  passwordUpdatedAtMs?: number | null;
   updatedBy?: string;
   updatedAtMs?: number;
 }

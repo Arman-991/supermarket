@@ -32,6 +32,7 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  Package,
   Phone,
   Radio,
   Route,
@@ -697,6 +698,47 @@ export default function DriverApp() {
     setToast(msg);
   }, []);
 
+  const [newlyReadyOrder, setNewlyReadyOrder] = useState<OrderRecord | null>(null);
+  const seenReadyOrderIdsRef = useRef<Set<string>>(new Set());
+  const readyAlertsPrimedRef = useRef(false);
+
+  const playReadyPickupAlert = useCallback(() => {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([220, 100, 220]);
+      } catch {
+        // ignore vibration restriction
+      }
+    }
+    if (typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.setValueAtTime(1046.5, now + 0.14);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+      window.setTimeout(() => {
+        void ctx.close().catch(() => undefined);
+      }, 500);
+    } catch {
+      // Web Audio may require user gesture
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) {
@@ -765,16 +807,20 @@ export default function DriverApp() {
         return;
       }
 
-      // Restore live server-verified driver portal session across reloads
+      // Restore live server-verified driver or owner portal session across reloads
       try {
         const portalSnap = await getDoc(doc(db, 'portalSessions', user.uid));
         if (portalSnap.exists()) {
           const pd = portalSnap.data();
-          const validDriver =
-            pd.role === 'driver' &&
-            typeof pd.expiresAtMs === 'number' &&
-            pd.expiresAtMs > Date.now();
-          setHasDriverPortalSession(validDriver);
+          const notExpired =
+            typeof pd.expiresAtMs === 'number' && pd.expiresAtMs > Date.now();
+          const validDriver = pd.role === 'driver' && notExpired;
+          const validOwner = pd.role === 'owner' && notExpired;
+          setHasDriverPortalSession(validDriver || validOwner);
+          if (validOwner) {
+            setIsFirebaseAdmin(true);
+            return;
+          }
         } else {
           setHasDriverPortalSession(false);
         }
@@ -1013,6 +1059,30 @@ export default function DriverApp() {
   );
 
   activeOrdersRef.current = onTheWayOrders;
+
+  // Alert driver immediately with chime + vibration when Warehouse marks a new order Ready for Pickup
+  useEffect(() => {
+    if (!session || ordersLoading) return;
+    const readyList = orders.filter((o) => o.status === 'Ready for Pickup');
+
+    if (!readyAlertsPrimedRef.current) {
+      readyList.forEach((o) => seenReadyOrderIdsRef.current.add(o.id));
+      readyAlertsPrimedRef.current = true;
+      return;
+    }
+
+    const freshReady = readyList.find((o) => !seenReadyOrderIdsRef.current.has(o.id));
+    readyList.forEach((o) => seenReadyOrderIdsRef.current.add(o.id));
+
+    if (freshReady) {
+      playReadyPickupAlert();
+      setNewlyReadyOrder(freshReady);
+      const timer = window.setTimeout(() => {
+        setNewlyReadyOrder((prev) => (prev?.id === freshReady.id ? null : prev));
+      }, 12_000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [orders, ordersLoading, playReadyPickupAlert, session]);
 
   // Keep selected active order synced
   const currentActiveOrder = useMemo(() => {
@@ -1919,6 +1989,39 @@ export default function DriverApp() {
           <p className="text-center text-[11px] font-semibold text-[#566058]">
             {c.demoBanner}
           </p>
+        )}
+
+        {/* Live Warehouse Ready-For-Pickup Alert Banner (Audible Chime + Vibration) */}
+        {newlyReadyOrder && (
+          <button
+            type="button"
+            data-testid="driver-ready-alert-banner"
+            onClick={() => {
+              setSelectedOrderId(newlyReadyOrder.id);
+              setActiveTab('active');
+              setNewlyReadyOrder(null);
+            }}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-start text-slate-950 shadow-md transition-all hover:bg-amber-100 active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
+                <Package className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-sm font-black text-slate-950">
+                  {language === 'ku'
+                    ? `داواکاری ${formatDisplayOrderCode(newlyReadyOrder)} ئامادەیە بۆ هەڵگرتن!`
+                    : language === 'ar'
+                      ? `الطلب ${formatDisplayOrderCode(newlyReadyOrder)} جاهز للاستلام الآن!`
+                      : `Order ${formatDisplayOrderCode(newlyReadyOrder)} is packed and ready for pickup!`}
+                </p>
+                <p className="text-xs font-bold text-amber-900">
+                  {c.packedReadyBadge}
+                </p>
+              </div>
+            </div>
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+          </button>
         )}
 
         {/* Toast Feedback */}

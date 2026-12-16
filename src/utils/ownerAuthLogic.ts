@@ -19,7 +19,8 @@ export interface OwnerSessionToken {
   role: 'owner';
   username: string;
   uid: string;
-  authMethod: 'password' | 'firebase';
+  email?: string;
+  authMethod: 'password' | 'google' | 'firebase';
   sessionProof: string;
   issuedAtMs: number;
   expiresAtMs: number;
@@ -96,7 +97,8 @@ export async function verifyOwnerCredentialsLocally(params: {
 export function createOwnerSessionToken(params: {
   username: string;
   uid: string;
-  authMethod: 'password' | 'firebase';
+  email?: string;
+  authMethod: 'password' | 'google' | 'firebase';
   sessionProof: string;
   nowMs?: number;
 }): OwnerSessionToken {
@@ -105,6 +107,7 @@ export function createOwnerSessionToken(params: {
     role: 'owner',
     username: normalizePortalUsername(params.username) || DEFAULT_OWNER_USERNAME,
     uid: String(params.uid || '').trim(),
+    ...(params.email ? { email: params.email.trim().toLowerCase() } : {}),
     authMethod: params.authMethod,
     sessionProof: String(params.sessionProof || '').trim().slice(0, 128),
     issuedAtMs,
@@ -124,7 +127,9 @@ export function isOwnerSessionValid(
     s.username.trim().length >= 2 &&
     typeof s.uid === 'string' &&
     s.uid.trim().length >= 1 &&
-    (s.authMethod === 'password' || s.authMethod === 'firebase') &&
+    (s.authMethod === 'password' ||
+      s.authMethod === 'google' ||
+      s.authMethod === 'firebase') &&
     typeof s.sessionProof === 'string' &&
     s.sessionProof.length >= 8 &&
     typeof s.expiresAtMs === 'number' &&
@@ -157,8 +162,9 @@ export function loadOwnerSessionFromStorage(
 export interface OwnerPortalSession {
   uid: string;
   username: string;
+  email?: string;
   role: 'owner';
-  authMethod: 'password' | 'firebase';
+  authMethod: 'password' | 'google' | 'firebase';
   authenticatedAtMs: number;
   expiresAtMs: number;
 }
@@ -182,7 +188,9 @@ export function parseOwnerSession(
       parsed.uid.trim().length < 1 ||
       typeof parsed.username !== 'string' ||
       parsed.username.trim().length < 2 ||
-      (parsed.authMethod !== 'password' && parsed.authMethod !== 'firebase') ||
+      (parsed.authMethod !== 'password' &&
+        parsed.authMethod !== 'google' &&
+        parsed.authMethod !== 'firebase') ||
       typeof parsed.authenticatedAtMs !== 'number' ||
       !Number.isFinite(parsed.authenticatedAtMs) ||
       typeof parsed.expiresAtMs !== 'number' ||
@@ -194,6 +202,9 @@ export function parseOwnerSession(
     return {
       uid: parsed.uid.trim(),
       username: normalizePortalUsername(parsed.username) || DEFAULT_OWNER_USERNAME,
+      ...(typeof parsed.email === 'string' && parsed.email.trim()
+        ? { email: parsed.email.trim().toLowerCase() }
+        : {}),
       role: 'owner',
       authMethod: parsed.authMethod,
       authenticatedAtMs: parsed.authenticatedAtMs,

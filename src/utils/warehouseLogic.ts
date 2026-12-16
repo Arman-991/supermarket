@@ -21,6 +21,7 @@ export interface WarehouseOrderItemView {
   size: string;
   quantity: number;
   imageUrl: string;
+  fallbackImageUrl?: string;
   selectedOptionLabel?: string;
   kitchenNote?: string;
   isFragile?: boolean;
@@ -66,6 +67,8 @@ export interface WarehouseStaffPerformanceRow {
   fastestOrderFormatted: string;
   activePackingCount: number;
 }
+
+export const DEFAULT_WAREHOUSE_LATE_MINUTES = 5;
 
 /**
  * Resolves a clean human-readable SKU / Item Code for warehouse pickers.
@@ -115,9 +118,127 @@ export function isOrderActiveInWarehouse(status: OrderStatus): boolean {
   return isOrderWaitingForWarehouse(status) || status === 'Packing';
 }
 
+export function isWarehouseDoneStatus(status: OrderStatus): boolean {
+  return (
+    status === 'Ready for Pickup' ||
+    status === 'Bought' ||
+    status === 'Accepted' ||
+    status === 'On the Way' ||
+    status === 'Delivered'
+  );
+}
+
+/**
+ * Returns local calendar date key `YYYY-MM-DD` for daily warehouse rollover.
+ */
+export function getLocalDateKey(ms: number): string {
+  const d = new Date(ms);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Daily clean screen filter for `/warehouse`:
+ * - Always shows any active/uncompleted (`Pending`/`New`/`Called`/`Confirmed`/`Packing`) order.
+ * - Shows completed (`Ready for Pickup` / `On the Way` / `Delivered`) orders ONLY if
+ *   `order.createdAtMs` falls on today's local date (`YYYY-MM-DD`).
+ * - Never deletes or modifies Firestore records (all history remains intact for `/admin`).
+ */
+export function isOrderVisibleOnWarehouseToday(
+  order: Pick<WarehouseOrderView, 'status' | 'createdAtMs'>,
+  nowMs: number = Date.now()
+): boolean {
+  if (isOrderActiveInWarehouse(order.status)) {
+    return true;
+  }
+  if (!isWarehouseDoneStatus(order.status)) {
+    return false;
+  }
+  return getLocalDateKey(order.createdAtMs) === getLocalDateKey(nowMs);
+}
+
+/**
+ * Sorts today's `/warehouse` order queue:
+ * - Active orders stay on top (current picker's `Packing` -> other `Packing` -> waiting FIFO oldest first).
+ * - Done orders (`Ready for Pickup` and later) sort automatically to the bottom (newest completed first).
+ */
+export function sortWarehouseDailyOrders(
+  orders: WarehouseOrderView[],
+  currentStaffId?: string
+): WarehouseOrderView[] {
+  return [...orders].sort((a, b) => {
+    const aDone = isWarehouseDoneStatus(a.status);
+    const bDone = isWarehouseDoneStatus(b.status);
+    if (aDone !== bDone) return aDone ? 1 : -1;
+
+    if (aDone && bDone) {
+      return (
+        (b.packingCompletedAtMs ?? b.createdAtMs) -
+        (a.packingCompletedAtMs ?? a.createdAtMs)
+      );
+    }
+
+    const aMine =
+      a.status === 'Packing' && Boolean(currentStaffId) && a.packedById === currentStaffId
+        ? 0
+        : 1;
+    const bMine =
+      b.status === 'Packing' && Boolean(currentStaffId) && b.packedById === currentStaffId
+        ? 0
+        : 1;
+    if (aMine !== bMine) return aMine - bMine;
+
+    const aPacking = a.status === 'Packing' ? 0 : 1;
+    const bPacking = b.status === 'Packing' ? 0 : 1;
+    if (aPacking !== bPacking) return aPacking - bPacking;
+
+    return a.createdAtMs - b.createdAtMs;
+  });
+}
+
+export type WarehouseProductVisualEntry = Pick<
+  Product,
+  'id' | 'itemCode' | 'sku' | 'imageUrl'
+> & {
+  nameKu?: string;
+  nameAr?: string;
+  nameEn?: string;
+};
+
 export type WarehouseProductVisualLookup =
-  | ReadonlyMap<string, Pick<Product, 'id' | 'itemCode' | 'sku' | 'imageUrl'>>
-  | Record<string, Pick<Product, 'id' | 'itemCode' | 'sku' | 'imageUrl'>>;
+  | ReadonlyMap<string, WarehouseProductVisualEntry>
+  | Record<string, WarehouseProductVisualEntry>;
+
+function normalizeProductNameKey(value: string | undefined): string {
+  return (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function buildNameFallbackIndex(
+  productsById: WarehouseProductVisualLookup
+): Map<string, WarehouseProductVisualEntry> {
+  const index = new Map<string, WarehouseProductVisualEntry>();
+  const entries: WarehouseProductVisualEntry[] =
+    productsById instanceof Map
+      ? Array.from(productsById.values())
+      : Object.values(productsById);
+
+  for (const entry of entries) {
+    if (!entry) continue;
+    const keys = [
+      normalizeProductNameKey(entry.nameEn),
+      normalizeProductNameKey(entry.nameKu),
+      normalizeProductNameKey(entry.nameAr),
+    ];
+    for (const key of keys) {
+      if (key && !index.has(key)) {
+        index.set(key, entry);
+      }
+    }
+  }
+  return index;
+}
 
 /**
  * Projects a raw Firestore OrderRecord into a strictly ZERO-PRICE WarehouseOrderView.
@@ -131,15 +252,21 @@ export function projectOrderForWarehouse(
     ? order.collectedProductIds
     : [];
   const serverCollected = new Set(persistedCollected);
-  const lookupProduct = (productId: string) =>
+  const lookupProductById = (productId: string) =>
     productsById instanceof Map
       ? productsById.get(productId)
-      : (productsById as Record<string, Pick<Product, 'id' | 'itemCode' | 'sku' | 'imageUrl'>>)[
-          productId
-        ];
+      : (productsById as Record<string, WarehouseProductVisualEntry>)[productId];
+  const byNameIndex = buildNameFallbackIndex(productsById);
 
   const items: WarehouseOrderItemView[] = (order.items || []).map((item, idx) => {
-    const catalogMatch = lookupProduct(item.productId);
+    const directMatch = lookupProductById(item.productId);
+    const nameMatch =
+      directMatch ||
+      byNameIndex.get(normalizeProductNameKey(item.nameEn)) ||
+      byNameIndex.get(normalizeProductNameKey(item.nameKu)) ||
+      byNameIndex.get(normalizeProductNameKey(item.nameAr));
+    const catalogMatch = directMatch || nameMatch;
+
     const itemCode = resolveProductItemCode(
       {
         itemCode: item.itemCode || catalogMatch?.itemCode,
@@ -148,15 +275,20 @@ export function projectOrderForWarehouse(
       },
       catalogMatch ? undefined : idx
     );
-    const imageUrl =
-      (item.imageUrl && item.imageUrl.trim()) ||
-      (catalogMatch?.imageUrl && catalogMatch.imageUrl.trim()) ||
-      '/categories/bread-groceries.png';
+
+    const itemUrl = typeof item.imageUrl === 'string' ? item.imageUrl.trim() : '';
+    const catalogUrl =
+      typeof catalogMatch?.imageUrl === 'string' ? catalogMatch.imageUrl.trim() : '';
+
+    const imageUrl = itemUrl || catalogUrl || '';
+    const fallbackImageUrl =
+      itemUrl && catalogUrl && catalogUrl !== itemUrl ? catalogUrl : undefined;
 
     const collected =
       serverCollected.has(item.productId) ||
       serverCollected.has(`${item.productId}__${idx}`) ||
-      Boolean(localCollectedProductIds?.has(item.productId));
+      Boolean(localCollectedProductIds?.has(item.productId)) ||
+      Boolean(localCollectedProductIds?.has(`${item.productId}__${idx}`));
 
     return {
       productId: item.productId,
@@ -167,6 +299,7 @@ export function projectOrderForWarehouse(
       size: item.size,
       quantity: item.quantity,
       imageUrl,
+      ...(fallbackImageUrl ? { fallbackImageUrl } : {}),
       ...(item.selectedOptionLabel ? { selectedOptionLabel: item.selectedOptionLabel } : {}),
       ...(item.kitchenNote ? { kitchenNote: item.kitchenNote } : {}),
       ...(item.isFragile ? { isFragile: true } : {}),
@@ -223,6 +356,66 @@ export function formatElapsedTimer(startedAtMs: number | undefined, nowMs: numbe
   const mins = Math.floor((diffSec % 3600) / 60);
   const secs = diffSec % 60;
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Formats a compact live stopwatch (`00:00` -> `MM:SS` or `HH:MM:SS` once >= 1 hour).
+ */
+export function formatOrderStopwatch(elapsedSeconds: number): string {
+  const safeSec =
+    typeof elapsedSeconds === 'number' && Number.isFinite(elapsedSeconds)
+      ? Math.max(0, Math.floor(elapsedSeconds))
+      : 0;
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = safeSec % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Computes live elapsed seconds since `order.createdAtMs` for active orders,
+ * or the frozen final prep duration once Done / Ready.
+ */
+export function computeOrderElapsedSeconds(
+  order: Pick<
+    WarehouseOrderView,
+    | 'status'
+    | 'createdAtMs'
+    | 'packingStartedAtMs'
+    | 'packingCompletedAtMs'
+    | 'packingDurationSeconds'
+  >,
+  nowMs: number
+): number {
+  if (isWarehouseDoneStatus(order.status)) {
+    if (
+      typeof order.packingDurationSeconds === 'number' &&
+      Number.isFinite(order.packingDurationSeconds) &&
+      order.packingDurationSeconds > 0
+    ) {
+      return Math.round(order.packingDurationSeconds);
+    }
+    if (order.packingCompletedAtMs && order.createdAtMs) {
+      return Math.max(1, Math.round((order.packingCompletedAtMs - order.createdAtMs) / 1000));
+    }
+    return 0;
+  }
+  if (!order.createdAtMs || !Number.isFinite(order.createdAtMs)) return 0;
+  return Math.max(0, Math.floor((nowMs - order.createdAtMs) / 1000));
+}
+
+export function isWarehouseOrderLate(
+  order: Pick<WarehouseOrderView, 'status' | 'createdAtMs'>,
+  nowMs: number,
+  lateMinutes: number = DEFAULT_WAREHOUSE_LATE_MINUTES
+): boolean {
+  if (!isOrderActiveInWarehouse(order.status)) return false;
+  if (!order.createdAtMs || !Number.isFinite(order.createdAtMs)) return false;
+  const thresholdMs = Math.max(1, lateMinutes) * 60_000;
+  return nowMs - order.createdAtMs >= thresholdMs;
 }
 
 export function formatRelativeOrderTime(

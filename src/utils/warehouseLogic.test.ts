@@ -2,14 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { OrderRecord, Product, WarehouseStaffRecord } from '../types/grocery';
 import {
+  computeOrderElapsedSeconds,
   computePackingDurationSeconds,
   computeWarehouseEmployeeScorecard,
   computeWarehouseStaffPerformanceRows,
   formatElapsedTimer,
+  formatOrderStopwatch,
   formatPackingDuration,
+  getLocalDateKey,
+  isOrderVisibleOnWarehouseToday,
+  isWarehouseDoneStatus,
+  isWarehouseOrderLate,
   normalizeCustomerFiveStageIndex,
   projectOrderForWarehouse,
   resolveProductItemCode,
+  sortWarehouseDailyOrders,
 } from './warehouseLogic';
 
 const sampleProduct: Product = {
@@ -194,3 +201,162 @@ test('computeWarehouseStaffPerformanceRows summarizes employee speed for Admin',
   assert.equal(rows[0].averagePackingMinutes, 3);
   assert.equal(rows[0].fastestOrderSeconds, 120);
 });
+
+test('daily clean filter keeps today Done orders & yesterday uncompleted orders, hides yesterday Done orders', () => {
+  const todayMorning = new Date(2026, 11, 16, 9, 0, 0).getTime();
+  const yesterdayEvening = new Date(2026, 11, 15, 22, 30, 0).getTime();
+
+  assert.equal(getLocalDateKey(todayMorning), '2026-12-16');
+  assert.equal(getLocalDateKey(yesterdayEvening), '2026-12-15');
+
+  // Yesterday's uncompleted Pending/Packing stays visible
+  assert.equal(
+    isOrderVisibleOnWarehouseToday(
+      { status: 'Pending', createdAtMs: yesterdayEvening },
+      todayMorning
+    ),
+    true
+  );
+  assert.equal(
+    isOrderVisibleOnWarehouseToday(
+      { status: 'Packing', createdAtMs: yesterdayEvening },
+      todayMorning
+    ),
+    true
+  );
+
+  // Yesterday's Done orders clear automatically off /warehouse after midnight
+  assert.equal(
+    isOrderVisibleOnWarehouseToday(
+      { status: 'Ready for Pickup', createdAtMs: yesterdayEvening },
+      todayMorning
+    ),
+    false
+  );
+  assert.equal(
+    isOrderVisibleOnWarehouseToday(
+      { status: 'Delivered', createdAtMs: yesterdayEvening },
+      todayMorning
+    ),
+    false
+  );
+
+  // Today's Done orders stay visible (to be sorted to the bottom with green tick)
+  assert.equal(
+    isOrderVisibleOnWarehouseToday(
+      { status: 'Ready for Pickup', createdAtMs: todayMorning - 60_000 },
+      todayMorning
+    ),
+    true
+  );
+  assert.equal(isWarehouseDoneStatus('Ready for Pickup'), true);
+  assert.equal(isWarehouseDoneStatus('On the Way'), true);
+  assert.equal(isWarehouseDoneStatus('Delivered'), true);
+  assert.equal(isWarehouseDoneStatus('Packing'), false);
+});
+
+test('sortWarehouseDailyOrders puts Active orders on top (FIFO) and Done orders at the bottom', () => {
+  const productsMap = new Map<string, Product>([[sampleProduct.id, sampleProduct]]);
+  const now = Date.now();
+  const doneEarly = projectOrderForWarehouse(
+    {
+      ...sampleOrder,
+      id: 'done-1',
+      orderNumber: 'SM-2001',
+      status: 'Ready for Pickup',
+      createdAtMs: now - 300_000,
+      packingCompletedAtMs: now - 120_000,
+    },
+    productsMap
+  );
+  const waitingOld = projectOrderForWarehouse(
+    {
+      ...sampleOrder,
+      id: 'wait-old',
+      orderNumber: 'SM-2002',
+      status: 'Pending',
+      createdAtMs: now - 400_000,
+    },
+    productsMap
+  );
+  const myPacking = projectOrderForWarehouse(
+    {
+      ...sampleOrder,
+      id: 'pack-me',
+      orderNumber: 'SM-2003',
+      status: 'Packing',
+      packedById: 'staff1',
+      createdAtMs: now - 100_000,
+    },
+    productsMap
+  );
+  const doneLatest = projectOrderForWarehouse(
+    {
+      ...sampleOrder,
+      id: 'done-2',
+      orderNumber: 'SM-2004',
+      status: 'Delivered',
+      createdAtMs: now - 200_000,
+      packingCompletedAtMs: now - 30_000,
+    },
+    productsMap
+  );
+
+  const sorted = sortWarehouseDailyOrders(
+    [doneEarly, waitingOld, doneLatest, myPacking],
+    'staff1'
+  );
+  assert.deepEqual(
+    sorted.map((o) => o.id),
+    ['pack-me', 'wait-old', 'done-2', 'done-1']
+  );
+});
+
+test('stopwatch formatting, frozen duration on Done, and 5-minute late threshold work accurately', () => {
+  assert.equal(formatOrderStopwatch(0), '00:00');
+  assert.equal(formatOrderStopwatch(258), '04:18');
+  assert.equal(formatOrderStopwatch(3725), '01:02:05');
+
+  const now = 1_700_000_600_000;
+  // Active order 6 minutes old -> late under default 5-min rule
+  const lateOrder = { status: 'Pending' as const, createdAtMs: now - 360_000 };
+  assert.equal(computeOrderElapsedSeconds(lateOrder, now), 360);
+  assert.equal(isWarehouseOrderLate(lateOrder, now), true);
+  assert.equal(isWarehouseOrderLate(lateOrder, now, 10), false);
+
+  // Completed order -> frozen duration, never marked late
+  const doneOrder = {
+    status: 'Ready for Pickup' as const,
+    createdAtMs: now - 900_000,
+    packingDurationSeconds: 258,
+  };
+  assert.equal(computeOrderElapsedSeconds(doneOrder, now), 258);
+  assert.equal(isWarehouseOrderLate(doneOrder, now), false);
+});
+
+test('projectOrderForWarehouse falls back to catalog imageUrl by product name and preserves fallbackImageUrl', () => {
+  const productsMap = new Map<string, Product>([[sampleProduct.id, sampleProduct]]);
+  const orderWithMismatchedId: OrderRecord = {
+    ...sampleOrder,
+    items: [
+      {
+        ...sampleOrder.items[0],
+        productId: 'legacy-unmatched-id',
+        imageUrl: '',
+      },
+      {
+        ...sampleOrder.items[0],
+        productId: sampleProduct.id,
+        imageUrl: 'https://broken.example.com/old.jpg',
+      },
+    ],
+  };
+
+  const view = projectOrderForWarehouse(orderWithMismatchedId, productsMap);
+  // First item matched by nameEn -> gets live catalog imageUrl
+  assert.equal(view.items[0].imageUrl, '/products/milk.jpg');
+  // Second item keeps its own imageUrl and stores catalog URL as fallbackImageUrl for onError recovery
+  assert.equal(view.items[1].imageUrl, 'https://broken.example.com/old.jpg');
+  assert.equal(view.items[1].fallbackImageUrl, '/products/milk.jpg');
+});
+

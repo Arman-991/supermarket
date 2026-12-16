@@ -14,8 +14,10 @@ interface AdminUsersTabProps {
   language: Language;
   actor: AdminActor;
   admins: AdminUserRecord[];
+  ordersCount?: number;
   loading: boolean;
   onRefresh: () => Promise<void>;
+  onOpenResetOrders?: () => void;
 }
 
 export function AdminUsersTab({
@@ -23,8 +25,10 @@ export function AdminUsersTab({
   language,
   actor,
   admins,
+  ordersCount = 0,
   loading,
   onRefresh,
+  onOpenResetOrders,
 }: AdminUsersTabProps) {
   const [uid, setUid] = useState('');
   const [email, setEmail] = useState('');
@@ -208,6 +212,42 @@ export function AdminUsersTab({
           </div>
         )}
       </div>
+
+      {onOpenResetOrders && actor.role === 'owner' && (
+        <section className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-black text-rose-900">
+              {language === 'ku'
+                ? 'سڕینەوەی داواکارییەکان و ڕیسێتکردنی تۆماری تاقیکردنەوە'
+                : language === 'ar'
+                  ? 'حذف الطلبات وإعادة ضبط سجل الاختبار'
+                  : 'Security & Reset — Delete Test Orders'}
+            </h3>
+            <p className="mt-1 text-xs font-medium text-rose-800/90 tabular-nums">
+              {language === 'ku'
+                ? `${ordersCount} داواکاری تۆمارکراوە · تەنها بە وشەی نهێنی خاوەن کار دەکرێتەوە.`
+                : language === 'ar'
+                  ? `${ordersCount} طلب محفوظ · يتطلب كلمة مرور المالك للتأكيد.`
+                  : `${ordersCount} orders stored · Protected by Owner Login Password.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="admins-open-reset-modal-btn"
+            onClick={onOpenResetOrders}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-rose-600 bg-white px-4 text-xs font-extrabold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98]"
+          >
+            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {language === 'ku'
+                ? 'سڕینەوەی داواکارییەکان'
+                : language === 'ar'
+                  ? 'حذف الطلبات والسجل'
+                  : 'Delete Orders / Reset History'}
+            </span>
+          </button>
+        </section>
+      )}
     </div>
   );
 }

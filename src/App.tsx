@@ -8,6 +8,7 @@ import { FlyToBasketProvider } from './context/FlyToBasketContext';
 import {
   APP_NAVIGATE_EVENT,
   TEAM_LOGIN_MODAL_EVENT,
+  navigateAppRoute,
   type AppPortalRoute,
 } from './utils/secretAdminUnlock';
 import {
@@ -110,6 +111,29 @@ export default function App() {
       syncDocumentThemeColor(DEFAULT_THEME_COLOR);
     }
   }, [isAdminRoute, isDriverRoute, isWarehouseRoute]);
+
+  useEffect(() => {
+    let pending = false;
+    try {
+      pending =
+        sessionStorage.getItem('suppermart_google_redirect_pending') === '1';
+    } catch {
+      pending = false;
+    }
+    if (!pending) return;
+
+    void import('./utils/ownerSecurity').then(async (m) => {
+      try {
+        const result = await m.handlePendingGoogleOwnerRedirect();
+        if (result?.ok) {
+          setOwnerSession(loadActiveOwnerAuthSession());
+          navigateAppRoute('/admin');
+        }
+      } catch {
+        // Unauthorized redirect sign-in was signed out and cleared by verifyOwnerSession
+      }
+    });
+  }, []);
 
   const currentRoute: AppPortalRoute = isAdminRoute
     ? '/admin'

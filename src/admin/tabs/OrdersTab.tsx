@@ -11,6 +11,7 @@ import {
   Search,
   Send,
   Sparkles,
+  Trash2,
   Truck,
   Wallet,
   X,
@@ -55,6 +56,7 @@ interface OrdersTabProps {
   orders: OrderRecord[];
   loading: boolean;
   cms?: CmsTranslationsDoc;
+  onOpenResetOrders?: () => void;
 }
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -100,6 +102,7 @@ export function OrdersTab({
   orders,
   loading,
   cms,
+  onOpenResetOrders,
 }: OrdersTabProps) {
   const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | 'custom'>('all');
@@ -507,14 +510,34 @@ export function OrdersTab({
           <p className="text-sm text-[#566058]">{t.orders.subtitle}</p>
         </div>
 
-        {newOrderCount > 0 && (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[#F5D08A] bg-[#FEF9EE] px-4 py-2 text-xs font-bold text-[#92400E] tabular-nums">
-            <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {newOrderCount} {statusLabel('New')}
-            </span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {newOrderCount > 0 && (
+            <div className="inline-flex items-center gap-2 rounded-xl border border-[#F5D08A] bg-[#FEF9EE] px-4 py-2 text-xs font-bold text-[#92400E] tabular-nums">
+              <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {newOrderCount} {statusLabel('New')}
+              </span>
+            </div>
+          )}
+
+          {onOpenResetOrders && actor.role === 'owner' && (
+            <button
+              type="button"
+              data-testid="orders-open-reset-modal-btn"
+              onClick={onOpenResetOrders}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border-2 border-rose-500 bg-white px-4 text-xs font-extrabold text-rose-700 transition hover:bg-rose-50 active:scale-[0.98]"
+            >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? 'سڕینەوەی داواکارییەکان'
+                  : language === 'ar'
+                    ? 'حذف الطلبات والسجل'
+                    : 'Delete Orders / Reset History'}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Live New Order Toast */}

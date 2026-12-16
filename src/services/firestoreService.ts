@@ -16,6 +16,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -41,6 +42,10 @@ import {
   googleProvider,
   handleFirestoreError,
 } from '../lib/firebase';
+import {
+  ORDER_COUNTER_RESET_VALUE,
+  formatSequentialOrderNumber,
+} from '../utils/resetOrdersLogic';
 import type {
   AdminUserRecord,
   AppOnboardingSettings,
@@ -87,6 +92,10 @@ import {
   getSavedPushSubscription,
   sanitizePushSubscription,
 } from '../utils/webPushSubscription';
+import {
+  normalizeIraqiWhatsAppPhone,
+  saveVerifiedCustomerProfileToStorage,
+} from '../utils/whatsappOtpLogic';
 import {
   getSavedFcmWebPushToken,
   sanitizeWebPushToken,
@@ -212,6 +221,7 @@ export function saveCachedProfile(profile: UserProfile | null): void {
     if (!profile) {
       window.localStorage.removeItem(STORAGE_KEYS.profile);
       window.localStorage.removeItem(LEGACY_STORAGE_KEYS.profile);
+      saveVerifiedCustomerProfileToStorage(null);
     } else {
       // Never duplicate cart items inside the profile cache; CART_STORAGE_KEY is the single localStorage cart key
       const profileWithoutCart: UserProfile = { ...profile, cart: [] };
@@ -873,6 +883,9 @@ export async function seedSampleCatalogToFirestore(): Promise<{
 
 export async function fetchUserProfile(uid: string): Promise<UserProfile | null> {
   const path = `users/${uid}`;
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return null;
+  }
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     if (!snap.exists()) return null;
@@ -970,6 +983,12 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
           ? Math.floor(d.salaryDay)
           : null,
       whatsappOptIn: Boolean(d.whatsappOptIn),
+      whatsappVerified: Boolean(d.whatsappVerified),
+      whatsappVerifiedAt: d.whatsappVerifiedAt ? timestampToMs(d.whatsappVerifiedAt) : null,
+      receiveWhatsappReceipts:
+        typeof d.receiveWhatsappReceipts === 'boolean'
+          ? d.receiveWhatsappReceipts
+          : Boolean(d.whatsappOptIn),
       referralCode:
         typeof d.referralCode === 'string' && d.referralCode.trim()
           ? d.referralCode.trim()
@@ -984,6 +1003,16 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
     saveCachedProfile(profile);
     return profile;
   } catch (error) {
+    const errCode =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    if (
+      errCode === 'permission-denied' &&
+      (!auth.currentUser || auth.currentUser.uid !== uid)
+    ) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -1019,6 +1048,16 @@ export async function upsertUserProfile(
       ? profile.referredBy.trim().toUpperCase().slice(0, 40)
       : null;
 
+  const isWhatsappVerified = Boolean(profile.whatsappVerified);
+  const receiveWhatsappReceipts =
+    typeof profile.receiveWhatsappReceipts === 'boolean'
+      ? profile.receiveWhatsappReceipts
+      : isWhatsappVerified || Boolean(profile.whatsappOptIn);
+  const normalizedWaPhone = normalizeIraqiWhatsAppPhone(
+    canonicalNormalized || cleanPhoneDisplay
+  );
+  const e164Phone = normalizedWaPhone.valid ? normalizedWaPhone.e164 : cleanPhoneDisplay;
+
   const cleanProfile: UserProfile = {
     uid: resolvedUid,
     name: cleanFullName,
@@ -1027,6 +1066,12 @@ export async function upsertUserProfile(
     phoneDisplay: cleanPhoneDisplay,
     phoneNormalized: canonicalNormalized,
     whatsappNumber: cleanWhatsapp,
+    whatsappVerified: isWhatsappVerified,
+    whatsappVerifiedAt: isWhatsappVerified
+      ? profile.whatsappVerifiedAt ?? Date.now()
+      : null,
+    receiveWhatsappReceipts,
+    whatsappOptIn: receiveWhatsappReceipts,
     addressText: cleanAddress,
     neighborhoodNote: cleanNeighborhood,
     buildingNotes: profile.buildingNotes.trim().slice(0, 200),
@@ -1076,6 +1121,24 @@ export async function upsertUserProfile(
   }
 
   saveCachedProfile(cleanProfile);
+  saveVerifiedCustomerProfileToStorage({
+    uid: resolvedUid,
+    fullName: cleanFullName,
+    phone: e164Phone,
+    phoneNormalized: canonicalNormalized,
+    whatsappVerified: isWhatsappVerified,
+    whatsappVerifiedAtMs:
+      isWhatsappVerified && typeof cleanProfile.whatsappVerifiedAt === 'number'
+        ? cleanProfile.whatsappVerifiedAt
+        : isWhatsappVerified
+          ? Date.now()
+          : null,
+    customerLocation: cleanGps,
+    neighborhood: cleanNeighborhood,
+    buildingNote: cleanProfile.buildingNotes,
+    receiveWhatsappReceipts,
+    updatedAtMs: Date.now(),
+  });
   saveCachedLanguage(cleanProfile.language);
   // Keep local cached cart intact with productSnapshot fallbacks; only overwrite when caller passed non-empty cart
   if (profile.cart.length > 0) {
@@ -1098,6 +1161,10 @@ export async function upsertUserProfile(
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
         whatsappNumber: cleanProfile.whatsappNumber,
+        whatsappVerified: isWhatsappVerified,
+        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
+        receiveWhatsappReceipts,
+        whatsappOptIn: receiveWhatsappReceipts,
         addressText: cleanProfile.addressText,
         neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
@@ -1120,6 +1187,10 @@ export async function upsertUserProfile(
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
         whatsappNumber: cleanProfile.whatsappNumber,
+        whatsappVerified: isWhatsappVerified,
+        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
+        receiveWhatsappReceipts,
+        whatsappOptIn: receiveWhatsappReceipts,
         addressText: cleanProfile.addressText,
         neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
@@ -1142,6 +1213,25 @@ export async function upsertUserProfile(
         updatedAt: serverTimestamp(),
       });
     }
+
+    // Mirror verified customer profile to Firestore customers/{uid}
+    await setDoc(
+      doc(db, 'customers', uid),
+      {
+        uid,
+        fullName: cleanProfile.fullName,
+        phone: e164Phone,
+        phoneNormalized: cleanProfile.phoneNormalized,
+        whatsappVerified: isWhatsappVerified,
+        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
+        customerLocation: cleanProfile.gps,
+        neighborhood: cleanProfile.neighborhoodNote ?? cleanProfile.addressText,
+        buildingNote: cleanProfile.buildingNotes,
+        receiveWhatsappReceipts,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch(() => undefined);
 
     // Publish public-safe referral code lookup doc so friends can validate this customer's code
     if (ownReferralCode.length >= 4) {
@@ -1456,8 +1546,31 @@ export async function placeCashOnDeliveryOrder(params: {
 
   const activeUid = auth.currentUser.uid;
 
-  // 3. Build snapshotted order document
-  const orderNumber = generateShortOrderNumber();
+  // 3. Build snapshotted order document (prefer sequential settings/orderCounter -> #SM-1001 after reset)
+  let orderNumber = generateShortOrderNumber();
+  try {
+    const counterRef = doc(db, 'settings', 'orderCounter');
+    const nextSeq = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(counterRef);
+      const currentNum =
+        snap.exists() && typeof snap.data()?.lastNumber === 'number'
+          ? Math.max(ORDER_COUNTER_RESET_VALUE, Math.floor(snap.data().lastNumber))
+          : ORDER_COUNTER_RESET_VALUE;
+      const nextNum = currentNum + 1;
+      tx.set(
+        counterRef,
+        {
+          lastNumber: nextNum,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return nextNum;
+    });
+    orderNumber = formatSequentialOrderNumber(nextSeq);
+  } catch {
+    // Fall back to short random order number if counter transaction is unavailable offline
+  }
   const orderId = `${orderNumber.toLowerCase()}_${Date.now()}`;
   const rawCoords = profile.gps ?? profile.location ?? null;
   const cleanGps =
@@ -2024,6 +2137,11 @@ export function subscribeToCustomerOrders(
   onError: (err: Error) => void
 ): Unsubscribe {
   const path = 'orders';
+  if (!auth.currentUser || auth.currentUser.uid !== userId) {
+    onOrders([]);
+    return () => undefined;
+  }
+
   const orderedQuery = query(
     collection(db, 'orders'),
     where('userId', '==', userId),
@@ -2031,6 +2149,9 @@ export function subscribeToCustomerOrders(
   );
 
   let fallbackUnsub: Unsubscribe | null = null;
+  const isStaleAuthTeardown = (err: { code?: string } | null | undefined) =>
+    err?.code === 'permission-denied' &&
+    (!auth.currentUser || auth.currentUser.uid !== userId);
 
   const primaryUnsub = onSnapshot(
     orderedQuery,
@@ -2038,8 +2159,16 @@ export function subscribeToCustomerOrders(
       onOrders(snapshot.docs.map(mapOrderDoc));
     },
     (error) => {
+      if (isStaleAuthTeardown(error)) {
+        onOrders([]);
+        return;
+      }
       // If composite index (userId + createdAt) is missing/building, gracefully fall back to client-sorted where('userId')
       if (error.message.includes('index')) {
+        if (!auth.currentUser || auth.currentUser.uid !== userId) {
+          onOrders([]);
+          return;
+        }
         const simpleQuery = query(
           collection(db, 'orders'),
           where('userId', '==', userId)
@@ -2053,6 +2182,10 @@ export function subscribeToCustomerOrders(
             onOrders(list);
           },
           (fallbackErr) => {
+            if (isStaleAuthTeardown(fallbackErr)) {
+              onOrders([]);
+              return;
+            }
             try {
               handleFirestoreError(fallbackErr, OperationType.LIST, path);
             } catch (wrapped) {

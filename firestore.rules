@@ -29,6 +29,10 @@ service cloud.firestore {
       return phone is string && phone.size() == 13 && phone.matches('^9647[0-9]{9}$');
     }
 
+    function isValidE164IraqiPhone(phone) {
+      return phone is string && phone.size() == 14 && phone.matches('^\\+9647[0-9]{9}$');
+    }
+
     function isValidGps(gps) {
       return (gps is map) ? (
         gps.keys().hasAll(['lat', 'lng']) &&
@@ -43,7 +47,8 @@ service cloud.firestore {
         loc.keys().hasOnly(['lat', 'lng', 'heading', 'updatedAt']) &&
         loc.lat is number && loc.lat >= -90 && loc.lat <= 90 &&
         loc.lng is number && loc.lng >= -180 && loc.lng <= 180 &&
-        loc.heading is number && loc.updatedAt is number
+        (!('heading' in loc) || loc.heading == null || loc.heading is number) &&
+        (!('updatedAt' in loc) || loc.updatedAt == null || loc.updatedAt is number)
       ) : (loc == null);
     }
 
@@ -70,15 +75,59 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role;
     }
 
+    function hasAnyAdminRecord() {
+      let path = /databases/$(database)/documents/admins/$(request.auth.uid);
+      return isNonAnonymous() &&
+        exists(path) &&
+        get(path).data.get('role', '') in ['owner', 'staff'];
+    }
+
+    function isPortalSessionMatching(sessionDoc, role) {
+      return sessionDoc.get('role', '') == role &&
+        sessionDoc.get('expiresAtMs', 0) is number &&
+        sessionDoc.get('expiresAtMs', 0) > request.time.toMillis();
+    }
+
     function hasPortalRole(role) {
+      let path = /databases/$(database)/documents/portalSessions/$(request.auth.uid);
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/portalSessions/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/portalSessions/$(request.auth.uid)).data.role == role &&
-        get(/databases/$(database)/documents/portalSessions/$(request.auth.uid)).data.expiresAtMs > request.time.toMillis();
+        exists(path) &&
+        isPortalSessionMatching(get(path).data, role);
+    }
+
+    function isEmailInOwnerAuth(ownerDoc, email) {
+      let lowerEmail = email.lower();
+      let primary = ownerDoc.get('primaryGoogleEmail', '');
+      let backup = ownerDoc.get('backupGoogleEmail', '');
+      let allowed = ownerDoc.get('allowedEmails', []);
+      return (primary is string && primary != '' && primary.lower() == lowerEmail) ||
+        (backup is string && backup != '' && backup.lower() == lowerEmail) ||
+        (allowed is list && (lowerEmail in allowed || email in allowed));
+    }
+
+    function isWhitelistedGoogleOwner() {
+      let email = request.auth.token.email;
+      let path = /databases/$(database)/documents/settings/ownerAuth;
+      return isNonAnonymous() &&
+        request.auth.token.email_verified == true &&
+        email is string &&
+        exists(path) &&
+        isEmailInOwnerAuth(get(path).data, email);
+    }
+
+    function isLockoutActive(ownerDoc) {
+      let until = ownerDoc.get('lockoutUntil', 0);
+      return until is number && until > request.time.toMillis();
+    }
+
+    function isOwnerPasswordLockedOut() {
+      let path = /databases/$(database)/documents/settings/ownerAuth;
+      return exists(path) && isLockoutActive(get(path).data);
     }
 
     function isOwner() {
       return isBootstrappedOwner() ||
+        isWhitelistedGoogleOwner() ||
         (hasAdminRecord() && getAdminRole() == 'owner') ||
         hasPortalRole('owner');
     }
@@ -88,7 +137,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isOwner() || isStaff();
+      return isBootstrappedOwner() ||
+        isWhitelistedGoogleOwner() ||
+        hasAnyAdminRecord() ||
+        hasPortalRole('owner');
     }
 
     function isWarehouse() {
@@ -175,7 +227,7 @@ service cloud.firestore {
           'storeName', 'whatsappPhone', 'deliveryFee', 'minimumOrder',
           'isStoreOpen', 'deliveryHoursText', 'maxOrdersPerHour', 'themeColor',
           'primaryColor', 'logoUrl', 'homeSections', 'contactLinks',
-          'lowBandwidthCategorySvgOnly'
+          'lowBandwidthCategorySvgOnly', 'warehouseLateMinutes'
         ]) &&
         data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 80 &&
         isValidIraqiPhone(data.whatsappPhone) &&
@@ -202,7 +254,8 @@ service cloud.firestore {
           data.contactLinks.size() <= 15 &&
           (data.contactLinks.size() == 0 || data.contactLinks[0] is map)
         )) &&
-        (!('lowBandwidthCategorySvgOnly' in data) || data.lowBandwidthCategorySvgOnly is bool);
+        (!('lowBandwidthCategorySvgOnly' in data) || data.lowBandwidthCategorySvgOnly is bool) &&
+        (!('warehouseLateMinutes' in data) || (data.warehouseLateMinutes is number && data.warehouseLateMinutes >= 1 && data.warehouseLateMinutes <= 120));
     }
 
     function isValidCmsTranslations(data) {
@@ -344,7 +397,8 @@ service cloud.firestore {
     function isValidUserProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
-          'whatsappNumber', 'addressText', 'neighborhoodNote',
+          'whatsappNumber', 'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
+          'addressText', 'neighborhoodNote',
           'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
           'onesignalExternalId', 'onesignalSubscriptionId', 'oneSignalSubscriptionId', 'pushEnabled',
           'fcmToken', 'webPushToken', 'pushPlatform',
@@ -406,11 +460,48 @@ service cloud.firestore {
         (!('zoneId' in data) || (data.zoneId is string && data.zoneId.size() <= 40)) &&
         (!('salaryDay' in data) || (data.salaryDay == null || (data.salaryDay is number && data.salaryDay >= 1 && data.salaryDay <= 31))) &&
         (!('whatsappOptIn' in data) || data.whatsappOptIn is bool) &&
+        (!('whatsappVerified' in data) || data.whatsappVerified is bool) &&
+        (!('whatsappVerifiedAt' in data) || data.whatsappVerifiedAt == null || data.whatsappVerifiedAt is timestamp) &&
+        (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
         (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 32)) &&
         (!('referredBy' in data) || (data.referredBy == null || (data.referredBy is string && data.referredBy.size() <= 40))) &&
         (!('savedLists' in data) || (data.savedLists is list && data.savedLists.size() <= 12)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'phoneNormalized', 'whatsappVerified', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'phone', 'phoneNormalized',
+          'whatsappVerified', 'whatsappVerifiedAt', 'customerLocation',
+          'neighborhood', 'buildingNote', 'receiveWhatsappReceipts', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        (isValidE164IraqiPhone(data.phone) || (data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 24)) &&
+        isValidIraqiPhone(data.phoneNormalized) &&
+        data.whatsappVerified is bool &&
+        (!('whatsappVerifiedAt' in data) || data.whatsappVerifiedAt == null || data.whatsappVerifiedAt is timestamp) &&
+        (!('customerLocation' in data) || isValidGps(data.customerLocation)) &&
+        (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 240)) &&
+        (!('buildingNote' in data) || (data.buildingNote is string && data.buildingNote.size() <= 200)) &&
+        (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOtpVerification(data, phoneId) {
+      return data.keys().hasAll(['code', 'phone', 'uid', 'expiresAt', 'attempts', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'phone', 'uid', 'expiresAt', 'attempts', 'createdAt']) &&
+        data.phone == phoneId &&
+        isValidE164IraqiPhone(data.phone) &&
+        data.code is string && data.code.size() == 4 && data.code.matches('^[0-9]{4}$') &&
+        isValidId(data.uid) &&
+        data.expiresAt is number &&
+        data.expiresAt > 0 &&
+        data.expiresAt <= request.time.toMillis() + 600000 &&
+        data.attempts is number && data.attempts >= 0 && data.attempts <= 5 &&
+        data.createdAt is timestamp;
     }
 
     function isValidPushSubscription(sub) {
@@ -437,21 +528,21 @@ service cloud.firestore {
           'restaurantName', 'brand', 'warranty', 'selectedSize', 'selectedColor',
           'selectedVariant', 'selectedOptionLabel', 'selectedAddons', 'kitchenNote', 'isFragile'
         ]) &&
-        item.productId is string &&
-        item.get('itemCode', '') is string &&
-        item.get('sku', '') is string &&
-        item.get('imageUrl', '') is string &&
-        item.nameKu is string &&
-        item.nameAr is string &&
-        item.nameEn is string &&
-        item.size is string &&
+        item.productId is string && item.productId.size() <= 128 &&
+        (!('itemCode' in item) || item.itemCode == null || (item.itemCode is string && item.itemCode.size() <= 64)) &&
+        (!('sku' in item) || item.sku == null || (item.sku is string && item.sku.size() <= 64)) &&
+        (!('imageUrl' in item) || item.imageUrl == null || (item.imageUrl is string && item.imageUrl.size() <= 90000)) &&
+        (!('nameKu' in item) || (item.nameKu is string && item.nameKu.size() <= 200)) &&
+        (!('nameAr' in item) || (item.nameAr is string && item.nameAr.size() <= 200)) &&
+        (!('nameEn' in item) || (item.nameEn is string && item.nameEn.size() <= 200)) &&
+        (!('size' in item) || item.size == null || (item.size is string && item.size.size() <= 64)) &&
         item.quantity is number && item.quantity >= 1 && item.quantity <= 50 &&
-        item.ourPrice is number && item.ourPrice > 0 &&
-        item.marketPrice is number && item.marketPrice >= 0 &&
-        item.lineTotal is number && item.lineTotal > 0 &&
-        item.get('kitchenNote', '') is string &&
-        item.get('isFragile', false) is bool &&
-        item.get('selectedAddons', []) is list;
+        item.ourPrice is number && item.ourPrice >= 0 &&
+        (!('marketPrice' in item) || (item.marketPrice is number && item.marketPrice >= 0)) &&
+        item.lineTotal is number && item.lineTotal >= 0 &&
+        (!('kitchenNote' in item) || item.kitchenNote == null || (item.kitchenNote is string && item.kitchenNote.size() <= 300)) &&
+        (!('isFragile' in item) || item.isFragile == null || item.isFragile is bool) &&
+        (!('selectedAddons' in item) || item.selectedAddons == null || (item.selectedAddons is list && item.selectedAddons.size() <= 20));
     }
 
     function isValidOrderCreate(data) {
@@ -513,99 +604,52 @@ service cloud.firestore {
     function isValidOrderPackingTelemetry(data) {
       return (!('packingStartedAt' in data) || data.packingStartedAt == null || data.packingStartedAt is timestamp) &&
         (!('packingCompletedAt' in data) || data.packingCompletedAt == null || data.packingCompletedAt is timestamp) &&
-        (!('packingDurationSeconds' in data) || (data.packingDurationSeconds is number && data.packingDurationSeconds >= 0 && data.packingDurationSeconds <= 86400)) &&
-        (!('packingDurationMinutes' in data) || (data.packingDurationMinutes is number && data.packingDurationMinutes >= 0 && data.packingDurationMinutes <= 1440)) &&
-        (!('packedById' in data) || (data.packedById is string && data.packedById.size() <= 80)) &&
-        (!('packedByName' in data) || (data.packedByName is string && data.packedByName.size() <= 100)) &&
-        (!('collectedProductIds' in data) || (data.collectedProductIds is list && data.collectedProductIds.size() <= 80));
+        (!('packingDurationSeconds' in data) || data.packingDurationSeconds == null || (data.packingDurationSeconds is number && data.packingDurationSeconds >= 0 && data.packingDurationSeconds <= 604800)) &&
+        (!('packingDurationMinutes' in data) || data.packingDurationMinutes == null || (data.packingDurationMinutes is number && data.packingDurationMinutes >= 0 && data.packingDurationMinutes <= 10080)) &&
+        (!('packedById' in data) || data.packedById == null || (data.packedById is string && data.packedById.size() <= 80)) &&
+        (!('packedByName' in data) || data.packedByName == null || (data.packedByName is string && data.packedByName.size() <= 100)) &&
+        (!('collectedProductIds' in data) || data.collectedProductIds == null || (data.collectedProductIds is list && data.collectedProductIds.size() <= 120));
     }
 
     function isValidOrder(data) {
-      let walletUsed = data.get('walletUsed', 0);
-      let cashbackEarned = data.get('cashbackEarned', 0);
-      let codTotal = data.get('codTotal', 0);
-      let grossMarginIqd = data.get('grossMarginIqd', 0);
       let oneSignalSub = data.get('oneSignalSubscriptionId', null);
-      return data.keys().hasOnly([
-          'orderNumber', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
-          'addressText', 'buildingNotes', 'gps', 'location', 'googleMapsUrl', 'items',
-          'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
-          'departmentId', 'customerLanguage', 'customerFcmToken', 'customerPushToken',
-          'pushSubscription', 'pushEnabled', 'oneSignalSubscriptionId',
-          'cityId', 'zoneId', 'deliverySlot', 'landmarkNote', 'whatsappOptIn',
-          'walletUsed', 'cashbackEarned', 'codTotal', 'grossMarginIqd',
-          'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
-          'packingStartedAt', 'packingCompletedAt', 'packingDurationSeconds',
-          'packingDurationMinutes', 'packedById', 'packedByName', 'collectedProductIds',
-          'driverName', 'driverPhone', 'assignedDriverId', 'orderCode',
-          'acceptedAt', 'pickedUpAt', 'deliveredAt',
-          'actualDurationMinutes', 'targetDurationMinutes', 'timeVarianceMinutes',
-          'earlyMinutes', 'delayMinutes', 'timingStatus', 'distanceKm', 'feePerOrderIqd',
-          'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'liveDistanceKm', 'liveEtaMinutes', 'driverLocation',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
+      return data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
-        data.phoneDisplay is string && data.phoneDisplay.size() >= 9 && data.phoneDisplay.size() <= 24 &&
-        isValidIraqiPhone(data.phoneNormalized) &&
-        data.addressText is string && data.addressText.size() <= 240 &&
-        data.buildingNotes is string && data.buildingNotes.size() <= 200 &&
-        isValidGps(data.gps) &&
-        (!('location' in data) || isValidGps(data.location)) &&
-        data.googleMapsUrl is string && data.googleMapsUrl.size() <= 240 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
-        isValidOrderItem(data.items[0]) &&
-        data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000000 &&
-        data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
-        data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
-        data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
         data.status in ['Pending', 'New', 'Called', 'Confirmed', 'Packing', 'Ready for Pickup', 'Bought', 'Accepted', 'On the Way', 'Delivered', 'Cancelled', 'Fake'] &&
-        isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
-        data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
-        (!('customerFcmToken' in data) || data.customerFcmToken is string) &&
-        (!('customerPushToken' in data) || data.customerPushToken is string) &&
+        (!('customerPushToken' in data) || data.customerPushToken == null || (data.customerPushToken is string && data.customerPushToken.size() <= 512)) &&
         (!('pushSubscription' in data) || isValidPushSubscription(data.pushSubscription)) &&
-        data.get('pushEnabled', false) is bool &&
-        (oneSignalSub == null || oneSignalSub is string) &&
-        data.get('cityId', '') is string &&
-        data.get('zoneId', '') is string &&
-        data.get('deliverySlot', '') is string &&
-        data.get('landmarkNote', '') is string &&
-        data.get('whatsappOptIn', false) is bool &&
-        walletUsed is number && walletUsed >= 0 && walletUsed <= data.grandTotal &&
-        cashbackEarned is number && cashbackEarned >= 0 && cashbackEarned <= 100000 &&
-        codTotal is number && codTotal >= 0 && codTotal <= data.grandTotal &&
-        grossMarginIqd is number && grossMarginIqd >= 0 && grossMarginIqd <= 50000000 &&
-        data.get('cashbackCredited', false) is bool &&
-        data.get('walletRefunded', false) is bool &&
-        data.get('customerStatsSynced', false) is bool &&
+        (!('pushEnabled' in data) || data.pushEnabled == null || data.pushEnabled is bool) &&
+        (oneSignalSub == null || (oneSignalSub is string && oneSignalSub.size() <= 160)) &&
+        (!('cashbackCredited' in data) || data.cashbackCredited == null || data.cashbackCredited is bool) &&
+        (!('walletRefunded' in data) || data.walletRefunded == null || data.walletRefunded is bool) &&
+        (!('customerStatsSynced' in data) || data.customerStatsSynced == null || data.customerStatsSynced is bool) &&
         isValidOrderPackingTelemetry(data) &&
         isValidOrderDriverTelemetry(data) &&
-        data.createdAt is timestamp &&
+        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp) &&
         data.updatedAt is timestamp;
     }
 
     function isValidOrderDriverTelemetry(data) {
-      return (!('driverName' in data) || data.driverName is string) &&
-        (!('driverPhone' in data) || data.driverPhone is string) &&
-        (!('assignedDriverId' in data) || data.assignedDriverId is string) &&
-        (!('orderCode' in data) || data.orderCode is string) &&
+      return (!('driverName' in data) || data.driverName == null || (data.driverName is string && data.driverName.size() <= 100)) &&
+        (!('driverPhone' in data) || data.driverPhone == null || (data.driverPhone is string && data.driverPhone.size() <= 32)) &&
+        (!('assignedDriverId' in data) || data.assignedDriverId == null || (data.assignedDriverId is string && data.assignedDriverId.size() <= 128)) &&
+        (!('orderCode' in data) || data.orderCode == null || (data.orderCode is string && data.orderCode.size() <= 40)) &&
         (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
         (!('pickedUpAt' in data) || data.pickedUpAt == null || data.pickedUpAt is timestamp) &&
         (!('deliveredAt' in data) || data.deliveredAt == null || data.deliveredAt is timestamp) &&
-        (!('actualDurationMinutes' in data) || data.actualDurationMinutes is number) &&
-        (!('targetDurationMinutes' in data) || data.targetDurationMinutes is number) &&
-        (!('timeVarianceMinutes' in data) || data.timeVarianceMinutes is number) &&
-        (!('earlyMinutes' in data) || data.earlyMinutes is number) &&
-        (!('delayMinutes' in data) || data.delayMinutes is number) &&
-        (!('timingStatus' in data) || data.timingStatus in ['Early / On-Time', 'Delayed']) &&
-        (!('distanceKm' in data) || data.distanceKm is number) &&
-        (!('feePerOrderIqd' in data) || data.feePerOrderIqd is number) &&
-        (!('estimatedDeliveryMinutes' in data) || data.estimatedDeliveryMinutes is number) &&
-        (!('estimatedArrivalAt' in data) || data.estimatedArrivalAt is number) &&
-        (!('liveDistanceKm' in data) || (data.liveDistanceKm is number && data.liveDistanceKm >= 0 && data.liveDistanceKm <= 500)) &&
-        (!('liveEtaMinutes' in data) || (data.liveEtaMinutes is number && data.liveEtaMinutes >= 1 && data.liveEtaMinutes <= 300)) &&
+        (!('actualDurationMinutes' in data) || data.actualDurationMinutes == null || data.actualDurationMinutes is number) &&
+        (!('targetDurationMinutes' in data) || data.targetDurationMinutes == null || data.targetDurationMinutes is number) &&
+        (!('timeVarianceMinutes' in data) || data.timeVarianceMinutes == null || data.timeVarianceMinutes is number) &&
+        (!('earlyMinutes' in data) || data.earlyMinutes == null || data.earlyMinutes is number) &&
+        (!('delayMinutes' in data) || data.delayMinutes == null || data.delayMinutes is number) &&
+        (!('timingStatus' in data) || data.timingStatus == null || data.timingStatus in ['Early / On-Time', 'Delayed']) &&
+        (!('distanceKm' in data) || data.distanceKm == null || data.distanceKm is number) &&
+        (!('feePerOrderIqd' in data) || data.feePerOrderIqd == null || data.feePerOrderIqd is number) &&
+        (!('estimatedDeliveryMinutes' in data) || data.estimatedDeliveryMinutes == null || data.estimatedDeliveryMinutes is number) &&
+        (!('estimatedArrivalAt' in data) || data.estimatedArrivalAt == null || data.estimatedArrivalAt is number) &&
+        (!('liveDistanceKm' in data) || data.liveDistanceKm == null || (data.liveDistanceKm is number && data.liveDistanceKm >= 0 && data.liveDistanceKm <= 500)) &&
+        (!('liveEtaMinutes' in data) || data.liveEtaMinutes == null || (data.liveEtaMinutes is number && data.liveEtaMinutes >= 1 && data.liveEtaMinutes <= 300)) &&
         (!('driverLocation' in data) || isValidDriverLocation(data.driverLocation));
     }
 
@@ -835,6 +879,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'phone', 'pin', 'isActive']) &&
         data.keys().hasOnly([
           'id', 'name', 'phone', 'phoneNormalized', 'driverCode', 'pin', 'vehicle',
+          'ordersDone', 'totalDistanceKm', 'totalFeesEarned',
           'isActive', 'createdAt', 'updatedAt'
         ]) &&
         data.id == driverId &&
@@ -844,8 +889,18 @@ service cloud.firestore {
         data.get('driverCode', '') is string && data.get('driverCode', '').size() <= 32 &&
         data.pin is string && data.pin.matches('^[0-9]{4}$') &&
         data.get('vehicle', '') is string && data.get('vehicle', '').size() <= 60 &&
+        (!('ordersDone' in data) || (data.ordersDone is number && data.ordersDone >= 0)) &&
+        (!('totalDistanceKm' in data) || (data.totalDistanceKm is number && data.totalDistanceKm >= 0)) &&
+        (!('totalFeesEarned' in data) || (data.totalFeesEarned is number && data.totalFeesEarned >= 0)) &&
         data.isActive is bool &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidOrderCounter(data) {
+      return data.keys().hasAll(['lastNumber']) &&
+        data.keys().hasOnly(['lastNumber', 'updatedAt']) &&
+        data.lastNumber is number && data.lastNumber >= 1000 && data.lastNumber <= 999999 &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -861,17 +916,29 @@ service cloud.firestore {
 
     function isValidOwnerAuthSettings(data) {
       return data.keys().hasAll(['username', 'salt']) &&
-        data.keys().hasOnly(['username', 'salt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'username', 'salt', 'primaryGoogleEmail', 'backupGoogleEmail', 'allowedEmails',
+          'failedAttempts', 'lockoutUntil', 'lastOwnerLoginAt',
+          'passwordUpdatedAt', 'updatedAt'
+        ]) &&
         data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
         data.salt is string && data.salt.size() >= 6 && data.salt.size() <= 64 &&
+        (!('primaryGoogleEmail' in data) || data.primaryGoogleEmail == null || (data.primaryGoogleEmail is string && data.primaryGoogleEmail.size() <= 160)) &&
+        (!('backupGoogleEmail' in data) || data.backupGoogleEmail == null || (data.backupGoogleEmail is string && data.backupGoogleEmail.size() <= 160)) &&
+        (!('allowedEmails' in data) || (data.allowedEmails is list && data.allowedEmails.size() <= 20)) &&
+        (!('failedAttempts' in data) || (data.failedAttempts is number && data.failedAttempts >= 0 && data.failedAttempts <= 100)) &&
+        (!('lockoutUntil' in data) || data.lockoutUntil == null || (data.lockoutUntil is number && data.lockoutUntil >= 0)) &&
+        (!('lastOwnerLoginAt' in data) || data.lastOwnerLoginAt == null || data.lastOwnerLoginAt is timestamp) &&
+        (!('passwordUpdatedAt' in data) || data.passwordUpdatedAt == null || data.passwordUpdatedAt is timestamp) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidOwnerAuthSecret(data) {
       return data.keys().hasAll(['username', 'passwordHash', 'updatedAt']) &&
-        data.keys().hasOnly(['username', 'passwordHash', 'updatedAt']) &&
+        data.keys().hasOnly(['username', 'passwordHash', 'sha256Hash', 'updatedAt']) &&
         data.username is string && data.username.size() >= 2 && data.username.size() <= 40 &&
         data.passwordHash is string && data.passwordHash.size() == 64 &&
+        (!('sha256Hash' in data) || (data.sha256Hash is string && data.sha256Hash.size() == 64)) &&
         data.updatedAt is timestamp;
     }
 
@@ -879,7 +946,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'username', 'passwordHash', 'assignedZone', 'isActive']) &&
         data.keys().hasOnly([
           'id', 'name', 'username', 'passwordHash', 'assignedZone', 'isActive',
-          'ordersPackedCount', 'totalPackingSeconds', 'fastestPackingSeconds',
+          'ordersPacked', 'ordersPackedCount', 'totalPackingSeconds',
+          'fastestSeconds', 'fastestPackingSeconds',
           'activeOrderId', 'lastActiveAt', 'createdAt', 'updatedAt'
         ]) &&
         data.id == staffId &&
@@ -888,9 +956,11 @@ service cloud.firestore {
         data.passwordHash is string && data.passwordHash.size() == 64 &&
         data.assignedZone is string && data.assignedZone.size() <= 80 &&
         data.isActive is bool &&
+        (!('ordersPacked' in data) || (data.ordersPacked is number && data.ordersPacked >= 0)) &&
         (!('ordersPackedCount' in data) || (data.ordersPackedCount is number && data.ordersPackedCount >= 0)) &&
         (!('totalPackingSeconds' in data) || (data.totalPackingSeconds is number && data.totalPackingSeconds >= 0)) &&
-        (!('fastestPackingSeconds' in data) || (data.fastestPackingSeconds is number && data.fastestPackingSeconds >= 0)) &&
+        (!('fastestSeconds' in data) || data.fastestSeconds == null || (data.fastestSeconds is number && data.fastestSeconds >= 0)) &&
+        (!('fastestPackingSeconds' in data) || data.fastestPackingSeconds == null || (data.fastestPackingSeconds is number && data.fastestPackingSeconds >= 0)) &&
         (!('activeOrderId' in data) || data.activeOrderId == null || (data.activeOrderId is string && data.activeOrderId.size() <= 128)) &&
         (!('lastActiveAt' in data) || data.lastActiveAt is timestamp) &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
@@ -910,15 +980,17 @@ service cloud.firestore {
     }
 
     function verifyPortalOwnerProof(data) {
-      return exists(/databases/$(database)/documents/adminConfig/ownerAuthSecret)
-        ? (
-            get(/databases/$(database)/documents/adminConfig/ownerAuthSecret).data.username == data.actorId &&
-            get(/databases/$(database)/documents/adminConfig/ownerAuthSecret).data.passwordHash == data.get('proofHash', '')
-          )
-        : (
-            data.actorId == 'owner' &&
-            data.get('proofHash', '') == '36d25be1bd3e8f77cea4ad59d8ccaeb8bd4bae1d660ece07cc7e665fb359719e'
-          );
+      return !isOwnerPasswordLockedOut() && (
+        exists(/databases/$(database)/documents/adminConfig/ownerAuthSecret)
+          ? (
+              get(/databases/$(database)/documents/adminConfig/ownerAuthSecret).data.username == data.actorId &&
+              get(/databases/$(database)/documents/adminConfig/ownerAuthSecret).data.passwordHash == data.get('proofHash', '')
+            )
+          : (
+              data.actorId == 'owner' &&
+              data.get('proofHash', '') == '36d25be1bd3e8f77cea4ad59d8ccaeb8bd4bae1d660ece07cc7e665fb359719e'
+            )
+      );
     }
 
     function verifyPortalWarehouseProof(data) {
@@ -1008,7 +1080,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // settings: public read for store/departments/rewardRules/app/branding/catalogMeta/driverRates/ownerAuth (salt only); owner-only write
+    // settings: public read for storefront config; signed-in read for ownerAuth metadata & orderCounter; strict owner write plus bounded lockout counter & one-time Google owner bootstrap
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && (
         settingId == 'store' ||
@@ -1018,32 +1090,129 @@ service cloud.firestore {
         settingId == 'branding' ||
         settingId == 'catalogMeta' ||
         settingId == 'driverRates' ||
-        settingId == 'ownerAuth'
+        (settingId == 'ownerAuth' && isSignedIn()) ||
+        (settingId == 'orderCounter' && isSignedIn())
       );
       allow list: if false;
-      allow create, update: if isValidId(settingId) && isOwner() && (
-        (settingId == 'store' && isValidStoreSettings(incoming())) ||
-        (settingId == 'departments' &&
-          isValidDepartmentsSettings(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'rewardRules' &&
-          isValidRewardRules(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'app' &&
-          isValidAppSettings(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'branding' &&
-          isValidBrandingSettings(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'catalogMeta' &&
-          isValidCatalogMeta(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'driverRates' &&
-          isValidDriverRateConfig(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
-        (settingId == 'ownerAuth' &&
+      allow create: if isValidId(settingId) && (
+        (isOwner() && (
+          (settingId == 'store' && isValidStoreSettings(incoming())) ||
+          (settingId == 'departments' &&
+            isValidDepartmentsSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'rewardRules' &&
+            isValidRewardRules(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'app' &&
+            isValidAppSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'branding' &&
+            isValidBrandingSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'catalogMeta' &&
+            isValidCatalogMeta(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'driverRates' &&
+            isValidDriverRateConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'ownerAuth' &&
+            isValidOwnerAuthSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'orderCounter' &&
+            isValidOrderCounter(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
+        )) || (
+          settingId == 'ownerAuth' &&
+          isNonAnonymous() &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email is string &&
           isValidOwnerAuthSettings(incoming()) &&
-          (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
+          incoming().username == 'owner' &&
+          incoming().salt == 'suppermart-owner-v1' &&
+          incoming().get('primaryGoogleEmail', '') == request.auth.token.email.lower() &&
+          incoming().get('backupGoogleEmail', '') == '' &&
+          incoming().get('failedAttempts', 0) == 0 &&
+          incoming().get('lockoutUntil', null) == null &&
+          incoming().updatedAt == request.time
+        ) || (
+          settingId == 'ownerAuth' &&
+          isSignedIn() &&
+          isValidOwnerAuthSettings(incoming()) &&
+          incoming().username == 'owner' &&
+          incoming().salt == 'suppermart-owner-v1' &&
+          !('primaryGoogleEmail' in incoming()) &&
+          !('backupGoogleEmail' in incoming()) &&
+          incoming().get('failedAttempts', 0) == 1 &&
+          incoming().get('lockoutUntil', null) == null &&
+          incoming().updatedAt == request.time
+        ) || (
+          settingId == 'orderCounter' &&
+          isSignedIn() &&
+          isValidOrderCounter(incoming()) &&
+          incoming().lastNumber == 1001 &&
+          incoming().updatedAt == request.time
+        )
+      );
+      allow update: if isValidId(settingId) && (
+        (isOwner() && (
+          (settingId == 'store' && isValidStoreSettings(incoming())) ||
+          (settingId == 'departments' &&
+            isValidDepartmentsSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'rewardRules' &&
+            isValidRewardRules(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'app' &&
+            isValidAppSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'branding' &&
+            isValidBrandingSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'catalogMeta' &&
+            isValidCatalogMeta(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'driverRates' &&
+            isValidDriverRateConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'ownerAuth' &&
+            isValidOwnerAuthSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'orderCounter' &&
+            isValidOrderCounter(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time))
+        )) || (
+          settingId == 'ownerAuth' &&
+          isNonAnonymous() &&
+          request.auth.token.email_verified == true &&
+          request.auth.token.email is string &&
+          isValidOwnerAuthSettings(incoming()) &&
+          (existing().get('primaryGoogleEmail', '') == '' || existing().get('primaryGoogleEmail', null) == null) &&
+          (existing().get('backupGoogleEmail', '') == '' || existing().get('backupGoogleEmail', null) == null) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['primaryGoogleEmail', 'lastOwnerLoginAt', 'updatedAt']) &&
+          incoming().primaryGoogleEmail == request.auth.token.email.lower() &&
+          incoming().updatedAt == request.time
+        ) || (
+          settingId == 'ownerAuth' &&
+          isSignedIn() &&
+          isValidOwnerAuthSettings(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['failedAttempts', 'lockoutUntil', 'updatedAt']) &&
+          incoming().failedAttempts == existing().get('failedAttempts', 0) + 1 &&
+          (
+            incoming().get('lockoutUntil', null) == null ||
+            (
+              incoming().failedAttempts >= 5 &&
+              incoming().lockoutUntil is number &&
+              incoming().lockoutUntil <= request.time.toMillis() + 310000
+            )
+          ) &&
+          incoming().updatedAt == request.time
+        ) || (
+          settingId == 'orderCounter' &&
+          isSignedIn() &&
+          isValidOrderCounter(incoming()) &&
+          incoming().lastNumber == existing().lastNumber + 1 &&
+          incoming().updatedAt == request.time
+        )
       );
       allow delete: if false;
     }
@@ -1143,7 +1312,8 @@ service cloud.firestore {
             isUserSelf(uid) &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
-              'whatsappNumber', 'addressText', 'neighborhoodNote',
+              'whatsappNumber', 'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
+              'addressText', 'neighborhoodNote',
               'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
               'onesignalExternalId', 'onesignalSubscriptionId', 'oneSignalSubscriptionId', 'pushEnabled',
               'fcmToken', 'webPushToken', 'pushPlatform',
@@ -1163,6 +1333,43 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
+    }
+
+    // customers: verified customer profile mirror (phone, WhatsApp verification state, location, neighborhood)
+    match /customers/{uid} {
+      allow get: if isValidId(uid) && (isUserSelf(uid) || isAdmin());
+      allow list: if isOwner();
+      allow create, update: if isValidId(uid) &&
+        (isUserSelf(uid) || isOwner()) &&
+        isValidCustomerProfile(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
+    }
+
+    // otpVerifications: short-lived 4-digit WhatsApp OTP challenges scoped strictly to the requesting user
+    match /otpVerifications/{phoneId} {
+      allow get: if isValidE164IraqiPhone(phoneId) &&
+        isSignedIn() &&
+        (existing().uid == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isValidE164IraqiPhone(phoneId) &&
+        isSignedIn() &&
+        isValidOtpVerification(incoming(), phoneId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().attempts == 0 &&
+        incoming().createdAt == request.time;
+      allow update: if isValidE164IraqiPhone(phoneId) &&
+        isSignedIn() &&
+        isValidOtpVerification(incoming(), phoneId) &&
+        incoming().uid == request.auth.uid &&
+        (existing().uid == request.auth.uid || existing().expiresAt < request.time.toMillis()) && (
+          (incoming().attempts == 0 && incoming().createdAt == request.time) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['attempts']) &&
+            incoming().attempts == existing().attempts + 1)
+        );
+      allow delete: if isValidE164IraqiPhone(phoneId) &&
+        isSignedIn() &&
+        (existing().uid == request.auth.uid || isOwner());
     }
 
     // orders: customer reads own / creates New or Pending; owner & staff, warehouse pickers, and drivers have strictly scoped update permissions
@@ -1186,7 +1393,7 @@ service cloud.firestore {
         isValidOrder(request.resource.data) &&
         request.resource.data.userId == resource.data.userId &&
         request.resource.data.orderNumber == resource.data.orderNumber &&
-        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null) &&
         request.resource.data.updatedAt == request.time && (
           (
             isAdmin() &&
@@ -1202,7 +1409,7 @@ service cloud.firestore {
             ])
           ) || (
             isWarehouse() &&
-            request.resource.data.status in ['Pending', 'New', 'Packing', 'Ready for Pickup'] &&
+            request.resource.data.status in ['Pending', 'New', 'Called', 'Confirmed', 'Packing', 'Ready for Pickup'] &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'packingStartedAt', 'packingCompletedAt', 'packingDurationSeconds',
               'packingDurationMinutes', 'packedById', 'packedByName', 'collectedProductIds', 'updatedAt'

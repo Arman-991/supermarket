@@ -22,6 +22,7 @@ export const OWNER_TABS: AdminTabId[] = [
   'drivers',
   'home',
   'settings',
+  'security',
   'reports',
   'audit',
   'admins',

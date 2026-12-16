@@ -33,13 +33,16 @@ export function useAuthProfile(
 
   useEffect(() => {
     let active = true;
+    let authGeneration = 0;
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!active) return;
+      const myGeneration = ++authGeneration;
 
       if (!currentUser) {
+        setUser(null);
         const silent = await ensureAnonymousCustomerAuth();
-        if (!active) return;
+        if (!active || myGeneration !== authGeneration) return;
         setAnonymousDisabled(silent.anonymousDisabled);
         if (!silent.user) {
           setUser(null);
@@ -55,11 +58,15 @@ export function useAuthProfile(
       setAnonymousDisabled(false);
       setAuthReady(true);
 
+      if (auth.currentUser?.uid !== currentUser.uid) {
+        return;
+      }
+
       const remoteProfile = await fetchUserProfile(currentUser.uid).catch(
         () => null
       );
 
-      if (!active) return;
+      if (!active || myGeneration !== authGeneration) return;
 
       if (remoteProfile) {
         setProfile(remoteProfile);
@@ -86,6 +93,15 @@ export function useAuthProfile(
     ): Promise<UserProfile> => {
       const normalized = normalizeIraqiPhone(input.phoneInput);
       const cartToSave = currentCart ?? loadCachedCart();
+      const sameVerifiedPhone =
+        Boolean(profile?.whatsappVerified) &&
+        Boolean(profile?.phoneNormalized) &&
+        profile?.phoneNormalized === normalized.phoneNormalized;
+      const resolvedWhatsappVerified =
+        input.whatsappVerified === true || sameVerifiedPhone;
+      const resolvedReceiveWhatsappReceipts =
+        input.receiveWhatsappReceipts ??
+        (resolvedWhatsappVerified ? true : profile?.receiveWhatsappReceipts ?? profile?.whatsappOptIn ?? true);
 
       const saved = await upsertUserProfile(user?.uid ?? null, {
         name: input.fullName.trim(),
@@ -94,6 +110,14 @@ export function useAuthProfile(
         phoneDisplay: normalized.phoneDisplay,
         phoneNormalized: normalized.phoneNormalized,
         whatsappNumber: input.whatsappNumber?.trim() || normalized.phoneDisplay,
+        whatsappVerified: resolvedWhatsappVerified,
+        whatsappVerifiedAt: resolvedWhatsappVerified
+          ? input.whatsappVerified === true
+            ? Date.now()
+            : profile?.whatsappVerifiedAt ?? Date.now()
+          : null,
+        receiveWhatsappReceipts: resolvedReceiveWhatsappReceipts,
+        whatsappOptIn: resolvedReceiveWhatsappReceipts,
         addressText: input.addressText.trim() || input.neighborhoodNote?.trim() || 'Erbil',
         neighborhoodNote: (input.neighborhoodNote ?? input.addressText ?? '').trim(),
         buildingNotes: input.buildingNotes.trim(),
@@ -109,7 +133,7 @@ export function useAuthProfile(
       onSyncLanguage(saved.language);
       return saved;
     },
-    [language, onSyncLanguage, user?.uid]
+    [language, onSyncLanguage, profile, user?.uid]
   );
 
   const clearProfileCartLocal = useCallback(() => {

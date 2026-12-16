@@ -481,6 +481,16 @@
           "type": "string",
           "maxLength": 24
         },
+        "whatsappVerified": {
+          "type": "boolean"
+        },
+        "whatsappVerifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "receiveWhatsappReceipts": {
+          "type": "boolean"
+        },
         "addressText": {
           "type": "string",
           "maxLength": 240
@@ -1048,7 +1058,7 @@
     },
     "DriverAccount": {
       "title": "DriverAccount",
-      "description": "Suppermart delivery driver roster record with Phone/ID and 4-digit PIN.",
+      "description": "Suppermart delivery driver roster record with Phone/ID, 4-digit PIN, and resettable delivery counters.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },
@@ -1058,6 +1068,9 @@
         "driverCode": { "type": "string", "maxLength": 32 },
         "pin": { "type": "string", "pattern": "^[0-9]{4}$" },
         "vehicle": { "type": "string", "maxLength": 60 },
+        "ordersDone": { "type": "number" },
+        "totalDistanceKm": { "type": "number" },
+        "totalFeesEarned": { "type": "number" },
         "isActive": { "type": "boolean" }
       },
       "required": ["id", "name", "phone", "pin", "isActive"]
@@ -1073,19 +1086,37 @@
         "passwordHash": { "type": "string", "maxLength": 64 },
         "assignedZone": { "type": "string", "maxLength": 80 },
         "isActive": { "type": "boolean" },
+        "ordersPacked": { "type": "number" },
         "ordersPackedCount": { "type": "number" },
         "totalPackingSeconds": { "type": "number" },
+        "fastestSeconds": { "type": "number" },
         "fastestPackingSeconds": { "type": "number" }
       },
       "required": ["id", "name", "username", "passwordHash", "assignedZone", "isActive"]
     },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Sequential order number counter stored at settings/orderCounter (reset to 1000 so next order starts cleanly at #SM-1001).",
+      "type": "object",
+      "properties": {
+        "lastNumber": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastNumber"]
+    },
     "OwnerAuthSettings": {
       "title": "OwnerAuthSettings",
-      "description": "Public salt and username metadata for Owner /admin login (settings/ownerAuth); password hash stored privately in adminConfig/ownerAuthSecret.",
+      "description": "Owner authentication metadata (settings/ownerAuth) storing username, salt, whitelisted Primary/Backup Google emails, and brute-force lockout counters; password hashes are stored privately in adminConfig/ownerAuthSecret.",
       "type": "object",
       "properties": {
         "username": { "type": "string", "minLength": 2, "maxLength": 40 },
-        "salt": { "type": "string", "minLength": 6, "maxLength": 64 }
+        "salt": { "type": "string", "minLength": 6, "maxLength": 64 },
+        "primaryGoogleEmail": { "type": "string", "maxLength": 160 },
+        "backupGoogleEmail": { "type": "string", "maxLength": 160 },
+        "failedAttempts": { "type": "number" },
+        "lockoutUntil": { "type": "number" },
+        "lastOwnerLoginAt": { "type": "string", "format": "date-time" },
+        "passwordUpdatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["username", "salt"]
     },
@@ -1100,6 +1131,39 @@
         "expiresAtMs": { "type": "number" }
       },
       "required": ["uid", "role", "actorId", "expiresAtMs"]
+    },
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Verified customer profile record storing WhatsApp verification state, doorstep coordinates, and neighborhood note.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "pattern": "^\\+9647[0-9]{9}$", "maxLength": 24 },
+        "phoneNormalized": { "type": "string", "pattern": "^9647[0-9]{9}$", "maxLength": 15 },
+        "whatsappVerified": { "type": "boolean" },
+        "whatsappVerifiedAt": { "type": "string", "format": "date-time" },
+        "customerLocation": { "type": "object" },
+        "neighborhood": { "type": "string", "maxLength": 240 },
+        "buildingNote": { "type": "string", "maxLength": 200 },
+        "receiveWhatsappReceipts": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "phone", "phoneNormalized", "whatsappVerified", "updatedAt"]
+    },
+    "OtpVerification": {
+      "title": "OtpVerification",
+      "description": "Short-lived 4-digit WhatsApp OTP verification challenge scoped to the requesting user UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[0-9]{4}$" },
+        "phone": { "type": "string", "pattern": "^\\+9647[0-9]{9}$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "expiresAt": { "type": "number" },
+        "attempts": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "phone", "uid", "expiresAt", "attempts", "createdAt"]
     }
   },
   "firestore": {
@@ -1117,7 +1181,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates, ownerAuth)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/DriverAccount" },
@@ -1150,6 +1214,14 @@
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Customer profile, delivery location, language preference, Cash Bank wallet, totals, saved lists, and synced cart."
+    },
+    "/customers/{uid}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Verified customer profile mirror with WhatsApp verification status, doorstep coordinates, and neighborhood note."
+    },
+    "/otpVerifications/{phoneId}": {
+      "schema": { "$ref": "#/entities/OtpVerification" },
+      "description": "Short-lived 4-digit WhatsApp OTP verification challenges keyed by E.164 Iraqi phone (+9647XXXXXXXXX)."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

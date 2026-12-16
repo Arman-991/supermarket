@@ -11,6 +11,7 @@ import {
   Power,
   Save,
   Send,
+  Trash2,
   Video,
   Wallet,
   Zap,
@@ -74,7 +75,9 @@ interface SettingsTabProps {
   actor: AdminActor;
   settings: StoreSettings;
   users: UserProfile[];
+  ordersCount?: number;
   onRefresh: () => Promise<void>;
+  onOpenResetOrders?: () => void;
 }
 
 export function SettingsTab({
@@ -83,7 +86,9 @@ export function SettingsTab({
   actor,
   settings,
   users,
+  ordersCount = 0,
   onRefresh,
+  onOpenResetOrders,
 }: SettingsTabProps) {
   const [draft, setDraft] = useState<StoreSettings>(settings);
   const [saving, setSaving] = useState(false);
@@ -1729,6 +1734,45 @@ export function SettingsTab({
             </button>
           </div>
         </form>
+
+        {onOpenResetOrders && actor.role === 'owner' && (
+          <div
+            data-testid="security-reset-orders-panel"
+            className="mt-5 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0">
+              <h4 className="text-sm font-black text-rose-900">
+                {language === 'ku'
+                  ? 'سڕینەوەی داواکارییە تاقیکارییەکان و ڕیسێتکردنی تۆمار'
+                  : language === 'ar'
+                    ? 'حذف طلبات الاختبار وإعادة ضبط السجل والعدادات'
+                    : 'Reset Test Orders & History (Password Protected)'}
+              </h4>
+              <p className="mt-0.5 text-xs font-medium text-rose-800/90 tabular-nums">
+                {language === 'ku'
+                  ? `${ordersCount} داواکاری ئێستا لە تۆماردایە · پێویستی بە وشەی نهێنی خاوەن کار هەیە. کاڵاکان و هەژمارەکان پارێزراون.`
+                  : language === 'ar'
+                    ? `يوجد حالياً ${ordersCount} طلب · يتطلب كلمة مرور المالك. المنتجات والحسابات محمية.`
+                    : `${ordersCount} orders currently stored · Requires Owner password. Products, categories, media & accounts are never deleted.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="security-open-reset-modal-btn"
+              onClick={onOpenResetOrders}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-rose-600 bg-white px-4 text-xs font-extrabold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98]"
+            >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? 'سڕینەوەی داواکارییەکان'
+                  : language === 'ar'
+                    ? 'حذف الطلبات والسجل'
+                    : 'Delete Orders / Reset History'}
+              </span>
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );
