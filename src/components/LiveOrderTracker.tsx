@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   BellRing,
   ChevronDown,
   ChevronUp,
   Crosshair,
+  Layers,
   Loader2,
   Map as MapIcon,
   MapPin,
@@ -89,6 +92,8 @@ const TRACKER_COPY = {
     stageReady: 'ئامادەیە و چاوەڕێی شۆفێرە',
     stageOnWay: 'شۆفێر بەڕێوەیە',
     stageDelivered: 'داواکاری گەیەندرا',
+    streetMap: 'نەخشە',
+    satellite: 'سەتەلایت',
   },
   ar: {
     liveBadge: 'تتبع مباشر',
@@ -117,6 +122,8 @@ const TRACKER_COPY = {
     stageReady: 'جاهز وبانتظار السائق',
     stageOnWay: 'السائق في الطريق',
     stageDelivered: 'تم التوصيل',
+    streetMap: 'خريطة',
+    satellite: 'قمر صناعي',
   },
   en: {
     liveBadge: 'Live Tracking',
@@ -145,8 +152,16 @@ const TRACKER_COPY = {
     stageReady: 'Ready for Driver Pickup',
     stageOnWay: 'Driver On the Way',
     stageDelivered: 'Order Delivered',
+    streetMap: 'Street',
+    satellite: 'Satellite',
   },
 } as const;
+
+const TRACKER_STREET_TILE_PRIMARY =
+  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const TRACKER_STREET_TILE_FALLBACK = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TRACKER_SATELLITE_TILE =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
 function escapeHtml(raw: string): string {
   return raw
@@ -420,112 +435,125 @@ export function LiveOrderTracker({
     return parts.length > 0 ? parts.join(' — ') : copy.yourHome;
   }, [liveData.zoneId, liveData.addressText, copy.yourHome]);
 
-  // Low-data text mode toggle + tile error fallback + compact map expansion
+  // Low-data text mode toggle + tile error fallback + compact map expansion + layer toggle
   const [lowDataMode, setLowDataMode] = useState(false);
   const [tileErrorTriggered, setTileErrorTriggered] = useState(false);
   const [compactMapExpanded, setCompactMapExpanded] = useState(false);
   const [mapReloadCounter, setMapReloadCounter] = useState(0);
+  const [mapLayerMode, setMapLayerMode] = useState<'street' | 'satellite'>('street');
 
   const shouldRenderMap =
     isOnTheWay &&
     !lowDataMode &&
     (variant === 'full' || compactMapExpanded);
 
-  // Lazy-loaded Leaflet refs
+  // Direct zero-API-key Leaflet refs
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const leafletRef = useRef<typeof import('leaflet') | null>(null);
-  const mapRef = useRef<import('leaflet').Map | null>(null);
-  const customerMarkerRef = useRef<import('leaflet').Marker | null>(null);
-  const driverMarkerRef = useRef<import('leaflet').Marker | null>(null);
-  const polylineRef = useRef<import('leaflet').Polyline | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const activeTileLayerRef = useRef<L.TileLayer | null>(null);
+  const customerMarkerRef = useRef<L.Marker | null>(null);
+  const driverMarkerRef = useRef<L.Marker | null>(null);
+  const polylineRef = useRef<L.Polyline | null>(null);
   const hasFittedBoundsRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
 
-  // Initialize Leaflet only when On the Way & map is visible (zero initial bundle impact)
-  useEffect(() => {
-    if (!shouldRenderMap) {
-      setMapReady(false);
-      return;
-    }
+  const attachTrackerTileLayer = useCallback(
+    (mapInstance: L.Map, mode: 'street' | 'satellite') => {
+      if (activeTileLayerRef.current) {
+        mapInstance.removeLayer(activeTileLayerRef.current);
+        activeTileLayerRef.current = null;
+      }
 
-    let cancelled = false;
-    let mapInstance: import('leaflet').Map | null = null;
-    let tileErrorCount = 0;
-
-    async function initLeafletMap() {
-      try {
-        const [leafletModule] = await Promise.all([
-          import('leaflet'),
-          import('leaflet/dist/leaflet.css'),
-        ]);
-        if (cancelled || !mapContainerRef.current) return;
-
-        const L = (leafletModule.default ?? leafletModule) as typeof import('leaflet');
-        leafletRef.current = L;
-
-        mapInstance = L.map(mapContainerRef.current, {
-          center: [customerCoords.lat, customerCoords.lng],
-          zoom: 15,
-          zoomControl: false,
-          attributionControl: false,
+      if (mode === 'satellite') {
+        const satLayer = L.tileLayer(TRACKER_SATELLITE_TILE, {
+          maxZoom: 19,
+          attribution: '&copy; Esri',
         });
+        satLayer.addTo(mapInstance);
+        activeTileLayerRef.current = satLayer;
+        return;
+      }
 
-        const tileLayer = L.tileLayer(
-          'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-          {
-            maxZoom: 19,
-            subdomains: ['a', 'b', 'c'],
-          }
-        );
+      let switchedToOsm = false;
+      let osmErrorCount = 0;
 
-        tileLayer.on('tileerror', () => {
-          tileErrorCount += 1;
-          if (tileErrorCount >= 4 && !cancelled) {
+      const voyagerLayer = L.tileLayer(TRACKER_STREET_TILE_PRIMARY, {
+        subdomains: 'abcd',
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+      });
+
+      voyagerLayer.on('tileerror', () => {
+        if (switchedToOsm || !mapRef.current) return;
+        switchedToOsm = true;
+        if (activeTileLayerRef.current === voyagerLayer) {
+          mapRef.current.removeLayer(voyagerLayer);
+        }
+        const osmLayer = L.tileLayer(TRACKER_STREET_TILE_FALLBACK, {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap',
+        });
+        osmLayer.on('tileerror', () => {
+          osmErrorCount += 1;
+          if (osmErrorCount >= 6) {
             setTileErrorTriggered(true);
             setLowDataMode(true);
           }
         });
+        osmLayer.addTo(mapRef.current);
+        activeTileLayerRef.current = osmLayer;
+      });
 
-        tileLayer.addTo(mapInstance);
+      voyagerLayer.addTo(mapInstance);
+      activeTileLayerRef.current = voyagerLayer;
+    },
+    []
+  );
 
-        const customerIcon = L.divIcon({
-          className: 'suppermart-live-home-pin',
-          html: buildCustomerHomePinHtml(copy.yourHome),
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
-
-        customerMarkerRef.current = L.marker(
-          [customerCoords.lat, customerCoords.lng],
-          {
-            icon: customerIcon,
-            interactive: false,
-            zIndexOffset: 250,
-          }
-        ).addTo(mapInstance);
-
-        mapRef.current = mapInstance;
-        setMapReady(true);
-
-        window.setTimeout(() => {
-          mapInstance?.invalidateSize();
-        }, 160);
-      } catch {
-        if (!cancelled) {
-          setTileErrorTriggered(true);
-          setLowDataMode(true);
-        }
-      }
+  // Initialize Leaflet directly with free zero-API-key CartoDB Voyager / OSM / Esri tiles
+  useEffect(() => {
+    if (!shouldRenderMap || !mapContainerRef.current) {
+      setMapReady(false);
+      return;
     }
 
-    void initLeafletMap();
+    const mapInstance = L.map(mapContainerRef.current, {
+      center: [customerCoords.lat, customerCoords.lng],
+      zoom: 15,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    mapRef.current = mapInstance;
+    attachTrackerTileLayer(mapInstance, mapLayerMode);
+
+    const customerIcon = L.divIcon({
+      className: 'suppermart-live-home-pin',
+      html: buildCustomerHomePinHtml(copy.yourHome),
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+
+    customerMarkerRef.current = L.marker(
+      [customerCoords.lat, customerCoords.lng],
+      {
+        icon: customerIcon,
+        interactive: false,
+        zIndexOffset: 250,
+      }
+    ).addTo(mapInstance);
+
+    setMapReady(true);
+
+    const resizeTimer = window.setTimeout(() => {
+      mapInstance.invalidateSize();
+    }, 160);
 
     return () => {
-      cancelled = true;
-      if (mapInstance) {
-        mapInstance.remove();
-      }
+      window.clearTimeout(resizeTimer);
+      mapInstance.remove();
       mapRef.current = null;
+      activeTileLayerRef.current = null;
       customerMarkerRef.current = null;
       driverMarkerRef.current = null;
       polylineRef.current = null;
@@ -535,11 +563,16 @@ export function LiveOrderTracker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldRenderMap, mapReloadCounter]);
 
+  // Swap Street / Satellite layers cleanly without destroying map state
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return;
+    attachTrackerTileLayer(mapRef.current, mapLayerMode);
+  }, [attachTrackerTileLayer, mapLayerMode, mapReady]);
+
   // Keep customer home pin updated without remounting map
   useEffect(() => {
-    const L = leafletRef.current;
     const marker = customerMarkerRef.current;
-    if (!L || !marker || !mapReady) return;
+    if (!marker || !mapReady) return;
     marker.setLatLng([customerCoords.lat, customerCoords.lng]);
     marker.setIcon(
       L.divIcon({
@@ -553,9 +586,8 @@ export function LiveOrderTracker({
 
   // Smoothly update motorcycle pin, dashed emerald polyline & fitBounds every 5s without remounting
   useEffect(() => {
-    const L = leafletRef.current;
     const map = mapRef.current;
-    if (!L || !map || !mapReady) return;
+    if (!map || !mapReady) return;
 
     if (!driverLoc) {
       if (driverMarkerRef.current) {
@@ -617,9 +649,8 @@ export function LiveOrderTracker({
   ]);
 
   const handleRecenter = useCallback(() => {
-    const L = leafletRef.current;
     const map = mapRef.current;
-    if (!L || !map) return;
+    if (!map) return;
     if (driverLoc) {
       const bounds = L.latLngBounds([
         [driverLoc.lat, driverLoc.lng],
@@ -917,17 +948,52 @@ export function LiveOrderTracker({
             )}
 
             {mapReady && (
-              <div className="absolute end-3 top-3 z-[400] flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleRecenter}
-                  aria-label={copy.recenterMap}
-                  title={copy.recenterMap}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 active:scale-95"
+              <>
+                <div
+                  role="group"
+                  aria-label="Map layer"
+                  className="absolute start-2.5 top-2.5 z-[400] inline-flex items-center rounded-xl border border-slate-200/90 bg-white/95 p-0.5 shadow-sm backdrop-blur-xs"
                 >
-                  <Crosshair className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    aria-pressed={mapLayerMode === 'street'}
+                    onClick={() => setMapLayerMode('street')}
+                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                      mapLayerMode === 'street'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <MapIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{copy.streetMap}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mapLayerMode === 'satellite'}
+                    onClick={() => setMapLayerMode('satellite')}
+                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors ${
+                      mapLayerMode === 'satellite'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Layers className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{copy.satellite}</span>
+                  </button>
+                </div>
+
+                <div className="absolute end-3 top-3 z-[400] flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleRecenter}
+                    aria-label={copy.recenterMap}
+                    title={copy.recenterMap}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/95 text-slate-700 shadow-sm hover:bg-emerald-50 hover:text-emerald-700 active:scale-95"
+                  >
+                    <Crosshair className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>

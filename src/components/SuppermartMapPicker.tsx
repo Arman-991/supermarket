@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,7 +10,6 @@ import {
   Map as MapIcon,
   MapPin,
 } from 'lucide-react';
-import 'leaflet/dist/leaflet.css';
 import { APP_CONFIG } from '../config/appConfig';
 import type { GpsCoordinates, Language } from '../types/grocery';
 import { ERBIL_DEFAULT_COORDS } from '../utils/onboardingLogic';
@@ -33,8 +34,6 @@ const STREET_TILE_PRIMARY =
 const STREET_TILE_FALLBACK = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const SATELLITE_IMAGERY_TILE =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const SATELLITE_LABELS_TILE =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
 const COPY = {
   ku: {
@@ -47,7 +46,6 @@ const COPY = {
     satellite: 'سەتەلایت',
     pinSetPrefix: 'شوێن دانرا:',
     dragHint: 'نەخشەکە بجوڵێنە یان پەنجە بنێ بەسەر ماڵەکەت',
-    loadingMap: 'بارکردنی نەخشە...',
     recenterGpsAria: 'دیاریکردنی شوێنی GPS',
   },
   ar: {
@@ -60,7 +58,6 @@ const COPY = {
     satellite: 'قمر صناعي',
     pinSetPrefix: 'تم تثبيت الموقع:',
     dragHint: 'حرّك الخريطة أو اضغط على منزلك للتعديل',
-    loadingMap: 'جاري تحميل الخريطة...',
     recenterGpsAria: 'تحديد موقع GPS',
   },
   en: {
@@ -72,11 +69,40 @@ const COPY = {
     streetMap: 'Street Map',
     satellite: 'Satellite',
     pinSetPrefix: 'Pin Set:',
-    dragHint: 'Drag map to adjust',
-    loadingMap: 'Loading map...',
+    dragHint: 'Drag map or tap your house to adjust',
     recenterGpsAria: 'Use my GPS location',
   },
 } as const;
+
+function sanitizeLogoSrc(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed.replace(/["'<>]/g, '');
+  }
+  return APP_CONFIG.logoUrl;
+}
+
+function buildSuppermartDivIcon(logoSrc: string): L.DivIcon {
+  const safeLogo = sanitizeLogoSrc(logoSrc);
+  return L.divIcon({
+    className: 'suppermart-logo-pin-icon',
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">
+        <div style="width:44px;height:44px;border-radius:9999px;background:#ffffff;border:3px solid #059669;box-shadow:0 8px 20px rgba(5,150,105,0.38);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <img src="${safeLogo}" alt="Suppermart" style="width:32px;height:32px;border-radius:9999px;object-fit:contain;" />
+        </div>
+        <div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid #059669;margin-top:-2px;"></div>
+        <div style="width:14px;height:5px;border-radius:9999px;background:rgba(15,23,42,0.3);margin-top:1px;"></div>
+      </div>
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+}
 
 export function SuppermartMapPicker({
   language,
@@ -87,16 +113,15 @@ export function SuppermartMapPicker({
   gpsButtonLabel,
 }: SuppermartMapPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<import('leaflet').Map | null>(null);
-  const leafletRef = useRef<typeof import('leaflet') | null>(null);
-  const activeLayerGroupRef = useRef<import('leaflet').LayerGroup | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const activeTileLayerRef = useRef<L.TileLayer | null>(null);
   const onChangeRef = useRef(onChange);
   const valueRef = useRef(value);
   const autoLocateAttemptedRef = useRef(false);
+  const isMarkerDraggingRef = useRef(false);
 
   const [layerMode, setLayerMode] = useState<MapLayerMode>('street');
-  const [mapReady, setMapReady] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const [gpsState, setGpsState] = useState<GpsBannerState>(
     value ? 'captured' : 'idle'
   );
@@ -108,53 +133,50 @@ export function SuppermartMapPicker({
   valueRef.current = value;
 
   const t = COPY[language] ?? COPY.ku;
-  const resolvedLogoSrc = logoIconUrl?.trim() || APP_CONFIG.logoUrl;
+  const resolvedLogoSrc = sanitizeLogoSrc(logoIconUrl);
 
   const applyTileLayer = useCallback((mode: MapLayerMode) => {
-    const L = leafletRef.current;
     const map = mapRef.current;
-    if (!L || !map) return;
+    if (!map) return;
 
-    if (activeLayerGroupRef.current) {
-      map.removeLayer(activeLayerGroupRef.current);
-      activeLayerGroupRef.current = null;
+    if (activeTileLayerRef.current) {
+      map.removeLayer(activeTileLayerRef.current);
+      activeTileLayerRef.current = null;
     }
-
-    const group = L.layerGroup();
 
     if (mode === 'satellite') {
-      L.tileLayer(SATELLITE_IMAGERY_TILE, {
+      const satelliteLayer = L.tileLayer(SATELLITE_IMAGERY_TILE, {
         maxZoom: 19,
         attribution: '&copy; Esri',
-      }).addTo(group);
-
-      L.tileLayer(SATELLITE_LABELS_TILE, {
-        maxZoom: 19,
-        opacity: 0.9,
-        attribution: '&copy; Esri',
-      }).addTo(group);
-    } else {
-      let switchedToOsmFallback = false;
-      const voyager = L.tileLayer(STREET_TILE_PRIMARY, {
-        subdomains: 'abcd',
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
       });
-
-      voyager.on('tileerror', () => {
-        if (switchedToOsmFallback || !activeLayerGroupRef.current) return;
-        switchedToOsmFallback = true;
-        L.tileLayer(STREET_TILE_FALLBACK, {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap',
-        }).addTo(group);
-      });
-
-      voyager.addTo(group);
+      satelliteLayer.addTo(map);
+      activeTileLayerRef.current = satelliteLayer;
+      return;
     }
 
-    group.addTo(map);
-    activeLayerGroupRef.current = group;
+    let switchedToOsmFallback = false;
+    const voyagerLayer = L.tileLayer(STREET_TILE_PRIMARY, {
+      subdomains: 'abcd',
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    });
+
+    voyagerLayer.on('tileerror', () => {
+      if (switchedToOsmFallback || !mapRef.current) return;
+      switchedToOsmFallback = true;
+      if (activeTileLayerRef.current === voyagerLayer) {
+        mapRef.current.removeLayer(voyagerLayer);
+      }
+      const osmLayer = L.tileLayer(STREET_TILE_FALLBACK, {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      });
+      osmLayer.addTo(mapRef.current);
+      activeTileLayerRef.current = osmLayer;
+    });
+
+    voyagerLayer.addTo(map);
+    activeTileLayerRef.current = voyagerLayer;
   }, []);
 
   const triggerGpsLocate = useCallback((silentFallback = false) => {
@@ -165,10 +187,13 @@ export function SuppermartMapPicker({
       if (!valueRef.current) {
         onChangeRef.current(target);
       }
+      if (markerRef.current) {
+        markerRef.current.setLatLng([target.lat, target.lng]);
+      }
       if (mapRef.current) {
         mapRef.current.flyTo([target.lat, target.lng], 15, {
           animate: !silentFallback,
-          duration: 0.55,
+          duration: 0.5,
         });
       }
     };
@@ -188,10 +213,13 @@ export function SuppermartMapPicker({
         setGpsState('captured');
         setLiveCoords(next);
         onChangeRef.current(next);
+        if (markerRef.current) {
+          markerRef.current.setLatLng([next.lat, next.lng]);
+        }
         if (mapRef.current) {
           mapRef.current.flyTo([next.lat, next.lng], 17, {
             animate: true,
-            duration: 0.65,
+            duration: 0.6,
           });
         }
       },
@@ -206,105 +234,132 @@ export function SuppermartMapPicker({
     );
   }, []);
 
-  // Initialize lazy-loaded Leaflet map
+  // Initialize zero-API-key Leaflet map immediately centered on saved coords or Erbil (36.1911, 44.0092)
   useEffect(() => {
-    let mounted = true;
+    const container = containerRef.current;
+    if (!container || mapRef.current) return;
 
-    void import('leaflet').then((leafletModule) => {
-      if (!mounted || !containerRef.current || mapRef.current) return;
-      const L = leafletModule.default ?? leafletModule;
-      leafletRef.current = L;
+    const initial = valueRef.current ?? { ...ERBIL_DEFAULT_COORDS };
+    const initialZoom = valueRef.current ? 16 : 15;
 
-      const initial = valueRef.current ?? { ...ERBIL_DEFAULT_COORDS };
-      const initialZoom = valueRef.current ? 16 : 15;
-
-      const map = L.map(containerRef.current, {
-        center: [initial.lat, initial.lng],
-        zoom: initialZoom,
-        zoomControl: false,
-        attributionControl: false,
-      });
-
-      mapRef.current = map;
-      applyTileLayer('street');
-
-      map.on('movestart', () => {
-        if (mounted) setIsDragging(true);
-      });
-
-      map.on('move', () => {
-        if (!mounted) return;
-        const c = map.getCenter();
-        setLiveCoords({
-          lat: Number(c.lat.toFixed(6)),
-          lng: Number(c.lng.toFixed(6)),
-        });
-      });
-
-      map.on('moveend', () => {
-        if (!mounted) return;
-        setIsDragging(false);
-        const c = map.getCenter();
-        const next: GpsCoordinates = {
-          lat: Number(c.lat.toFixed(6)),
-          lng: Number(c.lng.toFixed(6)),
-        };
-        setLiveCoords(next);
-        onChangeRef.current(next);
-      });
-
-      // Tap anywhere on the map to glide smoothly to that house
-      map.on('click', (e: import('leaflet').LeafletMouseEvent) => {
-        if (!mounted) return;
-        const targetZoom = Math.max(map.getZoom(), 17);
-        map.flyTo([e.latlng.lat, e.latlng.lng], targetZoom, {
-          animate: true,
-          duration: 0.45,
-        });
-      });
-
-      // Ensure Leaflet recalculates dimensions cleanly inside modals / drawers / flex layouts
-      window.setTimeout(() => {
-        if (mounted && mapRef.current) {
-          mapRef.current.invalidateSize();
-        }
-      }, 150);
-
-      setMapReady(true);
-
-      // Automatic GPS detection on mount if user has no saved coordinates yet
-      if (autoLocateOnMount && !valueRef.current && !autoLocateAttemptedRef.current) {
-        autoLocateAttemptedRef.current = true;
-        triggerGpsLocate(true);
-      }
+    const map = L.map(container, {
+      center: [initial.lat, initial.lng],
+      zoom: initialZoom,
+      zoomControl: false,
+      attributionControl: false,
     });
 
+    mapRef.current = map;
+    applyTileLayer('street');
+
+    const marker = L.marker([initial.lat, initial.lng], {
+      icon: buildSuppermartDivIcon(resolvedLogoSrc),
+      draggable: true,
+      zIndexOffset: 500,
+    }).addTo(map);
+    markerRef.current = marker;
+
+    // Dragging the Suppermart marker directly
+    marker.on('dragstart', () => {
+      isMarkerDraggingRef.current = true;
+    });
+
+    marker.on('drag', () => {
+      const pos = marker.getLatLng();
+      setLiveCoords({
+        lat: Number(pos.lat.toFixed(6)),
+        lng: Number(pos.lng.toFixed(6)),
+      });
+    });
+
+    marker.on('dragend', () => {
+      isMarkerDraggingRef.current = false;
+      const pos = marker.getLatLng();
+      const next: GpsCoordinates = {
+        lat: Number(pos.lat.toFixed(6)),
+        lng: Number(pos.lng.toFixed(6)),
+      };
+      setLiveCoords(next);
+      onChangeRef.current(next);
+      map.panTo([next.lat, next.lng], { animate: true });
+    });
+
+    // Dragging/panning the map keeps the Suppermart marker centered on the crosshair
+    map.on('move', () => {
+      if (isMarkerDraggingRef.current) return;
+      const c = map.getCenter();
+      marker.setLatLng(c);
+      setLiveCoords({
+        lat: Number(c.lat.toFixed(6)),
+        lng: Number(c.lng.toFixed(6)),
+      });
+    });
+
+    map.on('moveend', () => {
+      if (isMarkerDraggingRef.current) return;
+      const c = map.getCenter();
+      const next: GpsCoordinates = {
+        lat: Number(c.lat.toFixed(6)),
+        lng: Number(c.lng.toFixed(6)),
+      };
+      marker.setLatLng([next.lat, next.lng]);
+      setLiveCoords(next);
+      onChangeRef.current(next);
+    });
+
+    // Tapping anywhere on the map moves the Suppermart pin and glides smoothly to that house
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      const next: GpsCoordinates = {
+        lat: Number(e.latlng.lat.toFixed(6)),
+        lng: Number(e.latlng.lng.toFixed(6)),
+      };
+      marker.setLatLng([next.lat, next.lng]);
+      setLiveCoords(next);
+      onChangeRef.current(next);
+      map.flyTo([next.lat, next.lng], Math.max(map.getZoom(), 17), {
+        animate: true,
+        duration: 0.45,
+      });
+    });
+
+    // Ensure Leaflet calculates full dimensions cleanly after layout paint
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    // Auto-center on GPS if available (never blocks Erbil default map)
+    if (autoLocateOnMount && !valueRef.current && !autoLocateAttemptedRef.current) {
+      autoLocateAttemptedRef.current = true;
+      triggerGpsLocate(true);
+    }
+
     return () => {
-      mounted = false;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
-      activeLayerGroupRef.current = null;
+      window.clearTimeout(resizeTimer);
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+      activeTileLayerRef.current = null;
     };
-  }, [applyTileLayer, autoLocateOnMount, triggerGpsLocate]);
+  }, [applyTileLayer, autoLocateOnMount, resolvedLogoSrc, triggerGpsLocate]);
 
   // Switch Street / Satellite layers cleanly without destroying map state
   useEffect(() => {
-    if (!mapReady) return;
+    if (!mapRef.current) return;
     applyTileLayer(layerMode);
-  }, [applyTileLayer, layerMode, mapReady]);
+  }, [applyTileLayer, layerMode]);
 
-  // Sync map view if external `value` changes significantly (e.g. profile finishes loading)
+  // Sync map view & marker if external `value` changes significantly
   useEffect(() => {
     if (!value) return;
     setLiveCoords(value);
     const map = mapRef.current;
-    if (!map) return;
+    const marker = markerRef.current;
+    if (!map || !marker) return;
     const center = map.getCenter();
     const diff =
       Math.abs(center.lat - value.lat) + Math.abs(center.lng - value.lng);
     if (diff > 0.0004) {
+      marker.setLatLng([value.lat, value.lng]);
       map.setView([value.lat, value.lng], Math.max(map.getZoom(), 16), {
         animate: false,
       });
@@ -363,19 +418,9 @@ export function SuppermartMapPicker({
         </div>
       )}
 
-      {/* Interactive Map Canvas */}
+      {/* Interactive Zero-API-Key Leaflet Map Canvas */}
       <div className="relative z-0 h-64 w-full overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-100 shadow-xs sm:h-72">
         <div ref={containerRef} className="h-full w-full" />
-
-        {!mapReady && (
-          <div className="absolute inset-0 z-[350] flex items-center justify-center gap-2 bg-slate-100/90 text-xs font-semibold text-slate-600">
-            <Loader2
-              className="h-5 w-5 animate-spin text-[#059669]"
-              aria-hidden="true"
-            />
-            <span>{t.loadingMap}</span>
-          </div>
-        )}
 
         {/* Top-Start Layer Toggle: Street Map / Satellite */}
         <div
@@ -448,33 +493,6 @@ export function SuppermartMapPicker({
               <Crosshair className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
-        </div>
-
-        {/* Centered Suppermart Logo Pin Pointer (Stays Centered While Map Pans Underneath) */}
-        <div className="pointer-events-none absolute inset-0 z-[390] flex items-center justify-center">
-          <div
-            className={`-mt-7 flex flex-col items-center transition-transform duration-150 ${
-              isDragging ? '-translate-y-2 scale-105' : 'translate-y-0 scale-100'
-            }`}
-          >
-            <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#059669] bg-white shadow-lg ring-4 ring-emerald-500/20">
-              <img
-                src={resolvedLogoSrc}
-                alt={APP_CONFIG.brandName}
-                className="h-8 w-8 rounded-full object-contain"
-              />
-            </div>
-            <div
-              className="-mt-0.5 h-0 w-0 border-x-[7px] border-t-[10px] border-x-transparent border-t-[#059669]"
-              aria-hidden="true"
-            />
-            <div
-              className={`mt-0.5 h-1.5 rounded-full bg-slate-900/35 blur-[1px] transition-all ${
-                isDragging ? 'w-3 opacity-60' : 'w-4 opacity-90'
-              }`}
-              aria-hidden="true"
-            />
-          </div>
         </div>
 
         {/* Bottom Compact Coordinate + Status Bar */}

@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -47,11 +48,63 @@ export interface WhatsAppOtpModalProps {
   onVerified: (result: { phoneE164: string; verifiedAtMs: number }) => Promise<void>;
 }
 
-interface LocalOtpRecord {
+interface StoredOtpRecord {
   code: string;
   phone: string;
   expiresAt: number;
   attempts: number;
+}
+
+function getOtpSessionKey(phoneE164: string): string {
+  return `suppermart_whatsapp_otp_${phoneE164}`;
+}
+
+function writeSessionOtp(record: StoredOtpRecord): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(
+        getOtpSessionKey(record.phone),
+        JSON.stringify(record)
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readSessionOtp(phoneE164: string): StoredOtpRecord | null {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(getOtpSessionKey(phoneE164));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredOtpRecord>;
+    if (
+      parsed &&
+      typeof parsed.code === 'string' &&
+      typeof parsed.phone === 'string' &&
+      typeof parsed.expiresAt === 'number'
+    ) {
+      return {
+        code: parsed.code,
+        phone: parsed.phone,
+        expiresAt: parsed.expiresAt,
+        attempts: typeof parsed.attempts === 'number' ? parsed.attempts : 0,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function clearSessionOtp(phoneE164: string): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(getOtpSessionKey(phoneE164));
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const COPY = {
@@ -60,10 +113,10 @@ const COPY = {
     subtitle: 'کۆدێکی ٤ ژمارەیی بۆ بەستنەوەی ژمارەی واتسئاپەکەت بە هەژماری Suppermart بنووسە.',
     sending: 'ناردنی کۆدی پشتڕاستکردنەوە...',
     sentViaApiBadge: 'کۆدەکە لە ڕێگەی واتسئاپەوە نێردرا',
-    fallbackTitle: 'پەنجە بنێ بۆ بەستنەوەی خێرای واتسئاپ',
-    fallbackBody: 'دەتوانیت لە ڕێگەی دوگمەی خوارەوە واتسئاپ ببەستیتەوە، پاشان ئەم کۆدە ٤ ژمارەییە بنووسە:',
+    fallbackBody:
+      'ناردنی خۆکار لەم پێشبینینەدا چالاک نییە — ئەم کۆدە بەکاربهێنە بۆ تاقیکردنەوە و پشتڕاستکردنەوە:',
+    testCodeLabel: 'کۆدی تاقیکردنەوە (Test Code):',
     connectViaWhatsapp: 'بەستنەوە لە ڕێگەی واتسئاپ',
-    activeCodeLabel: 'کۆدی چالاک:',
     enterCodeLabel: 'کۆدی ٤ ژمارەیی بنووسە',
     verifyAndSave: 'پشتڕاستکردنەوە و پاشەکەوتکردن',
     verifying: 'پشکنینی کۆد و پاشەکەوتکردن...',
@@ -82,10 +135,10 @@ const COPY = {
     subtitle: 'أدخل رمز التحقق المكون من ٤ أرقام لربط رقم واتساب بحسابك في Suppermart.',
     sending: 'جاري إرسال رمز التحقق...',
     sentViaApiBadge: 'تم إرسال الرمز عبر واتساب',
-    fallbackTitle: 'اربط حسابك عبر واتساب',
-    fallbackBody: 'اضغط على الزر أدناه لفتح واتساب، ثم أدخل رمز التحقق النشط هذا:',
+    fallbackBody:
+      'الإرسال التلقائي غير مفعل في وضع المعاينة — استخدم رمز الاختبار هذا لإكمال التوثيق:',
+    testCodeLabel: 'رمز الاختبار (Test Code):',
     connectViaWhatsapp: 'الربط عبر واتساب',
-    activeCodeLabel: 'الرمز النشط:',
     enterCodeLabel: 'أدخل الرمز المكون من ٤ أرقام',
     verifyAndSave: 'تأكيد وحفظ الملف الشخصي',
     verifying: 'جاري التحقق والحفظ...',
@@ -104,10 +157,10 @@ const COPY = {
     subtitle: 'Enter the 4-digit code to connect your WhatsApp number with Suppermart.',
     sending: 'Sending verification code...',
     sentViaApiBadge: 'Verification code sent to your WhatsApp',
-    fallbackTitle: 'Connect via WhatsApp',
-    fallbackBody: 'Tap below to connect via WhatsApp, then enter your active 4-digit verification code:',
+    fallbackBody:
+      'Live WhatsApp API is not active in preview mode — enter this code below to verify and save:',
+    testCodeLabel: 'Test Code:',
     connectViaWhatsapp: 'Connect via WhatsApp',
-    activeCodeLabel: 'Active code:',
     enterCodeLabel: 'Enter 4-digit code',
     verifyAndSave: 'Verify & Save Profile',
     verifying: 'Verifying & saving...',
@@ -142,7 +195,7 @@ export function WhatsAppOtpModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const inputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null, null]);
-  const localOtpRef = useRef<LocalOtpRecord | null>(null);
+  const localOtpRef = useRef<StoredOtpRecord | null>(null);
 
   const isRtl = language === 'ku' || language === 'ar';
   const t = COPY[language] ?? COPY.ku;
@@ -157,16 +210,19 @@ export function WhatsAppOtpModal({
     const expiresAt = Date.now() + OTP_EXPIRY_MS;
     const activeUid = auth.currentUser?.uid || uid || 'local-device';
 
-    localOtpRef.current = {
+    const record: StoredOtpRecord = {
       code,
       phone: phoneE164,
       expiresAt,
       attempts: 0,
     };
 
-    // Persist OTP document in Firestore otpVerifications/{normalizedPhone}
-    if (auth.currentUser) {
-      try {
+    localOtpRef.current = record;
+    writeSessionOtp(record);
+
+    // Best-effort Firestore write wrapped in try/catch so rules or offline state never block OTP
+    try {
+      if (auth.currentUser) {
         await setDoc(doc(db, 'otpVerifications', phoneE164), {
           code,
           phone: phoneE164,
@@ -175,9 +231,9 @@ export function WhatsAppOtpModal({
           attempts: 0,
           createdAt: serverTimestamp(),
         });
-      } catch {
-        // Keep localOtpRef fallback active if offline or rules reject
       }
+    } catch {
+      // sessionStorage & localOtpRef remain authoritative fallback
     }
 
     const defaultFallbackLink = buildWhatsAppOtpFallbackLink(
@@ -192,6 +248,7 @@ export function WhatsAppOtpModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          to: phoneE164,
           phone: phoneE164,
           code,
           language,
@@ -210,7 +267,8 @@ export function WhatsAppOtpModal({
         } else {
           setSentViaApi(false);
           setFallbackLink(
-            typeof data.fallbackLink === 'string' && data.fallbackLink.startsWith('https://wa.me/')
+            typeof data.fallbackLink === 'string' &&
+              data.fallbackLink.startsWith('https://wa.me/')
               ? data.fallbackLink
               : defaultFallbackLink
           );
@@ -272,7 +330,6 @@ export function WhatsAppOtpModal({
       return;
     }
 
-    // Handle multi-digit paste or iOS/Android autofill into a single box
     if (cleaned.length > 1) {
       const chars = cleaned.slice(0, 4).split('');
       setDigits((prev) => {
@@ -349,15 +406,18 @@ export function WhatsAppOtpModal({
     setErrorMsg(null);
 
     try {
-      let expectedCode = localOtpRef.current?.code || '';
-      let expiresAt = localOtpRef.current?.expiresAt || 0;
-      let attempts = localOtpRef.current?.attempts || 0;
+      const sessionRecord = readSessionOtp(phoneE164);
+      const fallbackRecord = localOtpRef.current ?? sessionRecord;
+
+      let expectedCode = fallbackRecord?.code || '';
+      let expiresAt = fallbackRecord?.expiresAt || 0;
+      let attempts = fallbackRecord?.attempts || 0;
       let hasRemoteDoc = false;
 
       const otpRef = doc(db, 'otpVerifications', phoneE164);
 
-      if (auth.currentUser) {
-        try {
+      try {
+        if (auth.currentUser) {
           const snap = await getDoc(otpRef);
           if (snap.exists()) {
             const data = snap.data();
@@ -366,9 +426,9 @@ export function WhatsAppOtpModal({
             attempts = typeof data.attempts === 'number' ? data.attempts : attempts;
             hasRemoteDoc = true;
           }
-        } catch {
-          // Use localOtpRef fallback if offline
         }
+      } catch {
+        // Use sessionStorage / localOtpRef fallback cleanly
       }
 
       if (!expectedCode || Date.now() > expiresAt) {
@@ -383,30 +443,40 @@ export function WhatsAppOtpModal({
 
       if (entered !== expectedCode) {
         const nextAttempts = attempts + 1;
-        if (localOtpRef.current) {
-          localOtpRef.current.attempts = nextAttempts;
-        }
-        if (hasRemoteDoc && auth.currentUser) {
-          try {
+        const updatedRecord: StoredOtpRecord = {
+          code: expectedCode,
+          phone: phoneE164,
+          expiresAt,
+          attempts: nextAttempts,
+        };
+        localOtpRef.current = updatedRecord;
+        writeSessionOtp(updatedRecord);
+
+        try {
+          if (hasRemoteDoc && auth.currentUser) {
             await updateDoc(otpRef, { attempts: nextAttempts });
-          } catch {
-            // ignore offline attempt write error
           }
+        } catch {
+          // ignore Firestore permission or offline error
         }
+
         const remaining = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
         setErrorMsg(
-          remaining <= 0
-            ? t.errTooMany
-            : `${t.errWrongPrefix} ${remaining}`
+          remaining <= 0 ? t.errTooMany : `${t.errWrongPrefix} ${remaining}`
         );
         setDigits(['', '', '', '']);
         inputRefs.current[0]?.focus();
         return;
       }
 
-      // Code matches! Clean up OTP doc (best effort) and complete profile save
-      if (hasRemoteDoc && auth.currentUser) {
-        void deleteDoc(otpRef).catch(() => undefined);
+      // Code matches! Clean up sessionStorage and Firestore doc (best-effort)
+      clearSessionOtp(phoneE164);
+      try {
+        if (hasRemoteDoc && auth.currentUser) {
+          void deleteDoc(otpRef).catch(() => undefined);
+        }
+      } catch {
+        // ignore cleanup error
       }
 
       try {
@@ -481,31 +551,40 @@ export function WhatsAppOtpModal({
             </div>
           ) : sentViaApi === false ? (
             <div
+              role="status"
               data-testid="whatsapp-otp-fallback-box"
-              className="space-y-2.5 rounded-2xl border border-emerald-200 bg-[#F0FDF4] p-3.5"
+              className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950"
             >
-              <p className="text-xs leading-relaxed text-emerald-950">
-                {t.fallbackBody}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2">
-                <span className="text-xs font-semibold text-slate-600">
-                  {t.activeCodeLabel}
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                  aria-hidden="true"
+                />
+                <p className="text-xs font-medium leading-relaxed text-amber-950">
+                  {t.fallbackBody}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-white px-3 py-2">
+                <span className="text-xs font-bold text-amber-900">
+                  {t.testCodeLabel}
                 </span>
                 <span
                   dir="ltr"
                   data-testid="whatsapp-otp-active-code"
-                  className="font-mono text-lg font-extrabold tracking-[0.25em] text-[#059669]"
+                  className="font-mono text-lg font-extrabold tracking-[0.25em] text-amber-950"
                 >
                   {fallbackCode}
                 </span>
               </div>
+
               {fallbackLink && (
                 <a
                   href={fallbackLink}
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid="whatsapp-otp-connect-link"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#1EBE5D] active:scale-[0.98]"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#1EBE5D] active:scale-[0.98]"
                 >
                   <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t.connectViaWhatsapp}</span>

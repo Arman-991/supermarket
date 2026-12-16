@@ -13,7 +13,7 @@ import {
   handler as sendDeliveredPushHandler,
 } from './netlify/functions/send-delivered-push.mjs';
 import { handler as onOrderDeliveredHandler } from './netlify/functions/on-order-delivered.mjs';
-import { handler as sendWhatsappOtpHandler } from './netlify/functions/send-whatsapp-otp.mjs';
+import sendWhatsappOtp from './netlify/functions/send-whatsapp-otp.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -425,25 +425,33 @@ async function startServer() {
     }
   });
 
-  // Mirror Netlify Function locally / on Cloud Run preview so /.netlify/functions/send-whatsapp-otp never 404s
+  // Mirror Netlify Function v2 locally / on Cloud Run preview so /.netlify/functions/send-whatsapp-otp never 404s
   app.all('/.netlify/functions/send-whatsapp-otp', async (req: Request, res: Response) => {
     try {
-      const fnResult = await sendWhatsappOtpHandler({
-        httpMethod: req.method,
-        headers: req.headers,
-        body: typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}),
-      });
-      const respHeaders = fnResult.headers || {};
-      for (const [key, val] of Object.entries(respHeaders)) {
-        if (typeof val === 'string') {
-          res.setHeader(key, val);
+      const webReq = new globalThis.Request(
+        `http://localhost:${PORT}/.netlify/functions/send-whatsapp-otp`,
+        {
+          method: req.method,
+          headers: { 'Content-Type': 'application/json' },
+          body:
+            req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS'
+              ? undefined
+              : typeof req.body === 'string'
+                ? req.body
+                : JSON.stringify(req.body ?? {}),
         }
-      }
-      res.status(fnResult.statusCode || 200).send(fnResult.body || '');
+      );
+      const webResp = await sendWhatsappOtp(webReq);
+      webResp.headers.forEach((val, key) => {
+        res.setHeader(key, val);
+      });
+      const text = await webResp.text();
+      res.status(webResp.status || 200).send(text);
     } catch (err) {
-      res.status(500).json({
-        ok: false,
-        error:
+      res.status(200).json({
+        ok: true,
+        sentViaApi: false,
+        reason:
           err instanceof Error
             ? err.message
             : 'Internal error executing send-whatsapp-otp function.',
