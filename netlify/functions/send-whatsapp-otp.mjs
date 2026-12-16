@@ -3,7 +3,7 @@
  *
  * Sends a 4-digit Suppermart verification code via UltraMsg WhatsApp API when
  * ULTRAMSG_INSTANCE and ULTRAMSG_TOKEN are configured. Always returns HTTP 200
- * JSON (never 500) with `{ sentViaApi: true }` or `{ sentViaApi: false, reason, fallbackLink }`.
+ * JSON (never 500) with `{ sentViaApi: true }` or `{ sentViaApi: false, debugError, fallbackLink }`.
  */
 
 const CORS_HEADERS = {
@@ -41,22 +41,22 @@ function normalizeToIraqiE164(raw) {
   return '';
 }
 
-function buildFallbackLink(code, toE164, language) {
+function buildFallbackLink(code, cleanPhone, language) {
   const storeDigits =
     String(process.env.STORE_WHATSAPP_PHONE || '9647507442404').replace(/\D/g, '') ||
     '9647507442404';
   let text;
   if (language === 'ku') {
-    text = `سڵاو Suppermart، کۆدی پشتڕاستکردنەوەی واتسئاپم: ${code} (${toE164})`;
+    text = `سڵاو Suppermart، کۆدی پشتڕاستکردنەوەی واتسئاپم: ${code} (${cleanPhone})`;
   } else if (language === 'ar') {
-    text = `مرحباً Suppermart، رمز التحقق الخاص بي على واتساب هو: ${code} (${toE164})`;
+    text = `مرحباً Suppermart، رمز التحقق الخاص بي على واتساب هو: ${code} (${cleanPhone})`;
   } else {
-    text = `Hello Suppermart, my WhatsApp verification code is: ${code} (${toE164})`;
+    text = `Hello Suppermart, my WhatsApp verification code is: ${code} (${cleanPhone})`;
   }
   return `https://wa.me/${storeDigits}?text=${encodeURIComponent(text)}`;
 }
 
-export default async function sendWhatsappOtp(req) {
+export default async (req) => {
   const method = (req?.method || 'POST').toUpperCase();
 
   if (method === 'OPTIONS') {
@@ -64,31 +64,40 @@ export default async function sendWhatsappOtp(req) {
   }
 
   if (method !== 'POST') {
-    return jsonResponse({ ok: false, sentViaApi: false, reason: 'Method not allowed' }, 405);
+    return jsonResponse(
+      { ok: false, sentViaApi: false, debugError: 'Method not allowed' },
+      200
+    );
   }
 
   let body = {};
   try {
     body = await req.json();
   } catch {
-    return jsonResponse({ ok: false, sentViaApi: false, reason: 'Invalid JSON body' }, 400);
+    return jsonResponse(
+      { ok: false, sentViaApi: false, debugError: 'Invalid JSON request body' },
+      200
+    );
   }
 
-  const to = normalizeToIraqiE164(body?.to ?? body?.phone ?? '');
-  const code = typeof body?.code === 'string' ? body.code.trim() : String(body?.code ?? '').trim();
+  const cleanPhone = normalizeToIraqiE164(body?.to ?? body?.phone ?? '');
+  const code =
+    typeof body?.code === 'string'
+      ? body.code.trim()
+      : String(body?.code ?? '').trim();
   const language =
     body?.language === 'ku' || body?.language === 'ar' || body?.language === 'en'
       ? body.language
       : 'ku';
 
-  if (!E164_IRAQI_PHONE_RE.test(to)) {
+  if (!E164_IRAQI_PHONE_RE.test(cleanPhone)) {
     return jsonResponse(
       {
         ok: false,
         sentViaApi: false,
-        reason: 'Valid Iraqi phone (+9647XXXXXXXXX) is required.',
+        debugError: 'Valid Iraqi phone (+9647XXXXXXXXX) is required.',
       },
-      400
+      200
     );
   }
 
@@ -97,13 +106,13 @@ export default async function sendWhatsappOtp(req) {
       {
         ok: false,
         sentViaApi: false,
-        reason: 'A 4-digit numeric verification code is required.',
+        debugError: 'A 4-digit numeric verification code is required.',
       },
-      400
+      200
     );
   }
 
-  const fallbackLink = buildFallbackLink(code, to, language);
+  const fallbackLink = buildFallbackLink(code, cleanPhone, language);
   const instance = (process.env.ULTRAMSG_INSTANCE || '').trim();
   const token = (process.env.ULTRAMSG_TOKEN || '').trim();
 
@@ -111,7 +120,7 @@ export default async function sendWhatsappOtp(req) {
     return jsonResponse({
       ok: true,
       sentViaApi: false,
-      reason: 'ULTRAMSG_INSTANCE or ULTRAMSG_TOKEN not configured on server',
+      debugError: 'ULTRAMSG_INSTANCE or ULTRAMSG_TOKEN is not configured on this server.',
       fallbackLink,
     });
   }
@@ -120,7 +129,7 @@ export default async function sendWhatsappOtp(req) {
     return jsonResponse({
       ok: true,
       sentViaApi: false,
-      reason: 'Invalid ULTRAMSG_INSTANCE format',
+      debugError: 'Invalid ULTRAMSG_INSTANCE format.',
       fallbackLink,
     });
   }
@@ -129,8 +138,9 @@ export default async function sendWhatsappOtp(req) {
     const endpoint = `https://api.ultramsg.com/${encodeURIComponent(instance)}/messages/chat`;
     const params = new URLSearchParams({
       token,
-      to,
-      body: `Suppermart verification code: ${code}`,
+      to: cleanPhone,
+      body: `Suppermart code: ${code}`,
+      priority: '0',
     });
 
     const resp = await fetch(endpoint, {
@@ -146,7 +156,7 @@ export default async function sendWhatsappOtp(req) {
     try {
       data = rawText ? JSON.parse(rawText) : {};
     } catch {
-      data = { raw: rawText.slice(0, 200) };
+      data = { raw: rawText.slice(0, 240) };
     }
 
     if (
@@ -156,29 +166,28 @@ export default async function sendWhatsappOtp(req) {
       return jsonResponse({
         ok: true,
         sentViaApi: true,
-        provider: 'ultramsg',
       });
     }
 
-    const errorDetail =
+    const debugError =
       (typeof data?.error === 'string' && data.error) ||
       (typeof data?.message === 'string' && data.message) ||
-      `UltraMsg returned HTTP ${resp.status}`;
+      JSON.stringify(data);
 
     return jsonResponse({
       ok: true,
       sentViaApi: false,
-      reason: errorDetail,
+      debugError,
       fallbackLink,
     });
   } catch (err) {
-    const errorDetail =
+    const debugError =
       err instanceof Error ? err.message : 'Unable to reach UltraMsg API';
     return jsonResponse({
       ok: true,
       sentViaApi: false,
-      reason: errorDetail,
+      debugError,
       fallbackLink,
     });
   }
-}
+};

@@ -5,10 +5,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   Crosshair,
+  ExternalLink,
   Layers,
   Loader2,
   Map as MapIcon,
   MapPin,
+  Navigation,
+  Search,
+  X,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import type { GpsCoordinates, Language } from '../types/grocery';
@@ -29,9 +33,16 @@ export interface SuppermartMapPickerProps {
 type MapLayerMode = 'street' | 'satellite';
 type GpsBannerState = 'idle' | 'locating' | 'captured' | 'fallback';
 
-const STREET_TILE_PRIMARY =
+interface NominatimResult {
+  place_id: number;
+  display_name: string;
+  lat: string;
+  lon: string;
+}
+
+const OSM_STREET_TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const CARTO_FALLBACK_TILE =
   'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const STREET_TILE_FALLBACK = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const SATELLITE_IMAGERY_TILE =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
@@ -41,36 +52,48 @@ const COPY = {
     locating: 'دۆزینەوەی شوێنی GPS...',
     gpsCaptured: 'شوێنەکەت دیاریکرا',
     gpsFallbackBanner:
-      'GPS کارناکات — نیشانەی Suppermart بە دەست بخەرە سەر ماڵەکەت',
+      'GPS کوژاوەیە — نیشانەی Suppermart بە دەست بخەرە سەر شوێنەکەت',
     streetMap: 'نەخشە',
     satellite: 'سەتەلایت',
+    searchPlaceholder: 'گەڕان بۆ گەڕەک لە هەولێر (وەک: ئیمپایەر، عەنکاوە، دریم سیتی)...',
+    searchBtn: 'گەڕان',
+    noSearchResults: 'هیچ ئەنجامێک نەدۆزرایەوە — ناوی گەڕەکێکی تر بنووسە یان نەخشەکە بجوڵێنە',
     pinSetPrefix: 'شوێن دانرا:',
     dragHint: 'نەخشەکە بجوڵێنە یان پەنجە بنێ بەسەر ماڵەکەت',
     recenterGpsAria: 'دیاریکردنی شوێنی GPS',
+    openInWaze: 'کردنەوە لە Waze',
   },
   ar: {
     useGps: 'استخدام موقع GPS الخاص بي',
     locating: 'جاري تحديد موقعك...',
     gpsCaptured: 'تم تحديد موقعك',
     gpsFallbackBanner:
-      'GPS غير متاح — حرك دبوس Suppermart يدوياً إلى منزلك',
+      'GPS مغلق — اسحب دبوس Suppermart يدوياً إلى موقعك',
     streetMap: 'خريطة',
     satellite: 'قمر صناعي',
+    searchPlaceholder: 'ابحث عن منطقة في أربيل (مثل: إمباير، عنكاوا، دريم سيتي)...',
+    searchBtn: 'بحث',
+    noSearchResults: 'لم يتم العثور على نتائج — جرب اسماً آخر أو حرّك الخريطة يدوياً',
     pinSetPrefix: 'تم تثبيت الموقع:',
     dragHint: 'حرّك الخريطة أو اضغط على منزلك للتعديل',
     recenterGpsAria: 'تحديد موقع GPS',
+    openInWaze: 'فتح في Waze',
   },
   en: {
-    useGps: 'Use my GPS location',
+    useGps: 'Use My GPS',
     locating: 'Detecting GPS location...',
     gpsCaptured: 'Location pinned',
     gpsFallbackBanner:
-      'GPS unavailable — move the Suppermart pin manually to your house',
-    streetMap: 'Street Map',
+      'GPS off — drag the Suppermart pin manually to your location',
+    streetMap: 'Street',
     satellite: 'Satellite',
+    searchPlaceholder: 'Search area in Erbil (e.g. Empire, Ankawa, Dream City)...',
+    searchBtn: 'Search',
+    noSearchResults: 'No matching area found — try another name or drag the map manually',
     pinSetPrefix: 'Pin Set:',
     dragHint: 'Drag map or tap your house to adjust',
-    recenterGpsAria: 'Use my GPS location',
+    recenterGpsAria: 'Use My GPS',
+    openInWaze: 'Open in Waze',
   },
 } as const;
 
@@ -86,17 +109,16 @@ function sanitizeLogoSrc(raw?: string): string {
   return APP_CONFIG.logoUrl;
 }
 
-function buildSuppermartDivIcon(logoSrc: string): L.DivIcon {
+function buildSuppermartTeardropIcon(logoSrc: string): L.DivIcon {
   const safeLogo = sanitizeLogoSrc(logoSrc);
   return L.divIcon({
     className: 'suppermart-logo-pin-icon',
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">
-        <div style="width:44px;height:44px;border-radius:9999px;background:#ffffff;border:3px solid #059669;box-shadow:0 8px 20px rgba(5,150,105,0.38);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-          <img src="${safeLogo}" alt="Suppermart" style="width:32px;height:32px;border-radius:9999px;object-fit:contain;" />
+        <div style="position:relative;width:46px;height:46px;border-radius:9999px 9999px 9999px 4px;transform:rotate(-45deg);background:#ffffff;border:3px solid #059669;box-shadow:0 8px 20px rgba(5,150,105,0.42);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+          <img src="${safeLogo}" alt="Suppermart" style="width:30px;height:30px;border-radius:9999px;object-fit:contain;transform:rotate(45deg);" />
         </div>
-        <div style="width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid #059669;margin-top:-2px;"></div>
-        <div style="width:14px;height:5px;border-radius:9999px;background:rgba(15,23,42,0.3);margin-top:1px;"></div>
+        <div style="width:14px;height:5px;border-radius:9999px;background:rgba(15,23,42,0.32);margin-top:4px;"></div>
       </div>
     `,
     iconSize: [0, 0],
@@ -129,6 +151,12 @@ export function SuppermartMapPicker({
     () => value ?? { ...ERBIL_DEFAULT_COORDS }
   );
 
+  // Free OpenStreetMap Nominatim neighborhood/street search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState<NominatimResult[]>([]);
+  const [searchNotFound, setSearchNotFound] = useState(false);
+
   onChangeRef.current = onChange;
   valueRef.current = value;
 
@@ -154,29 +182,29 @@ export function SuppermartMapPicker({
       return;
     }
 
-    let switchedToOsmFallback = false;
-    const voyagerLayer = L.tileLayer(STREET_TILE_PRIMARY, {
-      subdomains: 'abcd',
+    let switchedToFallback = false;
+    const osmLayer = L.tileLayer(OSM_STREET_TILE, {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: '&copy; OpenStreetMap contributors',
     });
 
-    voyagerLayer.on('tileerror', () => {
-      if (switchedToOsmFallback || !mapRef.current) return;
-      switchedToOsmFallback = true;
-      if (activeTileLayerRef.current === voyagerLayer) {
-        mapRef.current.removeLayer(voyagerLayer);
+    osmLayer.on('tileerror', () => {
+      if (switchedToFallback || !mapRef.current) return;
+      switchedToFallback = true;
+      if (activeTileLayerRef.current === osmLayer) {
+        mapRef.current.removeLayer(osmLayer);
       }
-      const osmLayer = L.tileLayer(STREET_TILE_FALLBACK, {
+      const cartoLayer = L.tileLayer(CARTO_FALLBACK_TILE, {
+        subdomains: 'abcd',
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap',
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
       });
-      osmLayer.addTo(mapRef.current);
-      activeTileLayerRef.current = osmLayer;
+      cartoLayer.addTo(mapRef.current);
+      activeTileLayerRef.current = cartoLayer;
     });
 
-    voyagerLayer.addTo(map);
-    activeTileLayerRef.current = voyagerLayer;
+    osmLayer.addTo(map);
+    activeTileLayerRef.current = osmLayer;
   }, []);
 
   const triggerGpsLocate = useCallback((silentFallback = false) => {
@@ -234,7 +262,7 @@ export function SuppermartMapPicker({
     );
   }, []);
 
-  // Initialize zero-API-key Leaflet map immediately centered on saved coords or Erbil (36.1911, 44.0092)
+  // Initialize free zero-API-key OpenStreetMap Leaflet map immediately centered on Erbil (36.1911, 44.0092)
   useEffect(() => {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
@@ -253,13 +281,12 @@ export function SuppermartMapPicker({
     applyTileLayer('street');
 
     const marker = L.marker([initial.lat, initial.lng], {
-      icon: buildSuppermartDivIcon(resolvedLogoSrc),
+      icon: buildSuppermartTeardropIcon(resolvedLogoSrc),
       draggable: true,
       zIndexOffset: 500,
     }).addTo(map);
     markerRef.current = marker;
 
-    // Dragging the Suppermart marker directly
     marker.on('dragstart', () => {
       isMarkerDraggingRef.current = true;
     });
@@ -284,7 +311,6 @@ export function SuppermartMapPicker({
       map.panTo([next.lat, next.lng], { animate: true });
     });
 
-    // Dragging/panning the map keeps the Suppermart marker centered on the crosshair
     map.on('move', () => {
       if (isMarkerDraggingRef.current) return;
       const c = map.getCenter();
@@ -307,7 +333,6 @@ export function SuppermartMapPicker({
       onChangeRef.current(next);
     });
 
-    // Tapping anywhere on the map moves the Suppermart pin and glides smoothly to that house
     map.on('click', (e: L.LeafletMouseEvent) => {
       const next: GpsCoordinates = {
         lat: Number(e.latlng.lat.toFixed(6)),
@@ -322,12 +347,10 @@ export function SuppermartMapPicker({
       });
     });
 
-    // Ensure Leaflet calculates full dimensions cleanly after layout paint
     const resizeTimer = window.setTimeout(() => {
       map.invalidateSize();
     }, 150);
 
-    // Auto-center on GPS if available (never blocks Erbil default map)
     if (autoLocateOnMount && !valueRef.current && !autoLocateAttemptedRef.current) {
       autoLocateAttemptedRef.current = true;
       triggerGpsLocate(true);
@@ -366,11 +389,72 @@ export function SuppermartMapPicker({
     }
   }, [value]);
 
+  const handleSearchArea = async () => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) return;
+    setSearching(true);
+    setSearchNotFound(false);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+        `${trimmed} Erbil Iraq`
+      )}&limit=5`;
+      const res = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        setSearchResults([]);
+        setSearchNotFound(true);
+        return;
+      }
+      const data = (await res.json()) as NominatimResult[];
+      const validResults = Array.isArray(data)
+        ? data.filter(
+            (item) =>
+              item &&
+              Number.isFinite(Number(item.lat)) &&
+              Number.isFinite(Number(item.lon))
+          )
+        : [];
+      setSearchResults(validResults);
+      setSearchNotFound(validResults.length === 0);
+    } catch {
+      setSearchResults([]);
+      setSearchNotFound(true);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleSelectSearchResult = (item: NominatimResult) => {
+    const lat = Number(Number(item.lat).toFixed(6));
+    const lng = Number(Number(item.lon).toFixed(6));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const next: GpsCoordinates = { lat, lng };
+    setLiveCoords(next);
+    onChangeRef.current(next);
+    setSearchResults([]);
+    setSearchNotFound(false);
+    setSearchQuery(item.display_name.split(',')[0] || searchQuery);
+    if (markerRef.current) {
+      markerRef.current.setLatLng([lat, lng]);
+    }
+    if (mapRef.current) {
+      mapRef.current.flyTo([lat, lng], 16, {
+        animate: true,
+        duration: 0.65,
+      });
+    }
+  };
+
   const handleZoom = (delta: number) => {
     const map = mapRef.current;
     if (!map) return;
     map.setZoom(Math.max(11, Math.min(19, map.getZoom() + delta)));
   };
+
+  const wazeUrl = `https://waze.com/ul?ll=${liveCoords.lat},${liveCoords.lng}&navigate=yes`;
 
   return (
     <div data-testid="suppermart-map-picker" className="space-y-2.5">
@@ -403,7 +487,94 @@ export function SuppermartMapPicker({
         </span>
       </button>
 
-      {/* Amber Fallback Helper Banner When GPS Is Unavailable / Blocked / Timed Out */}
+      {/* Free OpenStreetMap Nominatim Neighborhood / Street Search Bar */}
+      <div className="relative">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              data-testid="map-picker-search-input"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchNotFound(false);
+                if (!e.target.value.trim()) setSearchResults([]);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleSearchArea();
+                }
+              }}
+              placeholder={t.searchPlaceholder}
+              className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white ps-9 pe-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#059669] focus:outline-none sm:text-sm"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchNotFound(false);
+                }}
+                className="absolute end-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="map-picker-search-btn"
+            disabled={searching || searchQuery.trim().length < 2}
+            onClick={() => void handleSearchArea()}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-bold text-white transition-colors hover:bg-slate-800 active:scale-95 disabled:opacity-50"
+          >
+            {searching ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <span>{t.searchBtn}</span>
+            )}
+          </button>
+        </div>
+
+        {/* Search Results Dropdown */}
+        {searchResults.length > 0 && (
+          <ul
+            data-testid="map-picker-search-results"
+            className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg divide-y divide-slate-100"
+          >
+            {searchResults.map((item) => (
+              <li key={item.place_id}>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSearchResult(item)}
+                  className="flex w-full items-start gap-2 px-3 py-2.5 text-start text-xs text-slate-800 transition-colors hover:bg-emerald-50"
+                >
+                  <MapPin
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]"
+                    aria-hidden="true"
+                  />
+                  <span className="line-clamp-2 leading-snug">{item.display_name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {searchNotFound && (
+          <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+            {t.noSearchResults}
+          </p>
+        )}
+      </div>
+
+      {/* Amber Fallback Helper Banner When GPS Is Off / Blocked / Timed Out */}
       {gpsState === 'fallback' && (
         <div
           role="status"
@@ -418,11 +589,11 @@ export function SuppermartMapPicker({
         </div>
       )}
 
-      {/* Interactive Zero-API-Key Leaflet Map Canvas */}
+      {/* Interactive Zero-API-Key OpenStreetMap + Satellite Leaflet Canvas */}
       <div className="relative z-0 h-64 w-full overflow-hidden rounded-2xl border-2 border-slate-200 bg-slate-100 shadow-xs sm:h-72">
         <div ref={containerRef} className="h-full w-full" />
 
-        {/* Top-Start Layer Toggle: Street Map / Satellite */}
+        {/* Top-Start Layer Toggle: Street / Satellite */}
         <div
           role="group"
           aria-label="Map layer"
@@ -518,9 +689,21 @@ export function SuppermartMapPicker({
         </div>
       </div>
 
-      <p className="text-[11px] font-medium text-slate-500 sm:hidden">
-        {t.dragHint}
-      </p>
+      {/* Footer Hint + Open in Waze Helper Link */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-medium text-slate-500">{t.dragHint}</p>
+        <a
+          href={wazeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="map-picker-waze-link"
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-bold text-sky-800 transition-colors hover:bg-sky-100"
+        >
+          <Navigation className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>{t.openInWaze}</span>
+          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </a>
+      </div>
     </div>
   );
 }

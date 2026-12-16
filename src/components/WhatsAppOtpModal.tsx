@@ -55,17 +55,12 @@ interface StoredOtpRecord {
   attempts: number;
 }
 
-function getOtpSessionKey(phoneE164: string): string {
-  return `suppermart_whatsapp_otp_${phoneE164}`;
-}
+const SESSION_OTP_KEY = 'suppermart_pending_otp';
 
 function writeSessionOtp(record: StoredOtpRecord): void {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.setItem(
-        getOtpSessionKey(record.phone),
-        JSON.stringify(record)
-      );
+      window.sessionStorage.setItem(SESSION_OTP_KEY, JSON.stringify(record));
     }
   } catch {
     // ignore storage errors
@@ -75,13 +70,13 @@ function writeSessionOtp(record: StoredOtpRecord): void {
 function readSessionOtp(phoneE164: string): StoredOtpRecord | null {
   try {
     if (typeof window === 'undefined' || !window.sessionStorage) return null;
-    const raw = window.sessionStorage.getItem(getOtpSessionKey(phoneE164));
+    const raw = window.sessionStorage.getItem(SESSION_OTP_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredOtpRecord>;
     if (
       parsed &&
+      parsed.phone === phoneE164 &&
       typeof parsed.code === 'string' &&
-      typeof parsed.phone === 'string' &&
       typeof parsed.expiresAt === 'number'
     ) {
       return {
@@ -97,10 +92,10 @@ function readSessionOtp(phoneE164: string): StoredOtpRecord | null {
   return null;
 }
 
-function clearSessionOtp(phoneE164: string): void {
+function clearSessionOtp(): void {
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      window.sessionStorage.removeItem(getOtpSessionKey(phoneE164));
+      window.sessionStorage.removeItem(SESSION_OTP_KEY);
     }
   } catch {
     // ignore storage errors
@@ -114,8 +109,8 @@ const COPY = {
     sending: 'ناردنی کۆدی پشتڕاستکردنەوە...',
     sentViaApiBadge: 'کۆدەکە لە ڕێگەی واتسئاپەوە نێردرا',
     fallbackBody:
-      'ناردنی خۆکار لەم پێشبینینەدا چالاک نییە — ئەم کۆدە بەکاربهێنە بۆ تاقیکردنەوە و پشتڕاستکردنەوە:',
-    testCodeLabel: 'کۆدی تاقیکردنەوە (Test Code):',
+      'ناردنی خۆکار لەم دۆخەدا چالاک نییە — ئەم کۆدە ٤ ژمارەییە بنووسە بۆ پشتڕاستکردنەوە و پاشەکەوتکردن:',
+    codeLabel: 'کۆد (Code):',
     connectViaWhatsapp: 'بەستنەوە لە ڕێگەی واتسئاپ',
     enterCodeLabel: 'کۆدی ٤ ژمارەیی بنووسە',
     verifyAndSave: 'پشتڕاستکردنەوە و پاشەکەوتکردن',
@@ -136,8 +131,8 @@ const COPY = {
     sending: 'جاري إرسال رمز التحقق...',
     sentViaApiBadge: 'تم إرسال الرمز عبر واتساب',
     fallbackBody:
-      'الإرسال التلقائي غير مفعل في وضع المعاينة — استخدم رمز الاختبار هذا لإكمال التوثيق:',
-    testCodeLabel: 'رمز الاختبار (Test Code):',
+      'الإرسال التلقائي غير مفعل في هذا الوضع — أدخل رمز التحقق هذا لإكمال التوثيق والحفظ:',
+    codeLabel: 'الرمز (Code):',
     connectViaWhatsapp: 'الربط عبر واتساب',
     enterCodeLabel: 'أدخل الرمز المكون من ٤ أرقام',
     verifyAndSave: 'تأكيد وحفظ الملف الشخصي',
@@ -158,8 +153,8 @@ const COPY = {
     sending: 'Sending verification code...',
     sentViaApiBadge: 'Verification code sent to your WhatsApp',
     fallbackBody:
-      'Live WhatsApp API is not active in preview mode — enter this code below to verify and save:',
-    testCodeLabel: 'Test Code:',
+      'Direct WhatsApp delivery is unavailable right now — enter this 4-digit code below to verify and save:',
+    codeLabel: 'Code:',
     connectViaWhatsapp: 'Connect via WhatsApp',
     enterCodeLabel: 'Enter 4-digit code',
     verifyAndSave: 'Verify & Save Profile',
@@ -191,6 +186,7 @@ export function WhatsAppOtpModal({
   const [sentViaApi, setSentViaApi] = useState<boolean | null>(null);
   const [fallbackLink, setFallbackLink] = useState('');
   const [fallbackCode, setFallbackCode] = useState('');
+  const [debugError, setDebugError] = useState<string | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -204,6 +200,7 @@ export function WhatsAppOtpModal({
     if (!phoneE164) return;
     setSending(true);
     setErrorMsg(null);
+    setDebugError(null);
     setDigits(['', '', '', '']);
 
     const code = generateFourDigitOtp();
@@ -233,7 +230,7 @@ export function WhatsAppOtpModal({
         });
       }
     } catch {
-      // sessionStorage & localOtpRef remain authoritative fallback
+      // sessionStorage (suppermart_pending_otp) remains authoritative fallback
     }
 
     const defaultFallbackLink = buildWhatsAppOtpFallbackLink(
@@ -244,7 +241,7 @@ export function WhatsAppOtpModal({
     );
 
     try {
-      const resp = await fetch('/.netlify/functions/send-whatsapp-otp', {
+      const res = await fetch('/.netlify/functions/send-whatsapp-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -255,15 +252,21 @@ export function WhatsAppOtpModal({
         }),
       });
 
-      if (resp.ok) {
-        const data = (await resp.json()) as {
+      const isJson = res.headers.get('content-type')?.includes('application/json') ?? false;
+
+      if (res.ok && isJson) {
+        const data = (await res.json()) as {
           sentViaApi?: boolean;
+          debugError?: string;
+          reason?: string;
           fallbackLink?: string;
         };
+
         if (data.sentViaApi === true) {
           setSentViaApi(true);
           setFallbackLink('');
           setFallbackCode('');
+          setDebugError(null);
         } else {
           setSentViaApi(false);
           setFallbackLink(
@@ -273,16 +276,29 @@ export function WhatsAppOtpModal({
               : defaultFallbackLink
           );
           setFallbackCode(code);
+          const detail =
+            (typeof data.debugError === 'string' && data.debugError.trim()) ||
+            (typeof data.reason === 'string' && data.reason.trim()) ||
+            null;
+          setDebugError(detail);
         }
       } else {
         setSentViaApi(false);
         setFallbackLink(defaultFallbackLink);
         setFallbackCode(code);
+        setDebugError(
+          res.ok
+            ? 'Preview endpoint returned non-JSON response.'
+            : `Function endpoint returned HTTP ${res.status}.`
+        );
       }
-    } catch {
+    } catch (err) {
       setSentViaApi(false);
       setFallbackLink(defaultFallbackLink);
       setFallbackCode(code);
+      setDebugError(
+        err instanceof Error ? err.message : 'Unable to reach OTP endpoint.'
+      );
     } finally {
       setSending(false);
       setCooldownSec(OTP_RESEND_COOLDOWN_SEC);
@@ -297,6 +313,7 @@ export function WhatsAppOtpModal({
     if (!open) {
       setDigits(['', '', '', '']);
       setErrorMsg(null);
+      setDebugError(null);
       setSentViaApi(null);
       setFallbackCode('');
       setFallbackLink('');
@@ -470,7 +487,7 @@ export function WhatsAppOtpModal({
       }
 
       // Code matches! Clean up sessionStorage and Firestore doc (best-effort)
-      clearSessionOtp(phoneE164);
+      clearSessionOtp();
       try {
         if (hasRemoteDoc && auth.currentUser) {
           void deleteDoc(otpRef).catch(() => undefined);
@@ -565,9 +582,19 @@ export function WhatsAppOtpModal({
                 </p>
               </div>
 
+              {debugError && (
+                <p
+                  dir="ltr"
+                  data-testid="whatsapp-otp-debug-error"
+                  className="rounded-lg border border-amber-200 bg-amber-100/70 px-2.5 py-1.5 font-mono text-[11px] break-words text-amber-900"
+                >
+                  {debugError}
+                </p>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-white px-3 py-2">
                 <span className="text-xs font-bold text-amber-900">
-                  {t.testCodeLabel}
+                  {t.codeLabel}
                 </span>
                 <span
                   dir="ltr"
