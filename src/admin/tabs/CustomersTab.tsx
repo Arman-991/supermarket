@@ -8,7 +8,9 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  Phone,
   Search,
+  ShieldCheck,
   Sparkles,
   Users,
   Wallet,
@@ -36,6 +38,7 @@ import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
   blockPhoneAdmin,
   unblockPhoneAdmin,
+  verifyCustomerAdmin,
   type AdminActor,
 } from '../services/adminFirestoreService';
 
@@ -80,6 +83,15 @@ const CUSTOMER_TAB_COPY = {
     expiresInDays: '{days} ڕۆژی ماوە',
     expiringAmount: 'نزیکە لە بەسەرچوون',
     nudgeLangLabel: 'زمانی نامە:',
+    filterPendingVerify: 'پشتڕاستکردنەوەی یەکەمجار',
+    verifyQueueTitle: 'لیستی پشتڕاستکردنەوەی کڕیارە نوێیەکان',
+    verifyQueueSubtitle: 'بە یەک کرتە پەیوەندی یان واتساپ بنێرە و کڕیارەکە وەک پشتڕاستکراو تۆمار بکە.',
+    callBtn: 'پەیوەندی',
+    whatsappBtn: 'واتساپ',
+    markVerifiedBtn: 'پشتڕاستکراو ✓',
+    verifiedBadge: 'پشتڕاستکراو ✓',
+    pendingBadge: 'چاوەڕوانی پشتڕاستکردنەوە',
+    hasWhatsappTag: 'واتساپی هەیە',
   },
   ar: {
     downloadExcel: 'تحميل بيانات العملاء (Excel .xlsx)',
@@ -110,6 +122,15 @@ const CUSTOMER_TAB_COPY = {
     expiresInDays: 'ينتهي خلال {days} أيام',
     expiringAmount: 'ينتهي قريباً',
     nudgeLangLabel: 'لغة الرسالة:',
+    filterPendingVerify: 'التحقق لأول مرة',
+    verifyQueueTitle: 'قائمة التحقق من العملاء الجدد',
+    verifyQueueSubtitle: 'اتصل أو راسل العميل عبر واتساب بضغطة واحدة ثم اضغط تم التحقق.',
+    callBtn: 'اتصال',
+    whatsappBtn: 'واتساب',
+    markVerifiedBtn: 'تم التحقق ✓',
+    verifiedBadge: 'موثّق ✓',
+    pendingBadge: 'بانتظار التحقق',
+    hasWhatsappTag: 'لديه واتساب',
   },
   en: {
     downloadExcel: 'Download Customers Excel (.xlsx)',
@@ -140,6 +161,15 @@ const CUSTOMER_TAB_COPY = {
     expiresInDays: '{days}d left',
     expiringAmount: 'Expiring soon',
     nudgeLangLabel: 'Nudge language:',
+    filterPendingVerify: 'Pending Verification',
+    verifyQueueTitle: 'First-Time Customer Verification Queue',
+    verifyQueueSubtitle: 'New registrations flow here directly (no OTP). Call or WhatsApp in 1 tap, then mark verified.',
+    callBtn: 'Call',
+    whatsappBtn: 'WhatsApp',
+    markVerifiedBtn: 'Mark Verified ✓',
+    verifiedBadge: 'Verified ✓',
+    pendingBadge: 'Pending Verification',
+    hasWhatsappTag: 'WhatsApp',
   },
 } as const;
 
@@ -154,11 +184,14 @@ export function CustomersTab({
   onRefresh,
 }: CustomersTabProps) {
   const [search, setSearch] = useState('');
-  const [segmentFilter, setSegmentFilter] = useState<'all' | 'expiring_7d' | 'vip' | 'founding500'>('all');
+  const [segmentFilter, setSegmentFilter] = useState<
+    'all' | 'pending_verify' | 'expiring_7d' | 'vip' | 'founding500'
+  >('all');
   const [nudgeLang, setNudgeLang] = useState<Language>(language);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [blockReason, setBlockReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [verifyingUid, setVerifyingUid] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -195,6 +228,18 @@ export function CustomersTab({
     return map;
   }, [users]);
 
+  const pendingVerificationQueue = useMemo(() => {
+    return users
+      .filter(
+        (u) =>
+          u.verificationStatus !== 'verified' &&
+          !u.isVerified &&
+          !u.whatsappVerified &&
+          Boolean((u.phoneNormalized || u.phoneDisplay || u.phone || '').trim())
+      )
+      .sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0));
+  }, [users]);
+
   const segmentCounts = useMemo(() => {
     let expiring7d = 0;
     let vip = 0;
@@ -206,8 +251,34 @@ export function CustomersTab({
       if (c.status.tier === 'gold' || c.status.tier === 'platinum') vip += 1;
       if (c.status.isFoundingMember) founding500 += 1;
     }
-    return { expiring7d, vip, founding500 };
-  }, [clubByUid, users]);
+    return {
+      pendingVerify: pendingVerificationQueue.length,
+      expiring7d,
+      vip,
+      founding500,
+    };
+  }, [clubByUid, pendingVerificationQueue.length, users]);
+
+  const handleMarkCustomerVerified = async (user: UserProfile) => {
+    if (verifyingUid) return;
+    setVerifyingUid(user.uid);
+    try {
+      await verifyCustomerAdmin(actor, user);
+      await onRefresh();
+      setSelectedUser((prev) =>
+        prev && prev.uid === user.uid
+          ? {
+              ...prev,
+              verificationStatus: 'verified',
+              isVerified: true,
+              whatsappVerified: true,
+            }
+          : prev
+      );
+    } finally {
+      setVerifyingUid(null);
+    }
+  };
 
   const expiringUsersQueue = useMemo(() => {
     return users
@@ -244,6 +315,12 @@ export function CustomersTab({
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
       const club = clubByUid.get(u.uid);
+      if (
+        segmentFilter === 'pending_verify' &&
+        (u.verificationStatus === 'verified' || u.isVerified || u.whatsappVerified)
+      ) {
+        return false;
+      }
       if (segmentFilter === 'expiring_7d' && !(club && club.wallet.expiringWithin7DaysIqd > 0)) {
         return false;
       }
@@ -391,6 +468,11 @@ export function CustomersTab({
             [
               { id: 'all', label: copy.filterAll, count: users.length },
               {
+                id: 'pending_verify',
+                label: copy.filterPendingVerify,
+                count: segmentCounts.pendingVerify,
+              },
+              {
                 id: 'expiring_7d',
                 label: copy.filterExpiring7d,
                 count: segmentCounts.expiring7d,
@@ -416,11 +498,14 @@ export function CustomersTab({
                     ? tab.id === 'expiring_7d'
                       ? 'border-amber-500 bg-amber-500 text-slate-950'
                       : 'border-[#15803D] bg-[#15803D] text-white'
-                    : tab.id === 'expiring_7d' && tab.count > 0
-                      ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                      : 'border-[#D4DAD2] bg-white text-[#3F4841] hover:bg-[#F3F5F2]'
+                    : tab.id === 'pending_verify' && tab.count > 0
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                      : tab.id === 'expiring_7d' && tab.count > 0
+                        ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        : 'border-[#D4DAD2] bg-white text-[#3F4841] hover:bg-[#F3F5F2]'
                 }`}
               >
+                {tab.id === 'pending_verify' && <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
                 {tab.id === 'expiring_7d' && <Clock className="h-3.5 w-3.5" aria-hidden="true" />}
                 {tab.id === 'vip' && <Crown className="h-3.5 w-3.5" aria-hidden="true" />}
                 {tab.id === 'founding500' && <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -456,6 +541,119 @@ export function CustomersTab({
           />
         </div>
       </div>
+
+      {/* First-Time Customer Verification Queue (Direct Registration — Call / WhatsApp / Mark Verified) */}
+      {(segmentFilter === 'pending_verify' || pendingVerificationQueue.length > 0) && (
+        <section
+          data-testid="first-time-verification-queue"
+          className="space-y-3 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/75 to-white p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-sm font-extrabold text-emerald-950">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                <span>
+                  {copy.verifyQueueTitle} ({pendingVerificationQueue.length})
+                </span>
+              </h2>
+              <p className="mt-0.5 text-xs text-emerald-900/80">
+                {copy.verifyQueueSubtitle}
+              </p>
+            </div>
+          </div>
+
+          {pendingVerificationQueue.length === 0 ? (
+            <p className="rounded-xl border border-emerald-200/70 bg-white px-3.5 py-3 text-xs font-medium text-[#566058]">
+              {t.common.empty}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {pendingVerificationQueue
+                .slice(0, segmentFilter === 'pending_verify' ? 50 : 8)
+                .map((u) => {
+                  const phoneDigits = (u.phoneNormalized || u.phoneDisplay || u.phone || '').replace(/\D/g, '');
+                  const coords = u.location ?? u.gps ?? null;
+                  const neighborhood = (u.neighborhoodNote || u.addressText || '').trim() || 'Erbil';
+                  const isVerifying = verifyingUid === u.uid;
+                  return (
+                    <div
+                      key={`verify-${u.uid}`}
+                      data-testid={`pending-customer-card-${u.uid}`}
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-emerald-200 bg-white p-3.5 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-extrabold text-[#141A15]">
+                              {u.fullName || u.name || '—'}
+                            </p>
+                            {u.whatsappEnabled !== false && (
+                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                                {copy.hasWhatsappTag}
+                              </span>
+                            )}
+                          </div>
+                          <p dir="ltr" className="mt-0.5 font-mono text-xs font-semibold text-slate-700 tabular-nums text-start">
+                            {u.phoneDisplay || u.phone || u.phoneNormalized}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {neighborhood}
+                          </p>
+                        </div>
+                        {coords && (
+                          <a
+                            href={`https://maps.google.com/?q=${coords.lat},${coords.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#15803D] hover:bg-emerald-100"
+                          >
+                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{copy.openMap}</span>
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {phoneDigits && (
+                          <a
+                            href={`tel:+${phoneDigits}`}
+                            data-testid={`verify-call-btn-${u.uid}`}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                          >
+                            <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{copy.callBtn}</span>
+                          </a>
+                        )}
+                        {phoneDigits && (
+                          <a
+                            href={`https://wa.me/${phoneDigits}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`verify-whatsapp-btn-${u.uid}`}
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{copy.whatsappBtn}</span>
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          data-testid={`mark-verified-btn-${u.uid}`}
+                          disabled={isVerifying}
+                          onClick={() => void handleMarkCustomerVerified(u)}
+                          className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white transition hover:bg-[#116430] disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{copy.markVerifiedBtn}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Day 23 Expiry Reminder Queue (WhatsApp Nudges) */}
       {(segmentFilter === 'expiring_7d' || expiringUsersQueue.length > 0) && (
@@ -675,8 +873,14 @@ export function CustomersTab({
                         <span className="rounded-lg bg-[#FEE2E2] px-2.5 py-1 text-[#991B1B]">
                           {t.customers.blockedBadge}
                         </span>
+                      ) : u.verificationStatus === 'verified' || u.isVerified || u.whatsappVerified ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[#15803D]">
+                          {copy.verifiedBadge}
+                        </span>
                       ) : (
-                        <span className="text-[#15663C]">{copy.activeBadge}</span>
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-amber-800">
+                          {copy.pendingBadge}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -829,6 +1033,22 @@ export function CustomersTab({
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 )}
+
+                {selectedUser.verificationStatus !== 'verified' &&
+                  !selectedUser.isVerified &&
+                  !selectedUser.whatsappVerified && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E5E7E4] pt-3">
+                      <button
+                        type="button"
+                        disabled={verifyingUid === selectedUser.uid}
+                        onClick={() => void handleMarkCustomerVerified(selectedUser)}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white hover:bg-[#116430] disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>{copy.markVerifiedBtn}</span>
+                      </button>
+                    </div>
+                  )}
               </div>
 
               {/* Block / Unblock Control */}

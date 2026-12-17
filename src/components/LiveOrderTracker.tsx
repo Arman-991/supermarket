@@ -3,7 +3,6 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-  BellRing,
   ChevronDown,
   ChevronUp,
   Crosshair,
@@ -767,7 +766,7 @@ export function LiveOrderTracker({
                 }`}
               >
                 {distanceStatus.isArrivingSoon ? (
-                  <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Truck className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-200" />
                 )}

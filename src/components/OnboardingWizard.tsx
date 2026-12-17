@@ -37,7 +37,6 @@ import { ERBIL_DEFAULT_COORDS } from '../utils/onboardingLogic';
 import { normalizeIraqiPhone } from '../utils/supermarketLogic';
 import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { SuppermartMapPicker } from './SuppermartMapPicker';
-import { WhatsAppOtpModal } from './WhatsAppOtpModal';
 
 export type OnboardingStep = 'install' | 'profile';
 
@@ -158,14 +157,17 @@ const COPY: Record<
     namePlaceholder: string;
     phoneLabel: string;
     phonePlaceholder: string;
+    hasWhatsAppLabel: string;
     mapLabel: string;
     mapHint: string;
     addressLabel: string;
     addressPlaceholder: string;
     registerAndContinue: string;
+    savingLabel: string;
     errNameRequired: string;
     errPhoneInvalid: string;
     errMapRequired: string;
+    errSaveFailed: string;
     verifiedSuccess: string;
   }
 > = {
@@ -187,7 +189,7 @@ const COPY: Record<
     soonChip: 'بەم زووانە',
     installBtn: 'دابەزاندنی ئەپ بۆ مۆبایل',
     installedBadge: 'ئەپەکە لەسەر مۆبایلەکەت دابەزێنراوە',
-    installHelper: 'بۆ کردنەوەی خێراتر لەسەر شاشەی سەرەکی و ئاگادارکردنەوەی داشکاندن.',
+    installHelper: 'بۆ کردنەوەی خێراتر بە یەک لێدان لەسەر شاشەی سەرەکی مۆبایلەکەت.',
     continueToRegister: 'بەردەوامبە بۆ تۆمارکردن',
     iosModalTitle: 'دابەزاندنی Suppermart لەسەر ئایفۆن و مۆبایل',
     iosStep1: '١. دوگمەی Share (↑) لە خوارەوەی شاشەکەت دابگرە.',
@@ -198,17 +200,20 @@ const COPY: Record<
     backBtn: 'گەڕانەوە',
     nameLabel: 'ناوی تەواو *',
     namePlaceholder: 'بۆ نموونە: ئارمان کوردی',
-    phoneLabel: 'ژمارەی مۆبایل / واتسئەپ (+964) *',
+    phoneLabel: 'ژمارەی مۆبایل (+964) *',
     phonePlaceholder: '0750 123 4567',
+    hasWhatsAppLabel: 'ئەم ژمارەیە واتسئەپی هەیە',
     mapLabel: 'شوێنەکەت لەسەر نەخشە دیاریبکە *',
     mapHint: 'ئەگەر GPS کوژاوەیە، پینی Suppermart ڕاکێشە سەر ماڵەکەت لە هەولێر.',
     addressLabel: 'گەڕەک یان نیشانەی نزیک (ئارەزوومەندانە)',
     addressPlaceholder: 'بۆ نموونە: ئیمپایەر وۆرڵد، شوقەی ٤',
-    registerAndContinue: 'تۆمارکردن و بەردەوامبوون',
+    registerAndContinue: 'پاشەکەوتکردن و چوونەژوورەوە',
+    savingLabel: 'پاشەکەوت دەکرێت...',
     errNameRequired: 'تکایە ناوی تەواوەکەت بنووسە.',
     errPhoneInvalid: 'تکایە ژمارەیەکی دروستی عێراقی بنووسە (بۆ نموونە 07501234567).',
     errMapRequired: 'تکایە شوێنی ماڵەکەت لەسەر نەخشە دیاریبکە.',
-    verifiedSuccess: 'پشتڕاستکرایەوە! دەچیتە ناو بەشەکان...',
+    errSaveFailed: 'هەڵەیەک لە پاشەکەوتکردن ڕوویدا — تکایە دووبارە هەوڵبدەوە.',
+    verifiedSuccess: 'پڕۆفایلەکەت پاشەکەوتکرا! دەچیتە ناو بەشەکان...',
   },
   ar: {
     skipForNow: 'تخطي الآن',
@@ -239,17 +244,20 @@ const COPY: Record<
     backBtn: 'رجوع',
     nameLabel: 'الاسم الكامل *',
     namePlaceholder: 'مثال: سارة كريم',
-    phoneLabel: 'رقم الهاتف / واتساب (+964) *',
+    phoneLabel: 'رقم الهاتف (+964) *',
     phonePlaceholder: '0750 123 4567',
+    hasWhatsAppLabel: 'هذا الرقم لديه واتساب',
     mapLabel: 'حدد موقعك على الخريطة *',
     mapHint: 'إذا كان الـ GPS متوقفاً، حرّك دبوس Suppermart إلى موقع منزلك في أربيل.',
     addressLabel: 'الحي أو أقرب نقطة دالة (اختياري)',
     addressPlaceholder: 'مثال: إمباير وورلد، بناية ٤',
-    registerAndContinue: 'تسجيل والمتابعة',
+    registerAndContinue: 'حفظ والمتابعة',
+    savingLabel: 'جاري الحفظ...',
     errNameRequired: 'يرجى إدخال اسمك الكامل.',
     errPhoneInvalid: 'يرجى إدخال رقم عراقي صحيح (مثال: 07501234567).',
     errMapRequired: 'يرجى تحديد موقعك على الخريطة.',
-    verifiedSuccess: 'تم التوثيق! جاري الدخول إلى الأقسام...',
+    errSaveFailed: 'حدث خطأ أثناء الحفظ — يرجى المحاولة مرة أخرى.',
+    verifiedSuccess: 'تم حفظ ملفك الشخصي! جاري الدخول إلى الأقسام...',
   },
   en: {
     skipForNow: 'Skip for now',
@@ -269,28 +277,31 @@ const COPY: Record<
     soonChip: 'Soon',
     installBtn: 'Install Suppermart on Your Phone',
     installedBadge: 'Suppermart is installed on your phone',
-    installHelper: 'Launch faster from your home screen with instant order alerts.',
+    installHelper: 'Launch faster in one tap right from your home screen.',
     continueToRegister: 'Continue to Register',
     iosModalTitle: 'Install Suppermart on Your Phone',
     iosStep1: '1. Tap the Share (↑) button in your browser toolbar.',
     iosStep2: '2. Tap "Add to Home Screen", then tap Add.',
     iosDone: 'Got it',
     regTitle: 'Complete Quick Registration',
-    regSubtitle: 'Name, Iraqi WhatsApp phone, and map pin are required for fast delivery.',
+    regSubtitle: 'Name, Iraqi phone number, and map pin are required for fast delivery.',
     backBtn: 'Back',
     nameLabel: 'Full Name *',
     namePlaceholder: 'e.g. Arman Kurdi',
-    phoneLabel: 'Iraqi Phone / WhatsApp (+964) *',
+    phoneLabel: 'Iraqi Phone Number (+964) *',
     phonePlaceholder: '0750 123 4567',
+    hasWhatsAppLabel: 'This number has WhatsApp',
     mapLabel: 'Pin Your Location on Map *',
     mapHint: 'GPS off? Drag the Suppermart logo pin manually onto your home in Erbil.',
     addressLabel: 'Neighborhood / Landmark (Optional)',
     addressPlaceholder: 'e.g. Empire World, Building 4',
-    registerAndContinue: 'Register & Continue',
+    registerAndContinue: 'Save & Continue',
+    savingLabel: 'Saving...',
     errNameRequired: 'Please enter your full name.',
     errPhoneInvalid: 'Please enter a valid Iraqi mobile number (e.g. 07501234567).',
     errMapRequired: 'Please pin your delivery location on the map.',
-    verifiedSuccess: 'Verified! Entering Suppermart...',
+    errSaveFailed: 'Could not save right now — please try again.',
+    verifiedSuccess: 'Profile saved! Entering Suppermart...',
   },
 };
 
@@ -315,6 +326,9 @@ export function OnboardingWizard({
   // Step 2 Required Registration Form State
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phoneInput, setPhoneInput] = useState(profile?.phoneDisplay ?? '');
+  const [whatsappEnabled, setWhatsappEnabled] = useState<boolean>(
+    profile?.whatsappEnabled ?? profile?.whatsappOptIn ?? true
+  );
   const [addressText, setAddressText] = useState(profile?.addressText ?? '');
   const [coords, setCoords] = useState<GpsCoordinates>(() => ({
     lat:
@@ -327,9 +341,7 @@ export function OnboardingWizard({
         : ERBIL_DEFAULT_COORDS.lng,
   }));
   const [formError, setFormError] = useState<string | null>(null);
-  const [otpModalOpen, setOtpModalOpen] = useState(false);
-  const [pendingPhoneE164, setPendingPhoneE164] = useState('');
-  const [pendingFormattedPhone, setPendingFormattedPhone] = useState('');
+  const [saving, setSaving] = useState(false);
   const [savingDone, setSavingDone] = useState(false);
 
   const pwaInstall = usePwaInstall();
@@ -374,8 +386,9 @@ export function OnboardingWizard({
     setFormError(null);
   };
 
-  const handleSubmitStep2 = (e: React.FormEvent) => {
+  const handleSubmitStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || savingDone) return;
     setFormError(null);
 
     const trimmedName = fullName.trim();
@@ -396,26 +409,19 @@ export function OnboardingWizard({
     }
 
     const e164 = `+${parsedPhone.phoneNormalized}`;
-    setPendingPhoneE164(e164);
-    setPendingFormattedPhone(parsedPhone.phoneDisplay);
-    setOtpModalOpen(true);
-  };
-
-  const handleOtpVerified = async (result: {
-    phoneE164: string;
-    verifiedAtMs: number;
-  }) => {
-    const parsed = normalizeIraqiPhone(result.phoneE164);
-    const resolvedPhoneInput = parsed.valid
-      ? parsed.phoneDisplay
-      : pendingFormattedPhone || phoneInput.trim();
+    const existingStatus =
+      profile?.verificationStatus === 'verified' || profile?.isVerified
+        ? 'verified'
+        : 'pending';
 
     const payload: ProfileFormInput = {
-      fullName: fullName.trim(),
-      phoneInput: resolvedPhoneInput,
-      whatsappNumber: result.phoneE164,
-      whatsappVerified: true,
-      receiveWhatsappReceipts: true,
+      fullName: trimmedName,
+      phoneInput: parsedPhone.phoneDisplay,
+      whatsappNumber: e164,
+      whatsappEnabled,
+      whatsappVerified: existingStatus === 'verified',
+      receiveWhatsappReceipts: whatsappEnabled,
+      verificationStatus: existingStatus,
       addressText:
         addressText.trim() ||
         `Erbil (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`,
@@ -426,17 +432,23 @@ export function OnboardingWizard({
       referredBy: initialReferralCode || profile?.referredBy || null,
     };
 
-    await onSaveProfile(payload);
-    setOtpModalOpen(false);
-    setSavingDone(true);
+    setSaving(true);
     try {
-      window.sessionStorage.removeItem(ONBOARDING_SKIPPED_SESSION_KEY);
+      await onSaveProfile(payload);
+      setSavingDone(true);
+      try {
+        window.sessionStorage.removeItem(ONBOARDING_SKIPPED_SESSION_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      window.setTimeout(() => {
+        onComplete();
+      }, 320);
     } catch {
-      // ignore storage errors
+      setFormError(c.errSaveFailed);
+    } finally {
+      setSaving(false);
     }
-    window.setTimeout(() => {
-      onComplete();
-    }, 350);
   };
 
   const slideClass =
@@ -781,6 +793,16 @@ export function OnboardingWizard({
                   data-testid="onboarding-phone-input"
                   className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-start font-mono text-sm font-bold text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                 />
+                <label className="mt-1.5 flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-2.5 text-xs font-bold text-emerald-900">
+                  <input
+                    type="checkbox"
+                    data-testid="onboarding-whatsapp-checkbox"
+                    checked={whatsappEnabled}
+                    onChange={(e) => setWhatsappEnabled(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#059669]"
+                  />
+                  <span>{c.hasWhatsAppLabel}</span>
+                </label>
               </div>
 
               {/* Required Zero-API-Key Leaflet Map Pin */}
@@ -851,15 +873,15 @@ export function OnboardingWizard({
                 </div>
               )}
 
-              {/* Primary Register & Verify CTA */}
+              {/* Primary Instant Save & Continue CTA */}
               <button
                 type="submit"
                 data-testid="onboarding-register-submit-btn"
-                disabled={savingDone}
+                disabled={saving || savingDone}
                 className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#059669] px-6 font-display text-sm font-extrabold text-white shadow-lg shadow-emerald-700/30 transition-transform hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{c.registerAndContinue}</span>
+                <span>{saving ? c.savingLabel : c.registerAndContinue}</span>
               </button>
 
               {/* Subtle Session-Only Skip Link */}
@@ -932,17 +954,6 @@ export function OnboardingWizard({
           </div>
         </div>
       )}
-
-      {/* WHATSAPP OTP VERIFICATION MODAL */}
-      <WhatsAppOtpModal
-        open={otpModalOpen}
-        language={language}
-        uid={uid}
-        phoneE164={pendingPhoneE164}
-        formattedPhone={pendingFormattedPhone}
-        onClose={() => setOtpModalOpen(false)}
-        onVerified={handleOtpVerified}
-      />
     </div>
   );
 }

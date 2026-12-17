@@ -6,7 +6,6 @@ import {
   Flame,
   MapPin,
   RefreshCw,
-  Search,
   Sparkles,
   Truck,
   WifiOff,
@@ -300,38 +299,10 @@ export function Home({
       data-testid="grocery-home-page"
       className="w-full space-y-5 pt-2.5 pb-6 sm:space-y-6 sm:pt-4"
     >
-      {/* Clean White Mobile Search + Active Zone Bar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 md:hidden">
-          <Search
-            className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            data-testid="home-search-input"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={copy.searchPlaceholder}
-            aria-label={copy.searchPlaceholder}
-            className="h-11 w-full rounded-2xl border border-slate-200 bg-white ps-10 pe-10 text-sm text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label={t.storefront.clearSearch}
-              className="absolute end-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        {/* Active Delivery Zone Chip */}
-        <div className="flex items-center justify-between gap-2">
-          <div
-            data-testid="home-active-zone-chip"
+      {/* Active Delivery Zone Chip + Clear Filter */}
+      <div className="flex items-center justify-between gap-2">
+        <div
+          data-testid="home-active-zone-chip"
             className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs"
           >
             <MapPin className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
@@ -340,17 +311,16 @@ export function Home({
             </span>
           </div>
 
-          {isFilteredView && (
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-slate-900 px-3 text-xs font-bold text-white active:scale-95"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{copy.clearFilter}</span>
-            </button>
-          )}
-        </div>
+        {isFilteredView && (
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-slate-900 px-3 text-xs font-bold text-white active:scale-95"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{copy.clearFilter}</span>
+          </button>
+        )}
       </div>
 
       {/* Offline / Store Closed Status Banners */}

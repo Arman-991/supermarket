@@ -1,4 +1,4 @@
-import { Bell, CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, PackageCheck, X } from 'lucide-react';
 import type { TranslationDictionary } from '../i18n/translations';
 import { formatOrderAlertText } from '../utils/supermarketLogic';
 
@@ -40,7 +40,7 @@ export function OrderStatusBanner({
     >
       <div className="flex min-w-0 items-start gap-2.5">
         {alert.status === 'Confirmed' ? (
-          <Bell
+          <PackageCheck
             className="mt-0.5 h-4 w-4 shrink-0 text-[#15663C]"
             aria-hidden="true"
           />

@@ -232,42 +232,8 @@ export interface AdminDictionary {
     lowBandwidthDesc: string;
     lowBandwidthOn: string;
     lowBandwidthOff: string;
-    mobilePushTitle: string;
-    mobilePushSubtitle: string;
-    oneSignalAppIdLabel: string;
-    oneSignalApiKeyLabel: string;
-    oneSignalAutoPushLabel: string;
-    oneSignalAutoPushOn: string;
-    oneSignalAutoPushOff: string;
-    oneSignalSaveBtn: string;
-    oneSignalSavedToast: string;
-    oneSignalTestTitle: string;
-    oneSignalTestPlaceholder: string;
-    oneSignalTestHint: string;
-    oneSignalTestBtn: string;
-    oneSignalTestSending: string;
-    oneSignalTestSent: string;
-    oneSignalTestTargetError: string;
-    oneSignalNotConfiguredError: string;
-    oneSignalTestDepartmentLabel: string;
-    oneSignalTestPreviewLabel: string;
-    oneSignalTestLocalBtn: string;
-    oneSignalTestLocalSent: string;
-    oneSignalTestLocalDenied: string;
-    oneSignalTestLocalUnsupported: string;
-    testDeptGrocery: string;
-    testDeptFood: string;
-    testDeptClothes: string;
-    testDeptCosmetics: string;
-    testDeptHome: string;
-    testDeptElectronics: string;
-    testDeptMixed: string;
     showKey: string;
     hideKey: string;
-    pushBackendChecking: string;
-    pushBackendOnline: string;
-    pushBackendOffline: string;
-    pushBackendEnvReady: string;
   };
   reports: {
     title: string;
@@ -553,42 +519,8 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       lowBandwidthDesc: 'When ON, category buttons render instant 0ms inline SVG illustrations without downloading any category photos — ideal for slow mobile data.',
       lowBandwidthOn: 'ON (Instant SVGs Only)',
       lowBandwidthOff: 'OFF (SVGs + Fast Photos)',
-      mobilePushTitle: 'Mobile Push (OneSignal · Median APK)',
-      mobilePushSubtitle: 'Send real Android lock-screen notifications when an order is marked Confirmed or Delivered. Stored privately in adminConfig/onesignal.',
-      oneSignalAppIdLabel: 'OneSignal App ID',
-      oneSignalApiKeyLabel: 'OneSignal REST API Key',
-      oneSignalAutoPushLabel: 'Auto-Push on "Confirmed" & "Delivered"',
-      oneSignalAutoPushOn: 'ON (Auto-Push Active)',
-      oneSignalAutoPushOff: 'OFF (Paused)',
-      oneSignalSaveBtn: 'Save Mobile Push Settings',
-      oneSignalSavedToast: 'Mobile Push settings saved securely.',
-      oneSignalTestTitle: 'Test Delivered Notification',
-      oneSignalTestPlaceholder: 'Customer phone (e.g. 0750 123 4567) or Firebase UID…',
-      oneSignalTestHint: 'Pick any department to preview its Kurdish/Arabic/English wording on this device or send a real OneSignal push.',
-      oneSignalTestBtn: 'Send Mobile Push',
-      oneSignalTestSending: 'Sending…',
-      oneSignalTestSent: 'Test Delivered notification sent successfully!',
-      oneSignalTestTargetError: 'Enter a valid Firebase UID or registered customer phone number.',
-      oneSignalNotConfiguredError: 'Please enter both OneSignal App ID and REST API Key first.',
-      oneSignalTestDepartmentLabel: 'Department to Test',
-      oneSignalTestPreviewLabel: 'Live Notification Preview',
-      oneSignalTestLocalBtn: 'Preview on This Device',
-      oneSignalTestLocalSent: 'Local device notification sent via Service Worker!',
-      oneSignalTestLocalDenied: 'Notification permission is blocked in this browser. Enable notifications in browser settings to preview locally.',
-      oneSignalTestLocalUnsupported: 'Browser notifications are not supported on this device.',
-      testDeptGrocery: 'Grocery',
-      testDeptFood: 'Food & Restaurants',
-      testDeptClothes: 'Clothes',
-      testDeptCosmetics: 'Cosmetics',
-      testDeptHome: 'Home',
-      testDeptElectronics: 'Electronics',
-      testDeptMixed: 'Mixed (Multi-Department)',
       showKey: 'Show key',
       hideKey: 'Hide key',
-      pushBackendChecking: 'Checking push server…',
-      pushBackendOnline: 'Push Server: Online',
-      pushBackendOffline: 'Push Server: Offline',
-      pushBackendEnvReady: 'Server Secrets Ready',
     },
     reports: {
       title: 'Reports & Analytics',
@@ -872,42 +804,8 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       lowBandwidthDesc: 'کاتێک چالاکە، دوگمەی پۆلەکان تەنها وێنەی SVGی خێرا پیشان دەدەن بەبێ دابەزاندنی وێنەی دەرەکی — زۆر گونجاوە بۆ هێڵی لاواز.',
       lowBandwidthOn: 'چالاک (تەنها SVG)',
       lowBandwidthOff: 'ناچالاک (SVG + وێنەی خێرا)',
-      mobilePushTitle: 'ئاگادارکردنەوەی مۆبایل (OneSignal · Median APK)',
-      mobilePushSubtitle: 'ناردنی ئاگادارکردنەوەی ڕاستەقینەی شاشەی قفڵ بۆ کڕیارانی APK کاتێک داواکاری پەسەند دەکرێت یان دەگەیەندرێت.',
-      oneSignalAppIdLabel: 'ناسنامەی OneSignal App ID',
-      oneSignalApiKeyLabel: 'کلیلی OneSignal REST API Key',
-      oneSignalAutoPushLabel: 'ناردنی خۆکار لەسەر «دڵنیاکرایەوە» و «گەیەندرا»',
-      oneSignalAutoPushOn: 'چالاکە',
-      oneSignalAutoPushOff: 'ڕاگیراوە',
-      oneSignalSaveBtn: 'پاشەکەوتکردنی ڕێکخستنی OneSignal',
-      oneSignalSavedToast: 'ڕێکخستنەکانی ئاگادارکردنەوەی مۆبایل پاشەکەوت کران.',
-      oneSignalTestTitle: 'تاقیکردنەوەی ئاگادارکردنەوەی گەیاندن',
-      oneSignalTestPlaceholder: 'ژمارەی مۆبایلی کڕیار (0750…) یان Firebase UID…',
-      oneSignalTestHint: 'بەشێک هەڵبژێرە بۆ پێشبینینی دەقەکەی لەسەر ئەم ئامێرە یان ناردنی تاقیکاری بۆ کڕیارێک لە OneSignal.',
-      oneSignalTestBtn: 'ناردنی ئاگادارکردنەوەی مۆبایل',
-      oneSignalTestSending: 'ناردن…',
-      oneSignalTestSent: 'ئاگادارکردنەوەی گەیاندنی تاقیکاری بە سەرکەوتوویی نێردرا!',
-      oneSignalTestTargetError: 'تکایە Firebase UID یان ژمارە مۆبایلی کڕیارێکی تۆمارکراو بنووسە.',
-      oneSignalNotConfiguredError: 'تکایە سەرەتا OneSignal App ID و REST API Key بنووسە.',
-      oneSignalTestDepartmentLabel: 'بەشی تاقیکردنەوە',
-      oneSignalTestPreviewLabel: 'پێشبینینی ڕاستەوخۆی نامەکە',
-      oneSignalTestLocalBtn: 'تاقیکردنەوە لەسەر ئەم ئامێرە',
-      oneSignalTestLocalSent: 'ئاگادارکردنەوەکە لە ڕێگەی Service Worker لەسەر ئەم ئامێرە نێردرا!',
-      oneSignalTestLocalDenied: 'ڕێگەپێدانی ئاگادارکردنەوە لەم وێبگەڕەدا ڕاگیراوە. تکایە لە ڕێکخستنی وێبگەڕەکەدا چالاکی بکە.',
-      oneSignalTestLocalUnsupported: 'ئەم ئامێرە پشتگیری ئاگادارکردنەوەی وێبگەڕ ناکات.',
-      testDeptGrocery: 'سوپەرمارکێت',
-      testDeptFood: 'چێشتخانە و خواردن',
-      testDeptClothes: 'جلوبەرگ',
-      testDeptCosmetics: 'جوانکاری',
-      testDeptHome: 'کەلوپەلی ماڵ',
-      testDeptElectronics: 'ئەلیکترۆنیات',
-      testDeptMixed: 'تێکەڵ (چەند بەشێک)',
       showKey: 'پیشاندان',
       hideKey: 'شاردنەوە',
-      pushBackendChecking: 'پشکنینی سێرڤەری ئاگادارکردنەوە…',
-      pushBackendOnline: 'سێرڤەری ئاگادارکردنەوە: چالاکە',
-      pushBackendOffline: 'سێرڤەری ئاگادارکردنەوە: وەستاوە',
-      pushBackendEnvReady: 'کلیلەکانی سێرڤەر ئامادەن',
     },
     reports: {
       title: 'ڕاپۆرت و ئامارەکان',
@@ -1191,42 +1089,8 @@ export const ADMIN_TRANSLATIONS: Record<Language, AdminDictionary> = {
       lowBandwidthDesc: 'عند التفعيل، تعرض أزرار الأقسام رسومات SVG فورية خلال 0ms دون تحميل صور الأقسام — مثالي لشبكات الموبايل البطيئة.',
       lowBandwidthOn: 'مفعّل (SVG فوري فقط)',
       lowBandwidthOff: 'متوقف (SVG + صور سريعة)',
-      mobilePushTitle: 'إشعارات الموبايل (OneSignal · Median APK)',
-      mobilePushSubtitle: 'أرسل إشعارات حقيقية لشاشة قفل أندرويد عند تأكيد الطلب أو توصيله. تُحفظ البيانات بأمان في adminConfig/onesignal.',
-      oneSignalAppIdLabel: 'معرّف OneSignal App ID',
-      oneSignalApiKeyLabel: 'مفتاح OneSignal REST API Key',
-      oneSignalAutoPushLabel: 'الإرسال التلقائي عند «مؤكد» و«تم التوصيل»',
-      oneSignalAutoPushOn: 'مفعّل',
-      oneSignalAutoPushOff: 'متوقف',
-      oneSignalSaveBtn: 'حفظ إعدادات OneSignal',
-      oneSignalSavedToast: 'تم حفظ إعدادات إشعارات الموبايل بأمان.',
-      oneSignalTestTitle: 'اختبار إشعار التوصيل',
-      oneSignalTestPlaceholder: 'رقم هاتف العميل (0750…) أو Firebase UID…',
-      oneSignalTestHint: 'اختر أي قسم لمعاينة صياغة الإشعار على هذا الجهاز أو إرسال إشعار تجريبي حقيقي عبر OneSignal.',
-      oneSignalTestBtn: 'إرسال إشعار الموبايل',
-      oneSignalTestSending: 'جاري الإرسال…',
-      oneSignalTestSent: 'تم إرسال إشعار التوصيل التجريبي بنجاح!',
-      oneSignalTestTargetError: 'أدخل Firebase UID صحيحاً أو رقم هاتف عميل مسجّل.',
-      oneSignalNotConfiguredError: 'يرجى إدخال OneSignal App ID و REST API Key أولاً.',
-      oneSignalTestDepartmentLabel: 'القسم المطلوب اختباره',
-      oneSignalTestPreviewLabel: 'معاينة فورية للإشعار',
-      oneSignalTestLocalBtn: 'معاينة على هذا الجهاز',
-      oneSignalTestLocalSent: 'تم إرسال إشعار المعاينة على هذا الجهاز عبر Service Worker!',
-      oneSignalTestLocalDenied: 'إذن الإشعارات محظور في هذا المتصفح. يرجى تفعيله من إعدادات المتصفح.',
-      oneSignalTestLocalUnsupported: 'إشعارات المتصفح غير مدعومة على هذا الجهاز.',
-      testDeptGrocery: 'سوبرماركت',
-      testDeptFood: 'مطاعم وأطعمة',
-      testDeptClothes: 'ملابس',
-      testDeptCosmetics: 'تجميل',
-      testDeptHome: 'المنزل',
-      testDeptElectronics: 'إلكترونيات',
-      testDeptMixed: 'متنوع (عدة أقسام)',
       showKey: 'إظهار',
       hideKey: 'إخفاء',
-      pushBackendChecking: 'جاري فحص خادم الإشعارات…',
-      pushBackendOnline: 'خادم الإشعارات: متصل',
-      pushBackendOffline: 'خادم الإشعارات: غير متصل',
-      pushBackendEnvReady: 'مفاتيح الخادم جاهزة',
     },
     reports: {
       title: 'التقارير والتحليلات',

@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -22,20 +21,16 @@ import {
   type ActiveOrderAlert,
 } from './components/OrderStatusBanner';
 import { RadialDepartmentHub } from './components/RadialDepartmentHub';
+import { MarketPage } from './pages/MarketPage';
 import { CartProvider, useCartContext } from './context/CartContext';
 import { DEPARTMENT_DEFAULT_IMAGES } from './data/departmentAssets';
 import { useAuthProfile } from './hooks/useAuthProfile';
-import { useBrowserOrderAlerts } from './hooks/useBrowserOrderAlerts';
 import { useCatalog } from './hooks/useCatalog';
 import { useFavorites } from './hooks/useFavorites';
 import { useLanguage } from './hooks/useLanguage';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useOrders } from './hooks/useOrders';
-import { syncMedianPushWithUser } from './lib/medianPush';
 import {
-  attachOneSignalPushToActiveOrders,
-  attachPushSubscriptionToActiveOrders,
-  attachWebPushTokenToActiveOrders,
   claimScratchCardReward,
   fetchAdminRecord,
   fetchCitiesAndZones,
@@ -43,15 +38,11 @@ import {
   fetchUserRewardsSnapshot,
   loadCachedSavedLists,
   recordPendingReferral,
-  saveUserFcmToken,
-  saveUserOneSignalPushState,
   saveUserRetentionPrefs,
   saveUserSavedLists,
-  saveUserWebPushToken,
   type UserRewardsSnapshot,
 } from './services/firestoreService';
 import {
-  buildDepartmentDeliveredMessage,
   filterByDepartment,
   getDepartmentLabel,
   mergeDepartmentConfigs,
@@ -61,11 +52,7 @@ import {
   ONBOARDING_SKIPPED_SESSION_KEY,
   shouldTriggerFirstTimeOnboarding,
 } from './utils/hubBubbleLayout';
-import {
-  getCachedNativeFcmToken,
-  initNativePushNotifications,
-  registerNativeBackButtonHandler,
-} from './utils/nativeApp';
+import { registerNativeBackButtonHandler } from './utils/nativeApp';
 import {
   DEFAULT_CITIES,
   DEFAULT_REWARD_RULES,
@@ -95,61 +82,79 @@ import {
   clearStoredRefCode,
 } from './utils/viralGrowthEngine';
 import { selectPrimaryActiveOrderForTracker } from './utils/deliveryTrackingLogic';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const LiveOrderTracker = lazy(() =>
-  import('./components/LiveOrderTracker').then((m) => ({
-    default: m.LiveOrderTracker,
-  }))
+const LiveOrderTracker = lazyWithRetry(
+  () =>
+    import('./components/LiveOrderTracker').then((m) => ({
+      default: m.LiveOrderTracker,
+    })),
+  'LiveOrderTracker'
 );
-const CartDrawer = lazy(() =>
-  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer }))
+const CartDrawer = lazyWithRetry(
+  () =>
+    import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer })),
+  'CartDrawer'
 );
-const DeliveredThankYouModal = lazy(() =>
-  import('./components/DeliveredThankYouModal').then((m) => ({
-    default: m.DeliveredThankYouModal,
-  }))
+const DeliveredThankYouModal = lazyWithRetry(
+  () =>
+    import('./components/DeliveredThankYouModal').then((m) => ({
+      default: m.DeliveredThankYouModal,
+    })),
+  'DeliveredThankYouModal'
 );
-const OrderCompleteScreen = lazy(() =>
-  import('./components/OrderCompleteScreen').then((m) => ({
-    default: m.OrderCompleteScreen,
-  }))
+const OrderCompleteScreen = lazyWithRetry(
+  () =>
+    import('./components/OrderCompleteScreen').then((m) => ({
+      default: m.OrderCompleteScreen,
+    })),
+  'OrderCompleteScreen'
 );
-const ProductDetailModal = lazy(() =>
-  import('./components/ProductDetailModal').then((m) => ({
-    default: m.ProductDetailModal,
-  }))
+const ProductDetailModal = lazyWithRetry(
+  () =>
+    import('./components/ProductDetailModal').then((m) => ({
+      default: m.ProductDetailModal,
+    })),
+  'ProductDetailModal'
 );
-const MarketPage = lazy(() =>
-  import('./pages/MarketPage').then((m) => ({ default: m.MarketPage }))
+const CategoriesPage = lazyWithRetry(
+  () =>
+    import('./pages/CategoriesPage').then((m) => ({
+      default: m.CategoriesPage,
+    })),
+  'CategoriesPage'
 );
-const CategoriesPage = lazy(() =>
-  import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage }))
+const DepartmentStorefrontPage = lazyWithRetry(
+  () =>
+    import('./pages/DepartmentStorefrontPage').then((m) => ({
+      default: m.DepartmentStorefrontPage,
+    })),
+  'DepartmentStorefrontPage'
 );
-const DepartmentStorefrontPage = lazy(() =>
-  import('./pages/DepartmentStorefrontPage').then((m) => ({
-    default: m.DepartmentStorefrontPage,
-  }))
+const OrdersPage = lazyWithRetry(
+  () =>
+    import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })),
+  'OrdersPage'
 );
-const OrdersPage = lazy(() =>
-  import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage }))
+const ProfilePage = lazyWithRetry(
+  () =>
+    import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+  'ProfilePage'
 );
-const ProfilePage = lazy(() =>
-  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+const QuickShoppingListPage = lazyWithRetry(
+  () =>
+    import('./pages/QuickShoppingListPage').then((m) => ({
+      default: m.QuickShoppingListPage,
+    })),
+  'QuickShoppingListPage'
 );
-const QuickShoppingListPage = lazy(() =>
-  import('./pages/QuickShoppingListPage').then((m) => ({
-    default: m.QuickShoppingListPage,
-  }))
+const OnboardingWizard = lazyWithRetry(
+  () =>
+    import('./components/OnboardingWizard').then((m) => ({
+      default: m.OnboardingWizard,
+    })),
+  'OnboardingWizard'
 );
-const OnboardingWizard = lazy(() =>
-  import('./components/OnboardingWizard').then((m) => ({
-    default: m.OnboardingWizard,
-  }))
-);
-import {
-  initOneSignalWebPush,
-  loginOneSignalUser,
-} from './utils/oneSignalPush';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
 import {
   getDepartmentThemeColor,
@@ -161,7 +166,6 @@ import type {
   AppView,
   CityConfig,
   ClubSettingsConfig,
-  CustomerNotificationItem,
   DepartmentId,
   FlexSettingsConfig,
   Language,
@@ -184,47 +188,12 @@ import {
   computeLifetimeSavings,
   evaluateOrdersForCartClear,
   findUnseenDeliveredOrder,
-  formatOrderAlertText,
 } from './utils/supermarketLogic';
 
 const ACK_ALERTS_STORAGE_KEY = 'suppermart_ack_order_alerts_v1';
 const CLEARED_ORDERS_STORAGE_KEY = 'suppermart_cleared_order_ids_v1';
 const SEEN_DELIVERED_POPUP_KEY = 'seenDeliveredPopupIds';
 const LEGACY_SEEN_DELIVERED_KEY = 'seenDeliveredThankYouIds';
-const NOTIFICATIONS_STORAGE_KEY = 'suppermart_notifications_v1';
-
-function loadNotificationsFromStorage(): CustomerNotificationItem[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw =
-      window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY) ||
-      window.localStorage.getItem('bazar_fresh_notifications_v1');
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is CustomerNotificationItem =>
-        Boolean(item) &&
-        typeof item.id === 'string' &&
-        typeof item.orderId === 'string' &&
-        typeof item.orderNumber === 'string'
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveNotificationsToStorage(items: CustomerNotificationItem[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      NOTIFICATIONS_STORAGE_KEY,
-      JSON.stringify(items.slice(0, 30))
-    );
-  } catch {
-    // ignore storage errors
-  }
-}
 
 function loadStringSetFromStorage(key: string): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -326,7 +295,6 @@ function CustomerAppShell({
   ordersHook,
 }: CustomerAppShellProps) {
   const cart = useCartContext();
-  const browserAlerts = useBrowserOrderAlerts();
   const favorites = useFavorites(
     authProfile.user?.uid ?? null,
     authProfile.profile
@@ -372,14 +340,8 @@ function CustomerAppShell({
   const [orderAlert, setOrderAlert] = useState<ActiveOrderAlert | null>(null);
   const [thankYouModal, setThankYouModal] =
     useState<DeliveredThankYouPayload | null>(null);
-  const [notifications, setNotifications] = useState<CustomerNotificationItem[]>(
-    () => loadNotificationsFromStorage()
-  );
   const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
   const [deptSearchQuery, setDeptSearchQuery] = useState('');
-  const [nativeFcmToken, setNativeFcmToken] = useState<string | null>(() =>
-    getCachedNativeFcmToken()
-  );
   const [rewardRules, setRewardRules] = useState<RewardRulesConfig>(
     DEFAULT_REWARD_RULES
   );
@@ -590,7 +552,6 @@ function CustomerAppShell({
       ...loadStringSetFromStorage(LEGACY_SEEN_DELIVERED_KEY),
     ])
   );
-  const notifiedDeliveredIdsRef = useRef<Set<string>>(new Set());
   const reorderedOrderIdsRef = useRef<Set<string>>(new Set());
   const latestCartItemsRef = useRef(cart.items);
   latestCartItemsRef.current = cart.items;
@@ -600,8 +561,6 @@ function CustomerAppShell({
   latestOrdersLoadingRef.current = ordersHook.loading;
   const latestProfileNameRef = useRef(authProfile.profile?.fullName ?? '');
   latestProfileNameRef.current = authProfile.profile?.fullName ?? '';
-  const latestLanguageRef = useRef(language);
-  latestLanguageRef.current = language;
 
   const { lifetimeSavings, deliveredOrderCount } = useMemo(
     () => computeLifetimeSavings(ordersHook.orders),
@@ -668,222 +627,6 @@ function CustomerAppShell({
     const timer = window.setTimeout(() => setToastMessage(null), 4500);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
-
-  // Listen for Service Worker notification clicks (`OPEN_ORDER_DELIVERED`) to jump straight to Orders
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-      return;
-    }
-    const handleSwMessage = (event: MessageEvent) => {
-      if (event.data && event.data.type === 'OPEN_ORDER_DELIVERED') {
-        setActiveDepartment('grocery');
-        setActiveView('orders');
-      }
-    };
-    navigator.serviceWorker.addEventListener('message', handleSwMessage);
-    return () => {
-      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
-    };
-  }, []);
-
-  // Median.co native APK push integration (safely no-ops in regular web browsers)
-  const medianSyncedUidRef = useRef<string | null>(null);
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    if (!uid) return;
-    const hasProfile = Boolean(authProfile.profile);
-    const syncKey = `${uid}:${hasProfile ? 'profile' : 'anon'}`;
-    if (medianSyncedUidRef.current === syncKey) return;
-    medianSyncedUidRef.current = syncKey;
-
-    void syncMedianPushWithUser(uid, hasProfile).catch(() => undefined);
-  }, [authProfile.user?.uid, authProfile.profile]);
-
-  // OneSignal Web SDK v16: initialize in isolated /push/onesignal/ scope & login with Firebase UID (including anonymous)
-  useEffect(() => {
-    initOneSignalWebPush();
-  }, []);
-
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    if (!uid) return;
-    loginOneSignalUser(uid);
-  }, [authProfile.user?.uid]);
-
-  // Capacitor native Android push notifications (safely no-ops in regular web browsers)
-  useEffect(() => {
-    return initNativePushNotifications((token) => {
-      setNativeFcmToken(token);
-    });
-  }, []);
-
-  const capacitorSyncedTokenRef = useRef<string | null>(null);
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    if (!uid || !authProfile.profile || !nativeFcmToken) return;
-    const syncKey = `${uid}:${nativeFcmToken}`;
-    if (capacitorSyncedTokenRef.current === syncKey) return;
-    capacitorSyncedTokenRef.current = syncKey;
-
-    void saveUserFcmToken(uid, nativeFcmToken).catch(() => undefined);
-  }, [authProfile.user?.uid, authProfile.profile, nativeFcmToken]);
-
-  const syncedWebPushUserRef = useRef<string | null>(null);
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    const token = browserAlerts.webPushToken;
-    if (!uid || !authProfile.profile || !token) return;
-    const syncKey = `${uid}:${token}`;
-    if (syncedWebPushUserRef.current === syncKey) return;
-    syncedWebPushUserRef.current = syncKey;
-
-    void saveUserWebPushToken(uid, token).catch(() => undefined);
-  }, [authProfile.user?.uid, authProfile.profile, browserAlerts.webPushToken]);
-
-  const syncedOneSignalUserRef = useRef<string | null>(null);
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    const pushEnabled = browserAlerts.pushEnabled;
-    const oneSignalSubId = browserAlerts.oneSignalSubscriptionId;
-    if (!uid || !authProfile.profile || (!pushEnabled && !oneSignalSubId)) {
-      return;
-    }
-    const syncKey = `${uid}:${pushEnabled ? '1' : '0'}:${oneSignalSubId || ''}`;
-    if (syncedOneSignalUserRef.current === syncKey) return;
-    syncedOneSignalUserRef.current = syncKey;
-
-    void saveUserOneSignalPushState(uid, {
-      pushEnabled,
-      oneSignalSubscriptionId: oneSignalSubId,
-    }).catch(() => undefined);
-  }, [
-    authProfile.user?.uid,
-    authProfile.profile,
-    browserAlerts.pushEnabled,
-    browserAlerts.oneSignalSubscriptionId,
-  ]);
-
-  // Attach browser Web Push subscription, FCM token & OneSignal subscription ID to the customer's latest active orders
-  // (e.g. if they enable notifications right after placing an order)
-  const syncedOrderPushKeysRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const uid = authProfile.user?.uid;
-    const sub = browserAlerts.pushSubscription;
-    const fcmToken = browserAlerts.webPushToken;
-    const oneSignalEnabled = browserAlerts.pushEnabled;
-    const oneSignalSubId = browserAlerts.oneSignalSubscriptionId;
-    if (
-      !uid ||
-      (!sub && !fcmToken && !oneSignalEnabled && !oneSignalSubId) ||
-      ordersHook.loading ||
-      ordersHook.orders.length === 0
-    ) {
-      return;
-    }
-
-    if (oneSignalEnabled || oneSignalSubId) {
-      const osCandidates = ordersHook.orders.filter((order) => {
-        if (order.userId !== uid) return false;
-        if (
-          order.status !== 'New' &&
-          order.status !== 'Called' &&
-          order.status !== 'Confirmed' &&
-          order.status !== 'Bought' &&
-          order.status !== 'On the Way'
-        ) {
-          return false;
-        }
-        const needsUpdate =
-          Boolean(order.pushEnabled) !== Boolean(oneSignalEnabled || oneSignalSubId) ||
-          (Boolean(oneSignalSubId) && order.oneSignalSubscriptionId !== oneSignalSubId);
-        if (!needsUpdate) return false;
-        const syncKey = `os:${order.id}:${oneSignalEnabled ? '1' : '0'}:${oneSignalSubId || ''}`;
-        return !syncedOrderPushKeysRef.current.has(syncKey);
-      });
-
-      if (osCandidates.length > 0) {
-        for (const order of osCandidates.slice(0, 5)) {
-          syncedOrderPushKeysRef.current.add(
-            `os:${order.id}:${oneSignalEnabled ? '1' : '0'}:${oneSignalSubId || ''}`
-          );
-        }
-        void attachOneSignalPushToActiveOrders(
-          uid,
-          {
-            pushEnabled: oneSignalEnabled,
-            oneSignalSubscriptionId: oneSignalSubId,
-          },
-          osCandidates
-        ).catch(() => undefined);
-      }
-    }
-
-    if (sub) {
-      const subCandidates = ordersHook.orders.filter((order) => {
-        if (order.userId !== uid) return false;
-        if (
-          order.status !== 'New' &&
-          order.status !== 'Called' &&
-          order.status !== 'Confirmed' &&
-          order.status !== 'Bought' &&
-          order.status !== 'On the Way'
-        ) {
-          return false;
-        }
-        if (order.pushSubscription?.endpoint === sub.endpoint) return false;
-        const syncKey = `sub:${order.id}:${sub.endpoint}`;
-        return !syncedOrderPushKeysRef.current.has(syncKey);
-      });
-
-      if (subCandidates.length > 0) {
-        for (const order of subCandidates.slice(0, 5)) {
-          syncedOrderPushKeysRef.current.add(`sub:${order.id}:${sub.endpoint}`);
-        }
-        void attachPushSubscriptionToActiveOrders(
-          uid,
-          sub,
-          subCandidates
-        ).catch(() => undefined);
-      }
-    }
-
-    if (fcmToken) {
-      const tokenCandidates = ordersHook.orders.filter((order) => {
-        if (order.userId !== uid) return false;
-        if (
-          order.status !== 'New' &&
-          order.status !== 'Called' &&
-          order.status !== 'Confirmed' &&
-          order.status !== 'Bought' &&
-          order.status !== 'On the Way'
-        ) {
-          return false;
-        }
-        if (order.customerPushToken === fcmToken) return false;
-        const syncKey = `fcm:${order.id}:${fcmToken}`;
-        return !syncedOrderPushKeysRef.current.has(syncKey);
-      });
-
-      if (tokenCandidates.length > 0) {
-        for (const order of tokenCandidates.slice(0, 5)) {
-          syncedOrderPushKeysRef.current.add(`fcm:${order.id}:${fcmToken}`);
-        }
-        void attachWebPushTokenToActiveOrders(
-          uid,
-          fcmToken,
-          tokenCandidates
-        ).catch(() => undefined);
-      }
-    }
-  }, [
-    authProfile.user?.uid,
-    browserAlerts.oneSignalSubscriptionId,
-    browserAlerts.pushEnabled,
-    browserAlerts.pushSubscription,
-    browserAlerts.webPushToken,
-    ordersHook.loading,
-    ordersHook.orders,
-  ]);
 
   // Capacitor native Android hardware Back button (safely no-ops in regular web browsers)
   const nativeBackStateRef = useRef({
@@ -1022,13 +765,6 @@ function CustomerAppShell({
               status: order.status,
             };
           }
-          if (order.status === 'Confirmed') {
-            browserAlerts.sendBrowserNotification(
-              `${t.orders.statuses.Confirmed} — ${t.brandName}`,
-              formatOrderAlertText(t.orders.confirmedBanner, order.orderNumber),
-              `order-confirmed-${order.id}`
-            );
-          }
         }
       }
     } else {
@@ -1065,14 +801,10 @@ function CustomerAppShell({
       ordersHook.orders.map((o) => [o.id, o.status])
     );
   }, [
-    browserAlerts.sendBrowserNotification,
     cart.clearCart,
     ordersHook.isSubmitting,
     ordersHook.loading,
     ordersHook.orders,
-    t.brandName,
-    t.orders.confirmedBanner,
-    t.orders.statuses.Confirmed,
   ]);
 
   const markDeliveredPopupSeen = useCallback((orderId: string) => {
@@ -1094,7 +826,6 @@ function CustomerAppShell({
 
       const {
         mostRecentUnseen,
-        allUnseenDelivered,
         lifetimeSavings: computedLifetime,
         deliveredOrderCount: computedDeliveredCount,
       } = findUnseenDeliveredOrder(currentOrders, seenPopupIdsRef.current);
@@ -1120,60 +851,8 @@ function CustomerAppShell({
       setThankYouModal((current) =>
         current && current.orderId === payload.orderId ? current : payload
       );
-
-      // Add bell entries for unseen delivered orders if not already recorded
-      setNotifications((prev) => {
-        const existingOrderIds = new Set(prev.map((n) => n.orderId));
-        const additions: CustomerNotificationItem[] = allUnseenDelivered
-          .filter((o) => !existingOrderIds.has(o.id))
-          .map((o) => ({
-            id: `delivered_${o.id}`,
-            orderId: o.id,
-            orderNumber: o.orderNumber,
-            customerName: o.customerName?.trim() || latestProfileNameRef.current,
-            departmentId: o.departmentId || 'grocery',
-            orderSavings: Math.max(0, Math.round(o.totalSavings || 0)),
-            lifetimeSavings: computedLifetime,
-            deliveredOrderCount: computedDeliveredCount,
-            createdAtMs: o.updatedAtMs || Date.now(),
-            read: false,
-          }));
-        if (additions.length === 0) return prev;
-        const merged = [...additions, ...prev].slice(0, 30);
-        saveNotificationsToStorage(merged);
-        return merged;
-      });
-
-      // Fire cross-platform mobile notification safely in the background (once per delivered order)
-      if (!notifiedDeliveredIdsRef.current.has(payload.orderId)) {
-        notifiedDeliveredIdsRef.current.add(payload.orderId);
-        try {
-          const deptMsg = buildDepartmentDeliveredMessage({
-            departmentId: resolvedDeptId,
-            lang: latestLanguageRef.current,
-            orderId: payload.orderNumber,
-            savings: payload.orderSavings,
-          });
-          browserAlerts.sendOrderDeliveredNotification(
-            {
-              orderId: payload.orderNumber,
-              lang: latestLanguageRef.current,
-              departmentId: resolvedDeptId,
-              savings: payload.orderSavings,
-              url: `/?tab=orders&delivered=${encodeURIComponent(payload.orderNumber)}`,
-            },
-            {
-              title: deptMsg.title,
-              body: deptMsg.body,
-              tag: `delivered-${payload.orderId}`,
-            }
-          );
-        } catch {
-          // Never allow notification errors to disrupt the in-app popup
-        }
-      }
     },
-    [browserAlerts.sendOrderDeliveredNotification]
+    []
   );
 
   // Trigger check (1) immediately when orders load & (2) whenever Firestore onSnapshot updates
@@ -1201,39 +880,6 @@ function CustomerAppShell({
     if (!thankYouModal) return;
     markDeliveredPopupSeen(thankYouModal.orderId);
   }, [markDeliveredPopupSeen, thankYouModal]);
-
-  const handleSelectNotification = useCallback(
-    (item: CustomerNotificationItem) => {
-      setNotifications((prev) => {
-        const next = prev.map((entry) =>
-          entry.id === item.id ? { ...entry, read: true } : entry
-        );
-        saveNotificationsToStorage(next);
-        return next;
-      });
-      setThankYouModal({
-        orderId: item.orderId,
-        orderNumber: item.orderNumber,
-        customerName: item.customerName || authProfile.profile?.fullName || '',
-        departmentId: item.departmentId || 'grocery',
-        orderSavings: item.orderSavings,
-        lifetimeSavings: Math.max(item.lifetimeSavings, lifetimeSavings),
-        deliveredOrderCount: Math.max(
-          item.deliveredOrderCount,
-          deliveredOrderCount
-        ),
-      });
-    },
-    [authProfile.profile?.fullName, deliveredOrderCount, lifetimeSavings]
-  );
-
-  const handleMarkAllNotificationsRead = useCallback(() => {
-    setNotifications((prev) => {
-      const next = prev.map((entry) => ({ ...entry, read: true }));
-      saveNotificationsToStorage(next);
-      return next;
-    });
-  }, []);
 
   const handleDismissOrderAlert = useCallback(() => {
     setOrderAlert((current) => {
@@ -1420,27 +1066,11 @@ function CustomerAppShell({
         return;
       }
 
-      const {
-        pushSubscription,
-        webPushToken,
-        oneSignalSubscriptionId,
-        pushEnabled,
-      } = await browserAlerts.ensureSubscriptionOnOrderSubmit();
-
-      // Re-read live lines after async push check, falling back to click-time snapshot
-      const liveAfterAwait = cart.getLiveLines();
-      const orderLines =
-        liveAfterAwait.length > 0 ? liveAfterAwait : linesAtClick;
-
       const created = await ordersHook.placeOrder({
         profile: authProfile.profile,
-        lines: orderLines,
+        lines: linesAtClick,
         settings: catalog.settings,
         departmentId: activeDepartment ?? 'grocery',
-        pushSubscription,
-        customerPushToken: webPushToken,
-        pushEnabled,
-        oneSignalSubscriptionId,
         cityId: authProfile.profile?.cityId,
         zoneId: authProfile.profile?.zoneId,
         deliverySlot: options?.deliverySlot,
@@ -1498,22 +1128,17 @@ function CustomerAppShell({
         setConfirmedOrder(created);
         setIsCartOpen(false);
         setOrderCompleteOrder(created);
-        browserAlerts.sendBrowserNotification(
-          t.confirmation.title,
-          `${created.orderNumber} — ${t.confirmation.callNotice}`,
-          `order-placed-${created.id}`
-        );
       }
     },
     [
       activeDepartment,
       authProfile.profile,
-      browserAlerts,
+      authProfile.user?.uid,
       cart,
       catalog.settings,
+      handleClearPendingUpgrade,
+      language,
       ordersHook,
-      t.confirmation.callNotice,
-      t.confirmation.title,
     ]
   );
 
@@ -1679,8 +1304,6 @@ function CustomerAppShell({
               setActiveView('orders');
             }}
             onResetConfirmation={() => setConfirmedOrder(null)}
-            browserAlertStatus={browserAlerts.status}
-            onToggleBrowserAlerts={browserAlerts.toggleAlerts}
           />
         )}
 
@@ -1805,13 +1428,8 @@ function CustomerAppShell({
           departments={departments}
           cartCount={cart.itemCount}
           cartSubtotal={cart.summary.subtotal}
-          notifications={notifications}
-          browserAlertStatus={browserAlerts.status}
-          onToggleBrowserAlerts={browserAlerts.toggleAlerts}
           onChangeLanguage={setLanguage}
           onOpenCart={handleOpenCart}
-          onSelectNotification={handleSelectNotification}
-          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           onSelectDepartment={handleSelectDepartment}
           onSearchGrocery={handleHubSearchGrocery}
           logoTextUrl={catalog.branding.logoTextUrl}
@@ -1841,26 +1459,18 @@ function CustomerAppShell({
     return (
       <div
         data-testid="customer-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
       >
         <Header
           t={t}
           language={language}
           departmentId={activeDepartment}
-          storeName={catalog.settings.storeName}
           departmentTitle={activeDeptTitle}
-          logoUrl={catalog.settings.logoUrl}
-          logoTextUrl={catalog.branding.logoTextUrl}
-          notifications={notifications}
-          browserAlertStatus={browserAlerts.status}
-          onToggleBrowserAlerts={browserAlerts.toggleAlerts}
           searchQuery={deptSearchQuery}
           onSearchChange={setDeptSearchQuery}
           searchPlaceholder={t.hub.departmentSearchPlaceholder}
           hasActiveOrder={hasActiveOrder}
           onChangeLanguage={setLanguage}
-          onSelectNotification={handleSelectNotification}
-          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           onSelectMarket={() => handleSelectDepartment('grocery')}
           onSelectDeals={handleSelectDeals}
           onSelectOrders={handleSelectOrdersView}
@@ -1946,18 +1556,12 @@ function CustomerAppShell({
   return (
     <div
       data-testid="customer-app-shell"
-      className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+      className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
     >
       <Header
         t={t}
         language={language}
         departmentId="grocery"
-        storeName={catalog.settings.storeName}
-        logoUrl={catalog.settings.logoUrl}
-        logoTextUrl={catalog.branding.logoTextUrl}
-        notifications={notifications}
-        browserAlertStatus={browserAlerts.status}
-        onToggleBrowserAlerts={browserAlerts.toggleAlerts}
         searchQuery={catalog.searchQuery}
         onSearchChange={handleGroceryHeaderSearch}
         searchPlaceholder={t.storefront.searchPlaceholder}
@@ -1965,8 +1569,6 @@ function CustomerAppShell({
         isDealsActive={activeView === 'market' && catalog.selectedSection === 'deals'}
         hasActiveOrder={hasActiveOrder}
         onChangeLanguage={setLanguage}
-        onSelectNotification={handleSelectNotification}
-        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onSelectMarket={handleSelectMarket}
         onSelectDeals={handleSelectDeals}
         onSelectOrders={handleSelectOrdersView}
@@ -2161,8 +1763,6 @@ function CustomerAppShell({
               deliveredOrderCount={deliveredOrderCount}
               scratchCards={rewardsSnapshot.scratchCards}
               onClaimScratchCard={handleClaimScratchCard}
-              browserAlertStatus={browserAlerts.status}
-              onToggleBrowserAlerts={browserAlerts.toggleAlerts}
               orderAlert={orderAlert}
               onDismissOrderAlert={handleDismissOrderAlert}
               onOrderAgain={handleOrderAgain}
@@ -2203,8 +1803,6 @@ function CustomerAppShell({
               streak={rewardsSnapshot.streak}
               cities={cities}
               zones={zones}
-              browserAlertStatus={browserAlerts.status}
-              onToggleBrowserAlerts={browserAlerts.toggleAlerts}
               onSaveProfile={handleSaveProfile}
               onSaveRetentionPrefs={handleSaveRetentionPrefs}
               onUseWalletNextOrder={handleOpenCart}

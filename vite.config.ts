@@ -49,12 +49,10 @@ export default defineConfig(() => {
         'firebase/app',
         'firebase/auth',
         'firebase/firestore',
-        'firebase/messaging',
         'leaflet',
         'xlsx',
         '@capacitor/app',
         '@capacitor/core',
-        '@capacitor/push-notifications',
       ],
     },
     server: {

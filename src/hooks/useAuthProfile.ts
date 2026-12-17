@@ -94,14 +94,17 @@ export function useAuthProfile(
       const normalized = normalizeIraqiPhone(input.phoneInput);
       const cartToSave = currentCart ?? loadCachedCart();
       const sameVerifiedPhone =
-        Boolean(profile?.whatsappVerified) &&
+        Boolean(profile?.verificationStatus === 'verified' || profile?.isVerified || profile?.whatsappVerified) &&
         Boolean(profile?.phoneNormalized) &&
         profile?.phoneNormalized === normalized.phoneNormalized;
-      const resolvedWhatsappVerified =
-        input.whatsappVerified === true || sameVerifiedPhone;
-      const resolvedReceiveWhatsappReceipts =
-        input.receiveWhatsappReceipts ??
-        (resolvedWhatsappVerified ? true : profile?.receiveWhatsappReceipts ?? profile?.whatsappOptIn ?? true);
+      const resolvedVerificationStatus: 'pending' | 'verified' =
+        input.verificationStatus === 'verified' || sameVerifiedPhone
+          ? 'verified'
+          : 'pending';
+      const resolvedWhatsappEnabled =
+        typeof input.whatsappEnabled === 'boolean'
+          ? input.whatsappEnabled
+          : input.receiveWhatsappReceipts ?? profile?.whatsappEnabled ?? profile?.whatsappOptIn ?? true;
 
       const saved = await upsertUserProfile(user?.uid ?? null, {
         name: input.fullName.trim(),
@@ -110,14 +113,16 @@ export function useAuthProfile(
         phoneDisplay: normalized.phoneDisplay,
         phoneNormalized: normalized.phoneNormalized,
         whatsappNumber: input.whatsappNumber?.trim() || normalized.phoneDisplay,
-        whatsappVerified: resolvedWhatsappVerified,
-        whatsappVerifiedAt: resolvedWhatsappVerified
-          ? input.whatsappVerified === true
-            ? Date.now()
-            : profile?.whatsappVerifiedAt ?? Date.now()
-          : null,
-        receiveWhatsappReceipts: resolvedReceiveWhatsappReceipts,
-        whatsappOptIn: resolvedReceiveWhatsappReceipts,
+        whatsappEnabled: resolvedWhatsappEnabled,
+        verificationStatus: resolvedVerificationStatus,
+        isVerified: resolvedVerificationStatus === 'verified',
+        whatsappVerified: resolvedVerificationStatus === 'verified',
+        whatsappVerifiedAt:
+          resolvedVerificationStatus === 'verified'
+            ? profile?.whatsappVerifiedAt ?? Date.now()
+            : null,
+        receiveWhatsappReceipts: resolvedWhatsappEnabled,
+        whatsappOptIn: resolvedWhatsappEnabled,
         addressText: input.addressText.trim() || input.neighborhoodNote?.trim() || 'Erbil',
         neighborhoodNote: (input.neighborhoodNote ?? input.addressText ?? '').trim(),
         buildingNotes: input.buildingNotes.trim(),

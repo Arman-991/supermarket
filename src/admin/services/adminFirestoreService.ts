@@ -77,9 +77,6 @@ import {
   normalizeDriverPin,
   normalizeDriverRateConfig,
 } from '../../utils/driverMetrics';
-import { sanitizePushSubscription } from '../../utils/webPushSubscription';
-import { sanitizeWebPushToken } from '../../utils/fcmWebPush';
-import { sanitizeOneSignalSubscriptionId } from '../../utils/oneSignalPush';
 import {
   cartOverlapsOrder,
   findMissingDefaultCategories,
@@ -247,21 +244,6 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     d.customerLanguage === 'en'
       ? { customerLanguage: d.customerLanguage }
       : {}),
-    ...(sanitizeWebPushToken(d.customerFcmToken)
-      ? { customerFcmToken: sanitizeWebPushToken(d.customerFcmToken) || undefined }
-      : {}),
-    ...(sanitizeWebPushToken(d.customerPushToken)
-      ? { customerPushToken: sanitizeWebPushToken(d.customerPushToken) || undefined }
-      : {}),
-    ...(sanitizePushSubscription(d.pushSubscription)
-      ? { pushSubscription: sanitizePushSubscription(d.pushSubscription) }
-      : {}),
-    pushEnabled: Boolean(
-      d.pushEnabled || sanitizeOneSignalSubscriptionId(d.oneSignalSubscriptionId)
-    ),
-    oneSignalSubscriptionId: sanitizeOneSignalSubscriptionId(
-      d.oneSignalSubscriptionId
-    ),
     ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId } : {}),
     ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId } : {}),
     ...(typeof d.deliverySlot === 'string' ? { deliverySlot: d.deliverySlot as DeliverySlotOption } : {}),
@@ -1705,18 +1687,23 @@ export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
             ? Math.max(0, Math.round(d.totalSavingsIqd))
             : 0,
         onboardingCompleted: Boolean(d.onboardingCompleted),
-        onesignalExternalId:
-          typeof d.onesignalExternalId === 'string'
-            ? d.onesignalExternalId
-            : undefined,
-        onesignalSubscriptionId:
-          typeof d.onesignalSubscriptionId === 'string'
-            ? d.onesignalSubscriptionId
-            : null,
-        pushPlatform:
-          typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
-        whatsappVerified: Boolean(d.whatsappVerified),
-        isVerified: Boolean(d.isVerified ?? d.whatsappVerified),
+        whatsappEnabled:
+          typeof d.whatsappEnabled === 'boolean'
+            ? d.whatsappEnabled
+            : Boolean(d.whatsappOptIn ?? d.receiveWhatsappReceipts ?? true),
+        whatsappOptIn: Boolean(d.whatsappOptIn ?? d.whatsappEnabled ?? true),
+        verificationStatus:
+          d.verificationStatus === 'verified' ||
+          d.isVerified === true ||
+          d.whatsappVerified === true
+            ? 'verified'
+            : 'pending',
+        whatsappVerified: Boolean(
+          d.whatsappVerified || d.verificationStatus === 'verified' || d.isVerified
+        ),
+        isVerified: Boolean(
+          d.verificationStatus === 'verified' || d.isVerified || d.whatsappVerified
+        ),
         completedPaidOrders:
           typeof d.completedPaidOrders === 'number' && Number.isFinite(d.completedPaidOrders)
             ? Math.max(0, Math.round(d.completedPaidOrders))
@@ -1772,6 +1759,48 @@ export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'users');
+  }
+}
+
+export async function verifyCustomerAdmin(
+  actor: AdminActor,
+  user: UserProfile
+): Promise<void> {
+  const uid = user.uid.trim();
+  if (!uid) throw new Error('Customer UID is required');
+  try {
+    await setDoc(
+      doc(db, 'users', uid),
+      {
+        verificationStatus: 'verified',
+        isVerified: true,
+        whatsappVerified: true,
+        whatsappVerifiedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await setDoc(
+      doc(db, 'customers', uid),
+      {
+        verificationStatus: 'verified',
+        isVerified: true,
+        whatsappVerified: true,
+        whatsappVerifiedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch(() => undefined);
+    await logAdminAction(
+      actor,
+      'VERIFY_CUSTOMER',
+      'users',
+      uid,
+      `Verified first-time customer ${user.fullName || user.phoneDisplay} (${user.phoneNormalized || user.phoneDisplay})`,
+      { verificationStatus: 'verified', isVerified: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
   }
 }
 
@@ -1983,15 +2012,14 @@ export async function saveRewardRulesAdmin(
 
 export async function saveAppOnboardingSettingsAdmin(
   actor: AdminActor,
-  settings: Pick<AppOnboardingSettings, 'installVideoUrl' | 'requireSmsOtp'>
+  settings: Pick<AppOnboardingSettings, 'installVideoUrl'>
 ): Promise<void> {
   const path = 'settings/app';
   const cleanUrl = settings.installVideoUrl.trim().slice(0, 500);
-  const requireSmsOtp = Boolean(settings.requireSmsOtp);
   try {
     await setDoc(doc(db, 'settings', 'app'), {
       installVideoUrl: cleanUrl,
-      requireSmsOtp,
+      requireSmsOtp: false,
       updatedAt: serverTimestamp(),
     });
     await logAdminAction(
@@ -1999,8 +2027,8 @@ export async function saveAppOnboardingSettingsAdmin(
       'UPDATE_APP_ONBOARDING_SETTINGS',
       'settings',
       'app',
-      `Updated onboarding settings (videoUrl=${cleanUrl ? 'set' : 'empty'}, requireSmsOtp=${requireSmsOtp})`,
-      { installVideoUrl: cleanUrl, requireSmsOtp }
+      `Updated onboarding install video URL (${cleanUrl ? 'set' : 'empty'})`,
+      { installVideoUrl: cleanUrl }
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

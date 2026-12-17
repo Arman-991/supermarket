@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Bell,
-  BellRing,
   CheckCircle2,
   Clock,
   Download,
@@ -17,19 +15,16 @@ import {
   X,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
-import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import { usePwaInstall } from '../hooks/usePWAInstall';
 import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
-import { formatIqd, formatOrderTimestamp } from '../i18n/format';
+import { formatIqd } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
-  CustomerNotificationItem,
   DepartmentConfigItem,
   DepartmentId,
   Language,
 } from '../types/grocery';
 import {
-  buildDepartmentDeliveredMessage,
   getDepartmentFallbackSvgDataUri,
   getDepartmentLabel,
   matchesDepartmentHubQuery,
@@ -49,13 +44,8 @@ interface RadialDepartmentHubProps {
   departments: DepartmentConfigItem[];
   cartCount: number;
   cartSubtotal?: number;
-  notifications: CustomerNotificationItem[];
-  browserAlertStatus?: BrowserAlertStatus;
-  onToggleBrowserAlerts?: () => Promise<void>;
   onChangeLanguage: (lang: Language) => void;
   onOpenCart: () => void;
-  onSelectNotification: (item: CustomerNotificationItem) => void;
-  onMarkAllNotificationsRead: () => void;
   onSelectDepartment: (departmentId: DepartmentId) => void;
   onSearchGrocery?: (query: string) => void;
   logoTextUrl?: string;
@@ -207,13 +197,8 @@ export function RadialDepartmentHub({
   departments,
   cartCount,
   cartSubtotal = 0,
-  notifications,
-  browserAlertStatus,
-  onToggleBrowserAlerts,
   onChangeLanguage,
   onOpenCart,
-  onSelectNotification,
-  onMarkAllNotificationsRead,
   onSelectDepartment,
   onSearchGrocery,
   logoTextUrl,
@@ -221,7 +206,6 @@ export function RadialDepartmentHub({
 }: RadialDepartmentHubProps) {
   const [selectedDeptId, setSelectedDeptId] = useState<DepartmentId | null>(null);
   const [exiting, setExiting] = useState(false);
-  const [bellOpen, setBellOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<HubFilterMode>('all');
@@ -243,7 +227,6 @@ export function RadialDepartmentHub({
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
 
   const pwaInstall = usePwaInstall();
-  const bellContainerRef = useRef<HTMLDivElement | null>(null);
   const { tapHint, handleSecretLogoTap } = useSecretLogoTap(10, 3000);
   const exitTimerRef = useRef<number | null>(null);
 
@@ -256,32 +239,19 @@ export function RadialDepartmentHub({
   }, []);
 
   useEffect(() => {
-    if (!bellOpen && !comingSoonDept && !iosGuideOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (
-        bellOpen &&
-        bellContainerRef.current &&
-        !bellContainerRef.current.contains(event.target as Node)
-      ) {
-        setBellOpen(false);
-      }
-    };
+    if (!comingSoonDept && !iosGuideOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setBellOpen(false);
         setComingSoonDept(null);
         setIosGuideOpen(false);
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [bellOpen, comingSoonDept, iosGuideOpen]);
+  }, [comingSoonDept, iosGuideOpen]);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
   const copy = HUB_COPY[language] ?? HUB_COPY.ku;
   const showInstallChip =
     !pwaInstall.isInstalled &&
@@ -567,147 +537,6 @@ export function RadialDepartmentHub({
                   </button>
                 );
               })}
-            </div>
-
-            {/* Notification Bell */}
-            <div ref={bellContainerRef} className="relative">
-              <button
-                type="button"
-                data-testid="hub-notification-bell"
-                aria-label={t.retention.notificationsBellAria}
-                aria-expanded={bellOpen}
-                onClick={() => setBellOpen((prev) => !prev)}
-                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/15 text-white transition-transform duration-150 hover:bg-white/25 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10"
-              >
-                <Bell className="h-4 w-4 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
-                {unreadCount > 0 && (
-                  <span
-                    data-testid="hub-notification-unread-dot"
-                    className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-
-              {bellOpen && (
-                <div
-                  data-testid="hub-notification-popover"
-                  className="fixed left-1/2 top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-50 w-[calc(100vw-24px)] max-w-[448px] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white text-[#141A15] shadow-xl md:absolute md:end-0 md:left-auto md:top-12 md:w-96 md:translate-x-0"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
-                    <h3 className="font-display text-sm font-bold text-[#141A15]">
-                      {t.retention.notificationsTitle}
-                    </h3>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={onMarkAllNotificationsRead}
-                        className="min-h-[34px] rounded-lg px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 active:scale-95"
-                      >
-                        {t.retention.markAllRead}
-                      </button>
-                    )}
-                  </div>
-
-                  {onToggleBrowserAlerts &&
-                    browserAlertStatus &&
-                    browserAlertStatus !== 'unsupported' &&
-                    browserAlertStatus !== 'ios-install-required' && (
-                      <div className="border-b border-emerald-100 bg-emerald-50/70 px-4 py-2.5">
-                        {browserAlertStatus === 'off' ? (
-                          <button
-                            type="button"
-                            data-testid="hub-enable-notifications-btn"
-                            onClick={() => void onToggleBrowserAlerts()}
-                            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-xs transition-transform hover:bg-emerald-700 active:scale-[0.98]"
-                          >
-                            <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{t.retention.enableAlertsLabel}</span>
-                          </button>
-                        ) : browserAlertStatus === 'enabled' ? (
-                          <div
-                            data-testid="hub-notifications-enabled-status"
-                            className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800"
-                          >
-                            <span className="inline-flex items-center gap-1.5">
-                              <BellRing
-                                className="h-3.5 w-3.5 shrink-0 text-emerald-600"
-                                aria-hidden="true"
-                              />
-                              <span>{t.retention.alertsEnabledLabel}</span>
-                            </span>
-                          </div>
-                        ) : (
-                          <p
-                            data-testid="hub-notifications-denied-hint"
-                            className="text-[11px] leading-snug text-slate-600"
-                          >
-                            {t.retention.alertsBlockedHint}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                  <div className="max-h-[55vh] overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-xs text-gray-500">
-                        {t.retention.notificationsEmpty}
-                      </p>
-                    ) : (
-                      <ul className="divide-y divide-gray-100">
-                        {notifications.map((item) => {
-                          const deptMsg = buildDepartmentDeliveredMessage({
-                            departmentId: item.departmentId || 'grocery',
-                            lang: language,
-                            orderId: item.orderNumber,
-                            savings: item.orderSavings,
-                          });
-                          return (
-                            <li key={item.id}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBellOpen(false);
-                                  onSelectNotification(item);
-                                }}
-                                className={`flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-gray-50 ${
-                                  item.read ? 'bg-white' : 'bg-emerald-50/50'
-                                }`}
-                              >
-                                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                                  <CheckCircle2
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                  />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <p className="truncate font-display text-xs font-bold text-[#141A15]">
-                                      {deptMsg.headline}
-                                    </p>
-                                    {!item.read && (
-                                      <span
-                                        className="h-2 w-2 shrink-0 rounded-full bg-red-600"
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                  </div>
-                                  <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-gray-600">
-                                    {deptMsg.body}
-                                  </p>
-                                  <p className="mt-1 text-[10px] text-gray-400">
-                                    {formatOrderTimestamp(item.createdAtMs, language)}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Desktop Cart Button */}

@@ -1,12 +1,6 @@
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { PushNotifications } from '@capacitor/push-notifications';
 import type { AppView, DepartmentId } from '../types/grocery';
-
-const FCM_TOKEN_STORAGE_KEY = 'suppermart_fcm_token_v1';
-const MAX_FCM_TOKEN_LENGTH = 512;
-
-let cachedFcmToken: string | null = null;
 
 export interface NativeBackButtonState {
   isCartOpen: boolean;
@@ -36,17 +30,6 @@ export interface NativeBackButtonHandlers {
   backFromQuickList: () => void;
   clearVisualCategory: () => void;
   returnToHub: () => void;
-}
-
-/**
- * Normalizes and bounds an FCM registration token string.
- * Returns undefined for empty or non-string values.
- */
-export function sanitizeFcmToken(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  return trimmed.slice(0, MAX_FCM_TOKEN_LENGTH);
 }
 
 /**
@@ -97,43 +80,6 @@ export function isNativeCapacitorApp(): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Reads the last registered native FCM token from memory or localStorage.
- */
-export function getCachedNativeFcmToken(): string | null {
-  if (cachedFcmToken) return cachedFcmToken;
-  if (typeof window === 'undefined') return null;
-  try {
-    const stored = sanitizeFcmToken(
-      window.localStorage.getItem(FCM_TOKEN_STORAGE_KEY)
-    );
-    if (stored) {
-      cachedFcmToken = stored;
-      return stored;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Persists a sanitized native FCM token in memory and localStorage.
- */
-export function setCachedNativeFcmToken(rawToken: string): string | null {
-  const clean = sanitizeFcmToken(rawToken);
-  if (!clean) return null;
-  cachedFcmToken = clean;
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(FCM_TOKEN_STORAGE_KEY, clean);
-    } catch {
-      // ignore private storage quota errors
-    }
-  }
-  return clean;
 }
 
 /**
@@ -194,81 +140,6 @@ export function registerNativeBackButtonHandler(
     if (listenerHandle) {
       void listenerHandle.remove();
       listenerHandle = null;
-    }
-  };
-}
-
-/**
- * Requests Android 13+ native push notification permission via `@capacitor/push-notifications`,
- * registers the device with FCM, caches the resulting `fcmToken`, and invokes `onToken`.
- * Completely no-ops on regular web browsers.
- */
-export function initNativePushNotifications(
-  onToken: (fcmToken: string) => void | Promise<void>
-): () => void {
-  if (!isNativeCapacitorApp()) {
-    return () => {};
-  }
-
-  let disposed = false;
-  const handles: PluginListenerHandle[] = [];
-
-  const registerListenersAndPermissions = async () => {
-    try {
-      const regHandle = await PushNotifications.addListener(
-        'registration',
-        (token) => {
-          const clean = setCachedNativeFcmToken(token?.value ?? '');
-          if (clean && !disposed) {
-            void Promise.resolve(onToken(clean)).catch(() => undefined);
-          }
-        }
-      );
-
-      if (disposed) {
-        void regHandle.remove();
-        return;
-      }
-      handles.push(regHandle);
-
-      const errHandle = await PushNotifications.addListener(
-        'registrationError',
-        (err) => {
-          console.warn('Capacitor push registration deferred:', err);
-        }
-      );
-
-      if (disposed) {
-        void errHandle.remove();
-        return;
-      }
-      handles.push(errHandle);
-
-      let permStatus = await PushNotifications.checkPermissions();
-      if (
-        permStatus.receive === 'prompt' ||
-        permStatus.receive === 'prompt-with-rationale'
-      ) {
-        permStatus = await PushNotifications.requestPermissions();
-      }
-
-      if (permStatus.receive === 'granted' && !disposed) {
-        await PushNotifications.register();
-      }
-    } catch (error) {
-      console.warn(
-        'Capacitor push init skipped:',
-        error instanceof Error ? error.message : error
-      );
-    }
-  };
-
-  void registerListenersAndPermissions();
-
-  return () => {
-    disposed = true;
-    for (const handle of handles.splice(0, handles.length)) {
-      void handle.remove();
     }
   };
 }

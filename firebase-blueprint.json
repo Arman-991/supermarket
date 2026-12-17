@@ -540,36 +540,14 @@
           "type": "array",
           "description": "Saved favorite product IDs (bounded to max 200 entries)."
         },
-        "onesignalExternalId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "onesignalSubscriptionId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "oneSignalSubscriptionId": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "OneSignal Web Push SDK v16 PushSubscription ID."
-        },
-        "pushEnabled": {
+        "whatsappEnabled": {
           "type": "boolean",
-          "description": "Whether the customer has active OneSignal Web Push enabled."
+          "description": "Whether this Iraqi phone number has WhatsApp enabled for direct staff contact."
         },
-        "fcmToken": {
+        "verificationStatus": {
           "type": "string",
-          "maxLength": 512,
-          "description": "Capacitor native Android/iOS Firebase Cloud Messaging device token."
-        },
-        "webPushToken": {
-          "type": "string",
-          "maxLength": 512,
-          "description": "Firebase Cloud Messaging Web Push token for closed-app PWA notifications."
-        },
-        "pushPlatform": {
-          "type": "string",
-          "maxLength": 40
+          "enum": ["pending", "verified"],
+          "description": "Admin first-time customer verification state."
         },
         "isVerified": { "type": "boolean" },
         "completedPaidOrders": { "type": "number" },
@@ -679,29 +657,6 @@
           "type": "string",
           "enum": ["ku", "ar", "en"],
           "description": "Customer UI language at order placement for localized push notifications."
-        },
-        "customerFcmToken": {
-          "type": "string",
-          "maxLength": 512,
-          "description": "Optional Capacitor native FCM device token snapshotted on order placement."
-        },
-        "customerPushToken": {
-          "type": "string",
-          "maxLength": 512,
-          "description": "Optional Firebase Cloud Messaging Web Push token snapshotted on order placement."
-        },
-        "pushSubscription": {
-          "type": "object",
-          "description": "Optional Web Push PushSubscriptionJSON object (endpoint + keys.p256dh + keys.auth) for background notifications."
-        },
-        "pushEnabled": {
-          "type": "boolean",
-          "description": "Whether the customer had active OneSignal Web Push enabled for this order."
-        },
-        "oneSignalSubscriptionId": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "Customer OneSignal Web Push subscription ID snapshotted at checkout or opt-in."
         },
         "customerStatsSynced": {
           "type": "boolean",
@@ -903,29 +858,6 @@
         }
       },
       "required": ["actorUid", "action", "targetId", "details", "createdAt"]
-    },
-    "OneSignalPushConfig": {
-      "title": "OneSignalPushConfig",
-      "description": "Admin-only OneSignal credentials and auto-push toggle for Median native Android APK push notifications (stored at adminConfig/onesignal).",
-      "type": "object",
-      "properties": {
-        "appId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "restApiKey": {
-          "type": "string",
-          "maxLength": 256
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": ["appId", "restApiKey", "enabled", "updatedAt"]
     },
     "ExcelBackupStatus": {
       "title": "ExcelBackupStatus",
@@ -1220,13 +1152,17 @@
     },
     "CustomerProfile": {
       "title": "CustomerProfile",
-      "description": "Verified customer profile record storing WhatsApp verification state, doorstep coordinates, and neighborhood note.",
+      "description": "Customer profile mirror storing admin verification state, WhatsApp contact flag, doorstep coordinates, and neighborhood note.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "phone": { "type": "string", "pattern": "^\\+9647[0-9]{9}$", "maxLength": 24 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "phoneDisplay": { "type": "string", "maxLength": 24 },
         "phoneNormalized": { "type": "string", "pattern": "^9647[0-9]{9}$", "maxLength": 15 },
+        "whatsappEnabled": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified"] },
+        "isVerified": { "type": "boolean" },
         "whatsappVerified": { "type": "boolean" },
         "whatsappVerifiedAt": { "type": "string", "format": "date-time" },
         "customerLocation": { "type": "object" },
@@ -1236,20 +1172,6 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "fullName", "phone", "phoneNormalized", "whatsappVerified", "updatedAt"]
-    },
-    "OtpVerification": {
-      "title": "OtpVerification",
-      "description": "Short-lived 4-digit WhatsApp OTP verification challenge scoped to the requesting user UID.",
-      "type": "object",
-      "properties": {
-        "code": { "type": "string", "pattern": "^[0-9]{4}$" },
-        "phone": { "type": "string", "pattern": "^\\+9647[0-9]{9}$" },
-        "uid": { "type": "string", "maxLength": 128 },
-        "expiresAt": { "type": "number" },
-        "attempts": { "type": "number" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["code", "phone", "uid", "expiresAt", "attempts", "createdAt"]
     },
     "Partner": {
       "title": "Partner",
@@ -1485,8 +1407,8 @@
       "description": "Warehouse/retail employee accounts and live packing speed counters."
     },
     "/adminConfig/{docId}": {
-      "schema": { "$ref": "#/entities/OneSignalPushConfig" },
-      "description": "Admin-only integration & operations config (onesignal, backups, ownerAuthSecret)."
+      "schema": { "$ref": "#/entities/ExcelBackupStatus" },
+      "description": "Admin-only operations config (backups, ownerAuthSecret)."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
@@ -1527,10 +1449,6 @@
     "/customers/{uid}": {
       "schema": { "$ref": "#/entities/CustomerProfile" },
       "description": "Verified customer profile mirror with WhatsApp verification status, doorstep coordinates, and neighborhood note."
-    },
-    "/otpVerifications/{phoneId}": {
-      "schema": { "$ref": "#/entities/OtpVerification" },
-      "description": "Short-lived 4-digit WhatsApp OTP verification challenges keyed by E.164 Iraqi phone (+9647XXXXXXXXX)."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

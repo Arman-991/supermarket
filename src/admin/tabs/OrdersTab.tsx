@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Loader2,
@@ -43,10 +43,7 @@ import {
   type DeliveredSettlementPayload,
 } from '../services/adminFirestoreService';
 import { fetchRewardRules, fetchUserRewardsSnapshot } from '../../services/firestoreService';
-import { triggerOrderStatusPushAdmin } from '../../services/oneSignalPushService';
-import { sendAdminOrderArrivedWebPush } from '../../utils/webPushSubscription';
-import { sendAdminOrderDeliveredOneSignalPush } from '../../utils/oneSignalPush';
-
+import { computeDeliveredSettlement } from '../../utils/rewardEngine';
 import { formatPackingDuration } from '../../utils/warehouseLogic';
 
 interface OrdersTabProps {
@@ -245,134 +242,45 @@ export function OrdersTab({
       await updateOrderStatusAdmin(actor, orderSnapshot, nextStatus);
 
       if (nextStatus === 'Delivered') {
-        const hasWebPushSub = Boolean(orderSnapshot.pushSubscription);
-
         void (async () => {
-          let settledSummary = '';
-          let pushAlreadySent = false;
-
-          // 1. Server-authoritative Cash Bank + Streak + Scratch Card + OneSignal push endpoint
-          if (orderSnapshot.userId) {
+          if (orderSnapshot.userId && orderSnapshot.cashbackCredited !== true) {
             try {
               const [rewardRules, userRewards] = await Promise.all([
                 fetchRewardRules().catch(() => undefined),
                 fetchUserRewardsSnapshot(orderSnapshot.userId).catch(() => null),
               ]);
-              const resp = await fetch('/.netlify/functions/on-order-delivered', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  orderId: orderSnapshot.id,
-                  orderNumber: orderSnapshot.orderNumber,
-                  userId: orderSnapshot.userId,
-                  subscriptionId: orderSnapshot.oneSignalSubscriptionId || undefined,
-                  department: orderSnapshot.departmentId || 'grocery',
-                  lang: orderSnapshot.customerLanguage || language,
-                  savingsIqd: orderSnapshot.totalSavings || 0,
-                  subtotalIqd: orderSnapshot.subtotal || 0,
-                  deliveryFeeIqd: orderSnapshot.deliveryFee || 0,
-                  walletUsedIqd: orderSnapshot.walletUsed || 0,
-                  cashbackEarnedIqd: orderSnapshot.cashbackEarned,
-                  grossMarginIqd: orderSnapshot.grossMarginIqd,
-                  alreadyCredited: orderSnapshot.cashbackCredited === true,
-                  currentStreakCount:
-                    userRewards?.streak?.completedOrders ??
-                    userRewards?.streak?.completedOrdersInWindow ??
-                    0,
-                  streakWindowStartMs:
-                    userRewards?.streak?.windowStartMs ??
-                    userRewards?.streak?.windowStartedAtMs ??
-                    0,
-                  hasPendingReferral: true,
-                  rules: rewardRules,
-                }),
+              const computed = computeDeliveredSettlement({
+                order: orderSnapshot,
+                currentStreak: userRewards?.streak ?? null,
+                rules: rewardRules,
               });
-
-              if (resp.ok) {
-                const payload = (await resp.json()) as {
-                  ok?: boolean;
-                  settlement?: DeliveredSettlementPayload;
-                  push?: { sent?: boolean; error?: string };
-                };
-                if (payload.ok && payload.settlement) {
-                  const res = await settleOrderDeliveredRewardsAdmin(
-                    actor,
-                    orderSnapshot,
-                    payload.settlement
-                  );
-                  if (res.settled && res.totalCreditedIqd > 0) {
-                    settledSummary = ` · +${formatIqd(res.totalCreditedIqd, language)} Cash Bank`;
-                  }
-                }
-                if (payload.push?.sent) {
-                  pushAlreadySent = true;
-                  setPushToast({
-                    tone: 'success',
-                    text: `${t.orders.webPushSentToast.replace(
-                      '{orderNumber}',
-                      orderSnapshot.orderNumber
-                    )}${settledSummary}`,
-                  });
-                }
+              const settlementPayload: DeliveredSettlementPayload = {
+                alreadyCredited: false,
+                cashbackToCreditIqd: computed.creditedCashbackIqd,
+                streakBonusIqd: computed.streakBonusAwardedIqd,
+                totalCreditedIqd:
+                  computed.creditedCashbackIqd + computed.streakBonusAwardedIqd,
+                nextStreakCount: computed.nextStreak.completedOrders,
+                nextStreakWindowStartMs: computed.nextStreak.windowStartMs,
+                streakCompleted: computed.streakBonusAwardedIqd > 0,
+                scratchCard: computed.scratchCard,
+                referralReleaseIqd: 0,
+                walletExpiresAtMs: computed.walletExpiresAtMs,
+              };
+              const res = await settleOrderDeliveredRewardsAdmin(
+                actor,
+                orderSnapshot,
+                settlementPayload
+              );
+              if (res.settled && res.totalCreditedIqd > 0) {
+                setPushToast({
+                  tone: 'success',
+                  text: `${orderSnapshot.orderNumber} · +${formatIqd(res.totalCreditedIqd, language)} Cash Bank`,
+                });
               }
             } catch (err) {
-              console.warn('on-order-delivered settlement fallback:', err);
+              console.warn('Delivered rewards settlement skipped:', err);
             }
-          }
-
-          if (pushAlreadySent) return;
-
-          const oneSignalResult = await sendAdminOrderDeliveredOneSignalPush({
-            order: orderSnapshot,
-            fallbackLanguage: language,
-          });
-
-          if (oneSignalResult.status === 'sent') {
-            setPushToast({
-              tone: 'success',
-              text: `${t.orders.webPushSentToast.replace(
-                '{orderNumber}',
-                orderSnapshot.orderNumber
-              )}${settledSummary}`,
-            });
-            return;
-          }
-
-          if (hasWebPushSub) {
-            const webPushResult = await sendAdminOrderArrivedWebPush({
-              order: orderSnapshot,
-              fallbackLanguage: language,
-            });
-            if (webPushResult.status === 'sent') {
-              setPushToast({
-                tone: 'success',
-                text: `${t.orders.webPushSentToast.replace(
-                  '{orderNumber}',
-                  orderSnapshot.orderNumber
-                )}${settledSummary}`,
-              });
-              return;
-            }
-          }
-
-          if (oneSignalResult.status === 'not_configured') {
-            setPushToast({
-              tone: 'info',
-              text: `${t.orders.pushSkippedToast}${settledSummary}`,
-            });
-          } else if (oneSignalResult.status === 'no_user') {
-            setPushToast({
-              tone: 'info',
-              text: `${t.orders.webPushNotEnabledToast}${settledSummary}`,
-            });
-          } else {
-            setPushToast({
-              tone: 'error',
-              text: `${t.orders.webPushFailedToast.replace(
-                '{reason}',
-                oneSignalResult.error || 'OneSignal push error'
-              )}${settledSummary}`,
-            });
           }
         })();
       } else if (nextStatus === 'Cancelled') {
@@ -381,39 +289,6 @@ export function OrdersTab({
             setPushToast({
               tone: 'info',
               text: `Refunded ${formatIqd(res.refundedIqd, language)} Cash Bank to customer wallet.`,
-            });
-          }
-        });
-      } else if (nextStatus === 'Confirmed') {
-        void triggerOrderStatusPushAdmin({
-          order: orderSnapshot,
-          nextStatus,
-          allOrders: orders,
-          fallbackLanguage: language,
-        }).then((pushResult) => {
-          if (pushResult.status === 'sent') {
-            setPushToast({
-              tone: 'success',
-              text: t.orders.pushSentToast.replace(
-                '{orderNumber}',
-                orderSnapshot.orderNumber
-              ),
-            });
-          } else if (
-            pushResult.status === 'not_configured' ||
-            pushResult.status === 'disabled'
-          ) {
-            setPushToast({
-              tone: 'info',
-              text: t.orders.pushSkippedToast,
-            });
-          } else {
-            setPushToast({
-              tone: 'error',
-              text: t.orders.pushFailedToast.replace(
-                '{reason}',
-                pushResult.message || 'API error'
-              ),
             });
           }
         });
@@ -513,7 +388,7 @@ export function OrdersTab({
         <div className="flex flex-wrap items-center gap-2">
           {newOrderCount > 0 && (
             <div className="inline-flex items-center gap-2 rounded-xl border border-[#F5D08A] bg-[#FEF9EE] px-4 py-2 text-xs font-bold text-[#92400E] tabular-nums">
-              <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 {newOrderCount} {statusLabel('New')}
               </span>
@@ -547,7 +422,7 @@ export function OrdersTab({
           className="flex items-center justify-between gap-3 rounded-xl border border-[#BCE0CA] bg-[#15663C] px-4 py-3 text-sm font-semibold text-white"
         >
           <span className="flex items-center gap-2">
-            <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{newOrderToast}</span>
           </span>
           <button
@@ -561,11 +436,10 @@ export function OrdersTab({
         </div>
       )}
 
-      {/* Non-blocking Mobile Push Status Toast */}
+      {/* Non-blocking Cash Bank Settlement Toast */}
       {pushToast && (
         <div
           role="status"
-          data-testid="admin-push-toast"
           className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold sm:text-sm ${
             pushToast.tone === 'success'
               ? 'border-[#BCE0CA] bg-[#EFF6F2] text-[#115532]'
@@ -575,7 +449,7 @@ export function OrdersTab({
           }`}
         >
           <span className="flex items-center gap-2">
-            <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{pushToast.text}</span>
           </span>
           <button
@@ -908,29 +782,6 @@ export function OrdersTab({
                   <h3 className="text-xs font-bold text-[#3F4841]">
                     {t.orders.statusActions}
                   </h3>
-                  <span
-                    data-testid="order-webpush-badge"
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      selectedOrder.pushEnabled ||
-                      selectedOrder.oneSignalSubscriptionId ||
-                      selectedOrder.customerPushToken ||
-                      selectedOrder.customerFcmToken ||
-                      selectedOrder.pushSubscription
-                        ? 'bg-[#EFF6F2] text-[#115532]'
-                        : 'bg-[#F3F5F2] text-[#616B63]'
-                    }`}
-                  >
-                    <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>
-                      {selectedOrder.pushEnabled ||
-                      selectedOrder.oneSignalSubscriptionId ||
-                      selectedOrder.customerPushToken ||
-                      selectedOrder.customerFcmToken ||
-                      selectedOrder.pushSubscription
-                        ? t.orders.webPushReadyBadge
-                        : t.orders.webPushOffBadge}
-                    </span>
-                  </span>
                 </div>
 
                 {selectedOrder.status !== 'Delivered' && (
@@ -945,7 +796,7 @@ export function OrdersTab({
                     {updatingStatus && pendingStatus === 'Delivered' ? (
                       <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                     ) : (
-                      <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                     )}
                     <span>{t.orders.arriveItemsBtn}</span>
                   </button>

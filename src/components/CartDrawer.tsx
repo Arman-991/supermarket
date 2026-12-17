@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  BellRing,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -26,7 +25,6 @@ import {
 } from 'lucide-react';
 
 import { useCartContext } from '../context/CartContext';
-import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import type { OrderSubmitErrorCode } from '../hooks/useOrders';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -142,8 +140,6 @@ interface CartDrawerProps {
   ) => Promise<void>;
   onViewOrders: () => void;
   onResetConfirmation: () => void;
-  browserAlertStatus?: BrowserAlertStatus;
-  onToggleBrowserAlerts?: () => Promise<void>;
 }
 
 const DELIVERY_SLOTS: Array<{
@@ -454,8 +450,6 @@ export function CartDrawer({
   onPlaceOrder,
   onViewOrders,
   onResetConfirmation,
-  browserAlertStatus,
-  onToggleBrowserAlerts,
 }: CartDrawerProps) {
   const {
     cartItems,
@@ -1024,18 +1018,6 @@ export function CartDrawer({
                 )}
               </dl>
             </div>
-
-            {browserAlertStatus === 'off' && onToggleBrowserAlerts && (
-              <button
-                type="button"
-                data-testid="confirmation-enable-notifications-btn"
-                onClick={() => void onToggleBrowserAlerts()}
-                className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 transition-colors hover:bg-emerald-100 active:scale-[0.98]"
-              >
-                <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t.retention.enableAlertsLabel}</span>
-              </button>
-            )}
 
             <a
               href={

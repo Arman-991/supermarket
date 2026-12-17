@@ -1,18 +1,17 @@
-const SHELL_CACHE = 'snap-shell-v8';
-const IMAGE_CACHE = 'snap-images-v5';
+const SHELL_CACHE = 'suppermart-shell-v10';
+const IMAGE_CACHE = 'suppermart-images-v6';
 const MAX_CACHED_IMAGES = 120;
 
 const CORE_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
+  '/logo-icon.png',
+  '/logo-text.png',
   '/icon-192.png',
   '/icon-512.png',
   '/icon-512-maskable.png',
   '/apple-touch-icon.png',
-  '/badge-96.png',
-  '/assets/splash-poster.webp',
-  '/assets/snap-logo.webp',
 ];
 
 const ACTIVE_CACHES = [SHELL_CACHE, IMAGE_CACHE];
@@ -170,7 +169,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Never intercept video/audio range streaming, API, Netlify functions, well-known assetlinks, OneSignal SW scope, or root SW scripts
   if (
     request.destination === 'video' ||
     request.destination === 'audio' ||
@@ -185,17 +183,14 @@ self.addEventListener('fetch', (event) => {
     (url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/.netlify/functions/') ||
       url.pathname.startsWith('/.well-known/') ||
-      url.pathname.startsWith('/push/onesignal/') ||
       url.pathname.startsWith('/node_modules/') ||
       url.pathname.startsWith('/src/') ||
       url.pathname.startsWith('/@') ||
-      url.pathname === '/OneSignalSDKWorker.js' ||
       url.pathname === '/sw.js')
   ) {
     return;
   }
 
-  // Keep manifest.json fresh on network (with offline cache fallback) so WebAPK icon/manifest updates propagate immediately
   if (url.origin === self.location.origin && url.pathname === '/manifest.json') {
     event.respondWith(
       fetch(request)
@@ -209,307 +204,24 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cache = await caches.open(SHELL_CACHE);
           const cached = await cache.match(request);
-          return cached || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/manifest+json' } });
+          return (
+            cached ||
+            new Response('{}', {
+              status: 503,
+              headers: { 'Content-Type': 'application/manifest+json' },
+            })
+          );
         })
     );
     return;
   }
 
-  // Fast photo caching (CacheFirst, strict 120-image cap)
   if (isImageRequest(request, url)) {
     event.respondWith(handleCacheFirstImage(request));
     return;
   }
 
-  // App shell & JS/CSS bundles (StaleWhileRevalidate)
   if (isShellAssetRequest(request, url)) {
     event.respondWith(handleStaleWhileRevalidateShell(request));
   }
-});
-
-const DEPT_TEMPLATES = {
-  grocery: {
-    ku: {
-      title: '🛒 پێداویستییەکانت گەیشتن! — Suppermart',
-      closing: 'عافیەتتان بێت و سوپاس بۆ کڕینەکەت!',
-    },
-    ar: {
-      title: '🛒 وصلت مقاضي بيتك! — Suppermart',
-      closing: 'بالعافية وشكراً لتسوقك معنا!',
-    },
-    en: {
-      title: '🛒 Your Groceries Arrived! — Suppermart',
-      closing: 'Fresh at your door — thank you for shopping with us!',
-    },
-  },
-  'food-restaurants': {
-    ku: {
-      title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — Suppermart',
-      closing: 'نۆشی گیانتان بێت!',
-    },
-    ar: {
-      title: '🍽️ وصل طلبك الساخن! — Suppermart',
-      closing: 'بالعافية وصحتين!',
-    },
-    en: {
-      title: '🍽️ Your Food Has Arrived! — Suppermart',
-      closing: 'Enjoy your meal!',
-    },
-  },
-  clothes: {
-    ku: {
-      title: '👕 جلوبەرگەکەت گەیشت! — Suppermart',
-      closing: 'پیرۆزت بێت و بە خۆشی لەبەری بکەیت!',
-    },
-    ar: {
-      title: '👕 وصلت ملابسك! — Suppermart',
-      closing: 'ملبوس العافية وتتهنى بها!',
-    },
-    en: {
-      title: '👕 Your Clothes Have Arrived! — Suppermart',
-      closing: 'Wear it in style!',
-    },
-  },
-  cosmetics: {
-    ku: {
-      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — Suppermart',
-      closing: 'بە خۆشی بەکاریبهێنە و هەمیشە گەشاوە بیت!',
-    },
-    ar: {
-      title: '✨ وصلت مستحضرات التجميل! — Suppermart',
-      closing: 'تتهنى بها وبالتألق الدائم!',
-    },
-    en: {
-      title: '✨ Your Beauty Order Arrived! — Suppermart',
-      closing: 'Enjoy your glow!',
-    },
-  },
-  home: {
-    ku: {
-      title: '🏠 کەلوپەلی ماڵەکەت گەیشت! — Suppermart',
-      closing: 'ماڵتان ئاوەدان بێت و بە خۆشی بەکاریبهێنن!',
-    },
-    ar: {
-      title: '🏠 وصلت مستلزمات منزلك! — Suppermart',
-      closing: 'بيتكم عامر وتتهنون بها!',
-    },
-    en: {
-      title: '🏠 Your Home Order Arrived! — Suppermart',
-      closing: 'Enjoy your upgraded home!',
-    },
-  },
-  electronics: {
-    ku: {
-      title: '📱 ئامێرە ئەلیکترۆنییەکەت گەیشت! — Suppermart',
-      closing: 'پیرۆزت بێت و بە خۆشی بەکاریبهێنیت!',
-    },
-    ar: {
-      title: '📱 وصل طلبك الإلكتروني! — Suppermart',
-      closing: 'مبروك وتتهنى باستخدامه!',
-    },
-    en: {
-      title: '📱 Your Tech Order Arrived! — Suppermart',
-      closing: 'Enjoy your new gear!',
-    },
-  },
-  mixed: {
-    ku: {
-      title: '🎉 داواکارییەکەت گەیشت! — Suppermart',
-      closing: 'بە خۆشی بەکاریبهێنیت و سوپاس بۆ متمانەکەت!',
-    },
-    ar: {
-      title: '🎉 وصل طلبك! — Suppermart',
-      closing: 'تتهنى بها وشكراً لثقتك بنا!',
-    },
-    en: {
-      title: '🎉 Your Order Has Arrived! — Suppermart',
-      closing: 'Enjoy your purchase!',
-    },
-  },
-};
-
-function buildDeliveredMessage(data = {}) {
-  const lang = ['ku', 'ar', 'en'].includes(data.lang) ? data.lang : 'ku';
-  const deptKey = DEPT_TEMPLATES[data.departmentId] ? data.departmentId : 'mixed';
-  const tpl = DEPT_TEMPLATES[deptKey][lang];
-  const orderId = data.orderId || '';
-  const savingsNum = Number(data.savings || 0);
-  const savings = Number.isFinite(savingsNum) ? savingsNum.toLocaleString() : '0';
-
-  if (lang === 'ar') {
-    return {
-      title: tpl.title,
-      body:
-        savingsNum > 0
-          ? `تم توصيل طلبك #${orderId} بنجاح. وفّرت ${savings} د.ع 💚 ${tpl.closing}`
-          : `تم توصيل طلبك #${orderId} بنجاح 💚 ${tpl.closing}`,
-      dir: 'rtl',
-      lang: 'ar',
-      actionLabel: 'عرض الطلب',
-    };
-  }
-
-  if (lang === 'en') {
-    return {
-      title: tpl.title,
-      body:
-        savingsNum > 0
-          ? `Order #${orderId} has been delivered! You saved ${savings} IQD 💚 ${tpl.closing}`
-          : `Order #${orderId} has been delivered 💚 ${tpl.closing}`,
-      dir: 'ltr',
-      lang: 'en',
-      actionLabel: 'View Order',
-    };
-  }
-
-  // Default: Kurdish Sorani (ckb)
-  return {
-    title: tpl.title,
-    body:
-      savingsNum > 0
-        ? `داواکاری #${orderId} بە سەلامەتی گەیشت. ${savings} دینارت پاشەکەوت کرد 💚 ${tpl.closing}`
-        : `داواکاری #${orderId} بە سەلامەتی گەیشت 💚 ${tpl.closing}`,
-    dir: 'rtl',
-    lang: 'ckb',
-    actionLabel: 'بینینی داواکاری',
-  };
-}
-
-function normalizePushPayload(raw) {
-  if (!raw || typeof raw !== 'object') return {};
-  // Support both direct payloads and FCM `data` / `notification` wrappers
-  const nestedData =
-    raw.data && typeof raw.data === 'object' ? raw.data : {};
-  const nestedNotification =
-    raw.notification && typeof raw.notification === 'object'
-      ? raw.notification
-      : {};
-
-  return {
-    orderId: nestedData.orderId || raw.orderId || '',
-    departmentId: nestedData.departmentId || raw.departmentId || '',
-    savings: nestedData.savings ?? raw.savings ?? 0,
-    lang: nestedData.lang || raw.lang || 'ku',
-    title: raw.title || nestedNotification.title || nestedData.title || '',
-    body: raw.body || nestedNotification.body || nestedData.body || '',
-    url: nestedData.url || raw.url || '',
-    tag: nestedData.tag || raw.tag || '',
-    dir: raw.dir || '',
-  };
-}
-
-async function showDeliveredNotification(rawPayload = {}) {
-  const payload = normalizePushPayload(rawPayload);
-  const hasDepartmentOrOrder = Boolean(payload.departmentId || payload.orderId);
-  const isCustomPush = Boolean(
-    (payload.title || payload.body) && !hasDepartmentOrOrder
-  );
-  const msg = buildDeliveredMessage(payload);
-
-  const title = isCustomPush
-    ? payload.title || 'Suppermart'
-    : payload.title || msg.title || 'Suppermart';
-  const body = isCustomPush
-    ? payload.body || 'Your items have arrived!'
-    : payload.body || msg.body || 'Your items have arrived!';
-
-  const targetUrl =
-    payload.url ||
-    (payload.orderId
-      ? `/?tab=orders&delivered=${encodeURIComponent(payload.orderId)}`
-      : '/?tab=orders');
-
-  const opts = {
-    body,
-    icon: '/logo-icon.png',
-    badge: '/badge-96.png',
-    tag:
-      payload.tag ||
-      (payload.orderId ? `order-delivered-${payload.orderId}` : 'order-update'),
-    renotify: true,
-    dir: isCustomPush ? payload.dir || 'auto' : msg.dir,
-    lang: isCustomPush ? payload.lang || 'ckb' : msg.lang,
-    silent: false,
-    requireInteraction: true,
-    vibrate: [250, 100, 250],
-    data: {
-      url: targetUrl,
-      orderId: payload.orderId || '',
-      departmentId: payload.departmentId || '',
-      suppermartLocal: true,
-    },
-    ...(isCustomPush
-      ? {}
-      : { actions: [{ action: 'view', title: msg.actionLabel }] }),
-  };
-
-  await self.registration.showNotification(title, opts);
-}
-
-// When loaded via /OneSignalSDKWorker.js, OneSignalSDK.sw.js owns incoming Web Push events.
-// Only attach our fallback push listener if OneSignal SW did not load.
-if (!self.__ONESIGNAL_SW_LOADED__) {
-  self.addEventListener('push', (event) => {
-    event.waitUntil(
-      (async () => {
-        let data = {
-          title: 'Suppermart',
-          body: 'Your items have arrived!',
-          url: '/',
-        };
-        if (event.data) {
-          try {
-            const parsed = event.data.json();
-            if (parsed && typeof parsed === 'object') {
-              data = parsed;
-            }
-          } catch {
-            const text = event.data.text();
-            data = {
-              title: 'Suppermart',
-              body: text || 'Your items have arrived!',
-              url: '/',
-            };
-          }
-        }
-        await showDeliveredNotification(data);
-      })()
-    );
-  });
-}
-
-self.addEventListener('message', (event) => {
-  if (!event.data) return;
-  if (
-    event.data.type === 'ORDER_DELIVERED' ||
-    event.data.type === 'SHOW_NOTIFICATION'
-  ) {
-    event.waitUntil(showDeliveredNotification(event.data.payload || {}));
-  }
-});
-
-self.addEventListener('notificationclick', (event) => {
-  const data = (event.notification && event.notification.data) || {};
-  // Let OneSignal handle clicks on OneSignal-originated pushes when OneSignal SW is active
-  if (self.__ONESIGNAL_SW_LOADED__ && !data.suppermartLocal) {
-    return;
-  }
-
-  event.notification.close();
-  const targetUrl = data.url || '/';
-
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((windowClients) => {
-        const existing = windowClients.find((w) =>
-          w.url.startsWith(self.location.origin)
-        );
-        if (existing) {
-          existing.postMessage({ type: 'OPEN_ORDER_DELIVERED', url: targetUrl });
-          return existing.focus();
-        }
-        return self.clients.openWindow(targetUrl);
-      })
-  );
 });

@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
-  BellRing,
   CheckCircle2,
   Crown,
-  Eye,
-  EyeOff,
   Gift,
   Globe,
   LayoutGrid,
   Loader2,
   Power,
   Save,
-  Send,
   Sparkles,
   Trash2,
   Video,
@@ -26,8 +22,6 @@ import type {
   DepartmentId,
   DepartmentOverride,
   Language,
-  OneSignalPushConfig,
-  OrderDepartmentId,
   RewardRulesConfig,
   StoreSettings,
   UserProfile,
@@ -35,7 +29,6 @@ import type {
 } from '../../types/grocery';
 import {
   DEFAULT_DEPARTMENTS_META,
-  buildDepartmentDeliveredMessage,
   getDepartmentLabel,
 } from '../../utils/departmentsLogic';
 import {
@@ -48,7 +41,6 @@ import {
   fetchClubConfig,
   saveClubConfigAdmin,
 } from '../../services/clubFirestoreService';
-import { sendOrderDeliveredSwNotification } from '../../utils/mobileNotifications';
 import {
   fetchAppOnboardingSettings,
   fetchCitiesAndZones,
@@ -56,15 +48,6 @@ import {
   fetchRewardRules,
 } from '../../services/firestoreService';
 import { normalizeIraqiPhone } from '../../utils/supermarketLogic';
-import { resolveTargetUidFromInput } from '../../utils/oneSignalPushLogic';
-import {
-  DEFAULT_ONESIGNAL_CONFIG,
-  checkPushBackendHealth,
-  fetchOneSignalConfigAdmin,
-  saveOneSignalConfigAdmin,
-  sendTestPushAdmin,
-  type PushBackendHealth,
-} from '../../services/oneSignalPushService';
 import type { AdminDictionary } from '../i18n/adminTranslations';
 import {
   fetchOwnerAuthSettingsAdmin,
@@ -103,26 +86,6 @@ export function SettingsTab({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-
-  // Mobile Push (OneSignal) state
-  const [pushConfig, setPushConfig] = useState<OneSignalPushConfig>(
-    DEFAULT_ONESIGNAL_CONFIG
-  );
-  const [pushLoading, setPushLoading] = useState(true);
-  const [pushSaving, setPushSaving] = useState(false);
-  const [pushSavedNotice, setPushSavedNotice] = useState(false);
-  const [pushError, setPushError] = useState<string | null>(null);
-  const [showApiKey, setShowApiKey] = useState(false);
-
-  // Test Delivered Notification state
-  const [testDepartment, setTestDepartment] =
-    useState<OrderDepartmentId>('grocery');
-  const [testTarget, setTestTarget] = useState('');
-  const [testSending, setTestSending] = useState(false);
-  const [testLocalSending, setTestLocalSending] = useState(false);
-  const [testSuccess, setTestSuccess] = useState<string | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
-  const [backendHealth, setBackendHealth] = useState<PushBackendHealth | null>(null);
 
   // Main Departments Active / Hidden toggles (settings/departments)
   const [deptOverrides, setDeptOverrides] = useState<
@@ -213,15 +176,6 @@ export function SettingsTab({
 
   useEffect(() => {
     let active = true;
-    setPushLoading(true);
-    fetchOneSignalConfigAdmin()
-      .then((cfg) => {
-        if (active) setPushConfig(cfg);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (active) setPushLoading(false);
-      });
 
     fetchDepartmentsSettings()
       .then((doc) => {
@@ -259,14 +213,6 @@ export function SettingsTab({
       })
       .catch(() => undefined);
 
-    checkPushBackendHealth()
-      .then((health) => {
-        if (active) setBackendHealth(health);
-      })
-      .catch(() => {
-        if (active) setBackendHealth({ ok: false, envConfigured: false });
-      });
-
     return () => {
       active = false;
     };
@@ -279,7 +225,6 @@ export function SettingsTab({
     try {
       await saveAppOnboardingSettingsAdmin(actor, {
         installVideoUrl: onboardingSettings.installVideoUrl.trim(),
-        requireSmsOtp: Boolean(onboardingSettings.requireSmsOtp),
       });
       setOnboardingSavedNotice(true);
     } catch (err) {
@@ -473,132 +418,6 @@ export function SettingsTab({
       setSavingGeoId(null);
     }
   };
-
-  const handleSavePushConfig = async (override?: OneSignalPushConfig) => {
-    const target = override ?? pushConfig;
-    setPushError(null);
-    setPushSavedNotice(false);
-    setPushSaving(true);
-    try {
-      await saveOneSignalConfigAdmin(actor, target);
-      setPushSavedNotice(true);
-    } catch (err) {
-      setPushError(err instanceof Error ? err.message : 'Failed to save OneSignal settings');
-    } finally {
-      setPushSaving(false);
-    }
-  };
-
-  const handlePreviewLocalNotification = async () => {
-    setTestError(null);
-    setTestSuccess(null);
-
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setTestError(t.settings.oneSignalTestLocalUnsupported);
-      return;
-    }
-
-    setTestLocalSending(true);
-    try {
-      let permission = Notification.permission;
-      if (permission === 'default') {
-        permission = await Notification.requestPermission();
-      }
-      if (permission !== 'granted') {
-        setTestError(t.settings.oneSignalTestLocalDenied);
-        return;
-      }
-
-      const preview = buildDepartmentDeliveredMessage({
-        departmentId: testDepartment,
-        lang: language,
-        orderId: 'SM-1042',
-        savings: 2500,
-      });
-
-      const sent = await sendOrderDeliveredSwNotification(
-        {
-          orderId: 'SM-1042',
-          lang: language,
-          departmentId: testDepartment,
-          savings: 2500,
-          url: '/?tab=orders&delivered=SM-1042',
-        },
-        {
-          title: preview.title,
-          body: preview.body,
-          tag: `test-delivered-${testDepartment}`,
-        }
-      );
-
-      if (sent) {
-        setTestSuccess(t.settings.oneSignalTestLocalSent);
-      } else {
-        setTestError(t.settings.oneSignalTestLocalUnsupported);
-      }
-    } catch (err) {
-      setTestError(err instanceof Error ? err.message : 'Preview failed');
-    } finally {
-      setTestLocalSending(false);
-    }
-  };
-
-  const handleSendTestPush = async () => {
-    setTestError(null);
-    setTestSuccess(null);
-
-    const hasInlineCreds = Boolean(
-      pushConfig.appId.trim() && pushConfig.restApiKey.trim()
-    );
-    if (!hasInlineCreds && !backendHealth?.envConfigured) {
-      setTestError(t.settings.oneSignalNotConfiguredError);
-      return;
-    }
-
-    const resolved = resolveTargetUidFromInput(testTarget, users);
-    if (!resolved.uid) {
-      setTestError(t.settings.oneSignalTestTargetError);
-      return;
-    }
-
-    setTestSending(true);
-    try {
-      const targetLang = resolved.matchedUser?.language ?? language;
-      const result = await sendTestPushAdmin({
-        config: pushConfig,
-        externalUserId: resolved.uid,
-        subscriptionId: resolved.matchedUser?.onesignalSubscriptionId ?? null,
-        language: targetLang,
-        departmentId: testDepartment,
-      });
-      if (result.ok) {
-        setTestSuccess(t.settings.oneSignalTestSent);
-      } else {
-        setTestError(result.message || 'OneSignal push failed');
-      }
-    } catch (err) {
-      setTestError(err instanceof Error ? err.message : 'Test push failed');
-    } finally {
-      setTestSending(false);
-    }
-  };
-
-  const testDeptOptions: Array<{ id: OrderDepartmentId; label: string }> = [
-    { id: 'grocery', label: t.settings.testDeptGrocery },
-    { id: 'food-restaurants', label: t.settings.testDeptFood },
-    { id: 'clothes', label: t.settings.testDeptClothes },
-    { id: 'cosmetics', label: t.settings.testDeptCosmetics },
-    { id: 'home', label: t.settings.testDeptHome },
-    { id: 'electronics', label: t.settings.testDeptElectronics },
-    { id: 'mixed', label: t.settings.testDeptMixed },
-  ];
-
-  const liveDeliveredPreview = buildDepartmentDeliveredMessage({
-    departmentId: testDepartment,
-    lang: language,
-    orderId: 'SM-1042',
-    savings: 2500,
-  });
 
   return (
     <div className="space-y-6">
@@ -1039,334 +858,7 @@ export function SettingsTab({
         </div>
       </form>
 
-      {/* Mobile Push (OneSignal · Median APK) Settings Card */}
-      <section
-        data-testid="onesignal-settings-card"
-        className="space-y-5 rounded-xl border border-[#E4E7E2] bg-white p-5"
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div
-              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${
-                pushConfig.enabled
-                  ? 'border-[#B9E2CB] bg-[#EBF7F0] text-[#15663C]'
-                  : 'border-[#E4E7E2] bg-[#F8FAF8] text-[#5B665D]'
-              }`}
-            >
-              <BellRing className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#141A15]">
-                {t.settings.mobilePushTitle}
-              </h3>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#5B665D] sm:text-sm">
-                {t.settings.mobilePushSubtitle}
-              </p>
-              <div
-                data-testid="push-backend-health"
-                className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold"
-              >
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 ${
-                    backendHealth === null
-                      ? 'bg-[#F3F5F2] text-[#5B665D]'
-                      : backendHealth.ok
-                        ? 'bg-[#EBF7F0] text-[#115532]'
-                        : 'bg-[#FDF1F0] text-[#B42318]'
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      backendHealth === null
-                        ? 'bg-[#94A3B8]'
-                        : backendHealth.ok
-                          ? 'bg-[#16A34A]'
-                          : 'bg-[#DC2626]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {backendHealth === null
-                      ? t.settings.pushBackendChecking
-                      : backendHealth.ok
-                        ? t.settings.pushBackendOnline
-                        : t.settings.pushBackendOffline}
-                  </span>
-                </span>
-                {backendHealth?.envConfigured && (
-                  <span className="rounded-md bg-[#EEF6FF] px-2 py-0.5 text-[#1D4ED8]">
-                    {t.settings.pushBackendEnvReady}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            data-testid="onesignal-auto-push-toggle"
-            disabled={pushSaving || pushLoading}
-            onClick={() => {
-              const next = { ...pushConfig, enabled: !pushConfig.enabled };
-              setPushConfig(next);
-              void handleSavePushConfig(next);
-            }}
-            role="switch"
-            aria-checked={pushConfig.enabled}
-            className={`inline-flex min-h-[48px] shrink-0 items-center justify-center gap-3 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors ${
-              pushConfig.enabled
-                ? 'bg-[#15663C] text-white hover:bg-[#115331]'
-                : 'border border-[#D4DAD2] bg-[#F8FAF8] text-[#3C463E] hover:bg-[#EEF2EE]'
-            }`}
-          >
-            <span
-              className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-all ${
-                pushConfig.enabled
-                  ? 'justify-end bg-white/25'
-                  : 'justify-start bg-[#CBD5E1]'
-              }`}
-            >
-              <span className="h-5 w-5 rounded-full bg-white shadow-sm" />
-            </span>
-            <span>
-              {pushConfig.enabled
-                ? t.settings.oneSignalAutoPushOn
-                : t.settings.oneSignalAutoPushOff}
-            </span>
-          </button>
-        </div>
-
-        {pushError && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-[#F2C3C1] bg-[#FDF1F0] p-3 text-sm text-[#B42318]">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{pushError}</span>
-          </div>
-        )}
-        {pushSavedNotice && (
-          <div className="flex items-center gap-2 rounded-lg border border-[#B9E2CB] bg-[#EBF7F0] p-3 text-sm font-medium text-[#15663C]">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{t.settings.oneSignalSavedToast}</span>
-          </div>
-        )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSavePushConfig();
-          }}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="onesignal-app-id"
-                className="mb-1.5 block text-xs font-semibold text-[#3C463E]"
-              >
-                {t.settings.oneSignalAppIdLabel}
-              </label>
-              <input
-                id="onesignal-app-id"
-                type="text"
-                dir="ltr"
-                disabled={pushLoading}
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                value={pushConfig.appId}
-                onChange={(e) => {
-                  setPushConfig({ ...pushConfig, appId: e.target.value });
-                  setPushSavedNotice(false);
-                }}
-                className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3.5 font-mono text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="onesignal-rest-key"
-                className="mb-1.5 block text-xs font-semibold text-[#3C463E]"
-              >
-                {t.settings.oneSignalApiKeyLabel}
-              </label>
-              <div className="relative">
-                <input
-                  id="onesignal-rest-key"
-                  type={showApiKey ? 'text' : 'password'}
-                  dir="ltr"
-                  disabled={pushLoading}
-                  autoComplete="off"
-                  placeholder="os_v2_app_…"
-                  value={pushConfig.restApiKey}
-                  onChange={(e) => {
-                    setPushConfig({ ...pushConfig, restApiKey: e.target.value });
-                    setPushSavedNotice(false);
-                  }}
-                  className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white ps-3.5 pe-12 font-mono text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey((prev) => !prev)}
-                  aria-label={showApiKey ? t.settings.hideKey : t.settings.showKey}
-                  className="absolute end-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#5B665D] hover:bg-[#F3F5F2]"
-                >
-                  {showApiKey ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-[#5B665D]">
-              {t.settings.oneSignalAutoPushLabel}
-            </span>
-            <button
-              type="submit"
-              disabled={pushSaving || pushLoading}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-lg bg-[#15663C] px-5 text-sm font-semibold text-white hover:bg-[#115331] disabled:opacity-60"
-            >
-              {pushSaving ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Save className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{pushSaving ? t.common.saving : t.settings.oneSignalSaveBtn}</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Test Delivered Notification */}
-        <div className="space-y-4 border-t border-[#ECEFE9] pt-4">
-          <div>
-            <h4 className="text-sm font-semibold text-[#141A15]">
-              {t.settings.oneSignalTestTitle}
-            </h4>
-            <p className="mt-0.5 text-xs text-[#5B665D]">
-              {t.settings.oneSignalTestHint}
-            </p>
-          </div>
-
-          {testError && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#F2C3C1] bg-[#FDF1F0] p-3 text-xs font-medium text-[#B42318]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{testError}</span>
-            </div>
-          )}
-          {testSuccess && (
-            <div className="flex items-center gap-2 rounded-lg border border-[#B9E2CB] bg-[#EBF7F0] p-3 text-xs font-semibold text-[#15663C]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>{testSuccess}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,220px)_1fr]">
-            <div>
-              <label
-                htmlFor="test-notif-department"
-                className="mb-1.5 block text-xs font-semibold text-[#3C463E]"
-              >
-                {t.settings.oneSignalTestDepartmentLabel}
-              </label>
-              <select
-                id="test-notif-department"
-                data-testid="test-notif-department-select"
-                value={testDepartment}
-                onChange={(e) => {
-                  setTestDepartment(e.target.value as OrderDepartmentId);
-                  setTestError(null);
-                  setTestSuccess(null);
-                }}
-                className="min-h-[48px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3 text-sm font-semibold text-[#141A15] focus:border-[#15663C] focus:outline-none"
-              >
-                {testDeptOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div
-              data-testid="test-notif-preview"
-              dir={liveDeliveredPreview.dir}
-              className="rounded-xl border border-[#DCE6DF] bg-[#F7FBF8] px-4 py-3 text-start"
-            >
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[#3C664D]">
-                {t.settings.oneSignalTestPreviewLabel}
-              </p>
-              <p className="mt-1 font-display text-sm font-bold text-[#141A15]">
-                {liveDeliveredPreview.title}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-[#3B443D]">
-                {liveDeliveredPreview.body}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              data-testid="test-notif-local-sw-btn"
-              disabled={testLocalSending}
-              onClick={() => void handlePreviewLocalNotification()}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#15663C] px-4 text-xs font-semibold text-white hover:bg-[#115331] disabled:opacity-60"
-            >
-              {testLocalSending ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <BellRing className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>{t.settings.oneSignalTestLocalBtn}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <input
-              type="text"
-              dir="ltr"
-              list="onesignal-customer-targets"
-              value={testTarget}
-              onChange={(e) => {
-                setTestTarget(e.target.value);
-                setTestError(null);
-                setTestSuccess(null);
-              }}
-              placeholder={t.settings.oneSignalTestPlaceholder}
-              className="min-h-[48px] flex-1 rounded-lg border border-[#D4DAD2] bg-white px-3.5 text-start font-mono text-sm text-[#141A15] focus:border-[#15663C] focus:outline-none"
-            />
-            <datalist id="onesignal-customer-targets">
-              {users.slice(0, 50).map((u) => (
-                <option
-                  key={u.uid}
-                  value={u.phoneDisplay || u.uid}
-                  label={`${u.fullName} · ${u.uid.slice(0, 10)}`}
-                />
-              ))}
-            </datalist>
-            <button
-              type="button"
-              data-testid="onesignal-send-test-btn"
-              disabled={testSending || !testTarget.trim()}
-              onClick={() => void handleSendTestPush()}
-              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#15663C] bg-[#EFF6F2] px-5 text-sm font-semibold text-[#15663C] hover:bg-[#DCF0E4] disabled:opacity-50"
-            >
-              {testSending ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Send className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>
-                {testSending
-                  ? t.settings.oneSignalTestSending
-                  : t.settings.oneSignalTestBtn}
-              </span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* First-Time Onboarding Video & SMS OTP Controls (settings/app) */}
+      {/* First-Time Onboarding Install Video Settings (settings/app) */}
       <section
         data-testid="onboarding-app-settings-card"
         className="space-y-4 rounded-xl border border-[#E4E7E2] bg-white p-5"
@@ -1381,7 +873,7 @@ export function SettingsTab({
                 First-Time Onboarding &amp; Install Guide Video
               </h3>
               <p className="mt-0.5 text-xs text-[#5B665D]">
-                Configure the 16:9 &ldquo;How to Install App&rdquo; tutorial video URL (YouTube or direct MP4) and toggle optional Firebase SMS OTP verification.
+                Configure the 16:9 &ldquo;How to Install App&rdquo; tutorial video URL (YouTube or direct MP4). New customers register directly without OTP and appear in Customers for verification.
               </p>
             </div>
           </div>
@@ -1421,30 +913,6 @@ export function SettingsTab({
               Leave blank to show the branded &ldquo;Install Guide Video Coming Soon&rdquo; card with 2-step iPhone Safari &amp; Android Chrome instructions.
             </p>
           </div>
-
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] px-4 py-3">
-            <div>
-              <p className="text-sm font-semibold text-[#141A15]">
-                Require SMS OTP Verification on Onboarding
-              </p>
-              <p className="text-xs text-[#5B665D]">
-                Off by default so test/pilot customers can complete onboarding immediately without SMS billing.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              data-testid="admin-require-sms-otp-toggle"
-              checked={onboardingSettings.requireSmsOtp}
-              onChange={(e) => {
-                setOnboardingSettings((prev) => ({
-                  ...prev,
-                  requireSmsOtp: e.target.checked,
-                }));
-                setOnboardingSavedNotice(false);
-              }}
-              className="h-5 w-5 shrink-0 rounded accent-[#15663C]"
-            />
-          </label>
         </div>
 
         {onboardingError && (

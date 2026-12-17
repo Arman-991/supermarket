@@ -34,12 +34,12 @@ service cloud.firestore {
     }
 
     function isValidGps(gps) {
-      return (gps is map) ? (
-        gps.keys().hasAll(['lat', 'lng']) &&
+      return gps == null || (
+        gps is map &&
         gps.keys().hasOnly(['lat', 'lng']) &&
         gps.lat is number && gps.lat >= -90 && gps.lat <= 90 &&
         gps.lng is number && gps.lng >= -180 && gps.lng <= 180
-      ) : (gps == null);
+      );
     }
 
     function isValidDriverLocation(loc) {
@@ -512,11 +512,9 @@ service cloud.firestore {
     function isValidUserProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
-          'whatsappNumber', 'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
+          'whatsappNumber', 'whatsappEnabled', 'verificationStatus', 'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
           'addressText', 'neighborhoodNote',
           'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
-          'onesignalExternalId', 'onesignalSubscriptionId', 'oneSignalSubscriptionId', 'pushEnabled',
-          'fcmToken', 'webPushToken', 'pushPlatform',
           'walletBalance', 'pendingCashback', 'walletExpiresAtMs',
           'totalOrders', 'totalSpentIqd', 'totalSavingsIqd', 'onboardingCompleted',
           'cityId', 'zoneId', 'salaryDay', 'whatsappOptIn',
@@ -529,95 +527,71 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
-        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
-        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
         data.phoneDisplay is string && data.phoneDisplay.size() >= 9 && data.phoneDisplay.size() <= 24 &&
         isValidIraqiPhone(data.phoneNormalized) &&
-        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 24)) &&
         data.addressText is string && data.addressText.size() <= 240 &&
-        (!('neighborhoodNote' in data) || (data.neighborhoodNote is string && data.neighborhoodNote.size() <= 240)) &&
         data.buildingNotes is string && data.buildingNotes.size() <= 200 &&
         isValidGps(data.gps) &&
         (!('location' in data) || isValidGps(data.location)) &&
         data.language in ['ku', 'ar', 'en'] &&
         data.cart is list && data.cart.size() <= 60 &&
-        (data.cart.size() == 0 || (
-          data.cart[0] is map &&
-          data.cart[0].keys().hasOnly([
-            'productId', 'quantity', 'selectedSize', 'selectedColor',
-            'selectedVariant', 'selectedOptionLabel', 'selectedAddonIds', 'kitchenNote'
-          ]) &&
-          data.cart[0].productId is string && data.cart[0].productId.size() <= 80 &&
-          data.cart[0].quantity is number && data.cart[0].quantity >= 1 && data.cart[0].quantity <= 50 &&
-          (!('selectedSize' in data.cart[0]) || (data.cart[0].selectedSize is string && data.cart[0].selectedSize.size() <= 40)) &&
-          (!('selectedColor' in data.cart[0]) || (data.cart[0].selectedColor is string && data.cart[0].selectedColor.size() <= 40)) &&
-          (!('selectedVariant' in data.cart[0]) || (data.cart[0].selectedVariant is string && data.cart[0].selectedVariant.size() <= 80)) &&
-          (!('selectedOptionLabel' in data.cart[0]) || (data.cart[0].selectedOptionLabel is string && data.cart[0].selectedOptionLabel.size() <= 140)) &&
-          (!('selectedAddonIds' in data.cart[0]) || (data.cart[0].selectedAddonIds is list && data.cart[0].selectedAddonIds.size() <= 12)) &&
-          (!('kitchenNote' in data.cart[0]) || (data.cart[0].kitchenNote is string && data.cart[0].kitchenNote.size() <= 200))
-        )) &&
-        (!('favoriteIds' in data) || (
-          data.favoriteIds is list &&
-          data.favoriteIds.size() <= 200 &&
-          (data.favoriteIds.size() == 0 || (data.favoriteIds[0] is string && data.favoriteIds[0].size() <= 80))
-        )) &&
-        (!('onesignalExternalId' in data) || (data.onesignalExternalId is string && data.onesignalExternalId.size() <= 128)) &&
-        (!('onesignalSubscriptionId' in data) || (data.onesignalSubscriptionId == null || (data.onesignalSubscriptionId is string && data.onesignalSubscriptionId.size() <= 128))) &&
-        (!('oneSignalSubscriptionId' in data) || (data.oneSignalSubscriptionId == null || (data.oneSignalSubscriptionId is string && data.oneSignalSubscriptionId.size() <= 128))) &&
-        (!('pushEnabled' in data) || data.pushEnabled is bool) &&
-        (!('fcmToken' in data) || (data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 512))) &&
-        (!('webPushToken' in data) || (data.webPushToken == null || (data.webPushToken is string && data.webPushToken.size() <= 512))) &&
-        (!('pushPlatform' in data) || (data.pushPlatform is string && data.pushPlatform.size() <= 40)) &&
-        (!('walletBalance' in data) || (data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 5000000)) &&
-        (!('pendingCashback' in data) || (data.pendingCashback is number && data.pendingCashback >= 0 && data.pendingCashback <= 5000000)) &&
-        (!('walletExpiresAtMs' in data) || (data.walletExpiresAtMs == null || data.walletExpiresAtMs is number)) &&
-        (!('totalOrders' in data) || (data.totalOrders is number && data.totalOrders >= 0 && data.totalOrders <= 100000)) &&
-        (!('totalSpentIqd' in data) || (data.totalSpentIqd is number && data.totalSpentIqd >= 0 && data.totalSpentIqd <= 5000000000)) &&
-        (!('totalSavingsIqd' in data) || (data.totalSavingsIqd is number && data.totalSavingsIqd >= 0 && data.totalSavingsIqd <= 5000000000)) &&
-        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
-        (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 40)) &&
-        (!('zoneId' in data) || (data.zoneId is string && data.zoneId.size() <= 40)) &&
-        (!('salaryDay' in data) || (data.salaryDay == null || (data.salaryDay is number && data.salaryDay >= 1 && data.salaryDay <= 31))) &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 24)) &&
+        (!('neighborhoodNote' in data) || (data.neighborhoodNote is string && data.neighborhoodNote.size() <= 240)) &&
+        (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 32)) &&
+        (!('referredBy' in data) || data.referredBy == null || (data.referredBy is string && data.referredBy.size() <= 40)) &&
+        (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
         (!('whatsappOptIn' in data) || data.whatsappOptIn is bool) &&
+        (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
+        (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
         (!('whatsappVerified' in data) || data.whatsappVerified is bool) &&
         (!('whatsappVerifiedAt' in data) || data.whatsappVerifiedAt == null || data.whatsappVerifiedAt is timestamp) &&
-        (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
-        (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 32)) &&
-        (!('referredBy' in data) || (data.referredBy == null || (data.referredBy is string && data.referredBy.size() <= 40))) &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['pending', 'verified']) &&
+        (!('walletBalance' in data) || (data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 5000000)) &&
+        (!('pendingCashback' in data) || (data.pendingCashback is number && data.pendingCashback >= 0)) &&
+        (!('totalOrders' in data) || (data.totalOrders is number && data.totalOrders >= 0)) &&
+        (!('totalSpentIqd' in data) || (data.totalSpentIqd is number && data.totalSpentIqd >= 0)) &&
+        (!('totalSavingsIqd' in data) || (data.totalSavingsIqd is number && data.totalSavingsIqd >= 0)) &&
+        (!('favoriteIds' in data) || (data.favoriteIds is list && data.favoriteIds.size() <= 200)) &&
         (!('savedLists' in data) || (data.savedLists is list && data.savedLists.size() <= 12)) &&
-        (!('isVerified' in data) || data.isVerified is bool) &&
-        (!('completedPaidOrders' in data) || (data.completedPaidOrders is number && data.completedPaidOrders >= 0 && data.completedPaidOrders <= 100000)) &&
-        (!('membershipTier' in data) || data.membershipTier in ['standard', 'silver', 'gold', 'platinum']) &&
-        (!('membershipExpiry' in data) || data.membershipExpiry == null || (data.membershipExpiry is string && data.membershipExpiry.size() <= 40)) &&
-        (!('monthlySpendIqd' in data) || (data.monthlySpendIqd is number && data.monthlySpendIqd >= 0 && data.monthlySpendIqd <= 500000000)) &&
-        (!('monthlySpendKey' in data) || (data.monthlySpendKey is string && data.monthlySpendKey.size() <= 12)) &&
-        (!('cumulativeSpendIqd' in data) || (data.cumulativeSpendIqd is number && data.cumulativeSpendIqd >= 0 && data.cumulativeSpendIqd <= 5000000000)) &&
-        (!('isFoundingMember' in data) || data.isFoundingMember is bool) &&
-        (!('platinumMysteryGiftMonth' in data) || data.platinumMysteryGiftMonth == null || (data.platinumMysteryGiftMonth is string && data.platinumMysteryGiftMonth.size() <= 12)) &&
         (!('walletEntries' in data) || (data.walletEntries is list && data.walletEntries.size() <= 40)) &&
-        (!('flexEligible' in data) || data.flexEligible is bool) &&
-        (!('flexCreditLimit' in data) || (data.flexCreditLimit is number && data.flexCreditLimit >= 0 && data.flexCreditLimit <= 1000000)) &&
-        (!('flexBalanceOwed' in data) || (data.flexBalanceOwed is number && data.flexBalanceOwed >= 0 && data.flexBalanceOwed <= 5000000)) &&
-        (!('flexDueDate' in data) || data.flexDueDate == null || (data.flexDueDate is string && data.flexDueDate.size() <= 40)) &&
-        (!('flexOnTimeRepayments' in data) || (data.flexOnTimeRepayments is number && data.flexOnTimeRepayments >= 0 && data.flexOnTimeRepayments <= 10000)) &&
-        (!('flexLateRepayments' in data) || (data.flexLateRepayments is number && data.flexLateRepayments >= 0 && data.flexLateRepayments <= 10000)) &&
-        (!('flexOverdue' in data) || data.flexOverdue is bool) &&
+        (!('membershipTier' in data) || data.membershipTier in ['standard', 'silver', 'gold', 'platinum']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isNewUserDefaults(d) {
+      return d.get('verificationStatus', 'pending') == 'pending' &&
+        d.get('isVerified', false) == false &&
+        d.get('whatsappVerified', false) == false &&
+        d.get('walletBalance', 0) == 0 &&
+        d.get('pendingCashback', 0) == 0 &&
+        d.get('totalOrders', 0) == 0 &&
+        d.get('totalSpentIqd', 0) == 0 &&
+        d.get('totalSavingsIqd', 0) == 0 &&
+        d.get('flexBalanceOwed', 0) == 0 &&
+        d.get('flexOnTimeRepayments', 0) == 0;
     }
 
     function isValidCustomerProfile(data, uid) {
       return data.keys().hasAll(['uid', 'fullName', 'phone', 'phoneNormalized', 'whatsappVerified', 'updatedAt']) &&
         data.keys().hasOnly([
-          'uid', 'fullName', 'phone', 'phoneNormalized',
+          'uid', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
+          'whatsappEnabled', 'verificationStatus', 'isVerified',
           'whatsappVerified', 'whatsappVerifiedAt', 'customerLocation',
           'neighborhood', 'buildingNote', 'receiveWhatsappReceipts', 'updatedAt'
         ]) &&
         data.uid == uid &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
         (isValidE164IraqiPhone(data.phone) || (data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 24)) &&
+        (!('phoneDisplay' in data) || (data.phoneDisplay is string && data.phoneDisplay.size() <= 24)) &&
         isValidIraqiPhone(data.phoneNormalized) &&
+        (!('whatsappEnabled' in data) || data.whatsappEnabled is bool) &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['pending', 'verified']) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
         data.whatsappVerified is bool &&
         (!('whatsappVerifiedAt' in data) || data.whatsappVerifiedAt == null || data.whatsappVerifiedAt is timestamp) &&
         (!('customerLocation' in data) || isValidGps(data.customerLocation)) &&
@@ -625,20 +599,6 @@ service cloud.firestore {
         (!('buildingNote' in data) || (data.buildingNote is string && data.buildingNote.size() <= 200)) &&
         (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
         data.updatedAt is timestamp;
-    }
-
-    function isValidOtpVerification(data, phoneId) {
-      return data.keys().hasAll(['code', 'phone', 'uid', 'expiresAt', 'attempts', 'createdAt']) &&
-        data.keys().hasOnly(['code', 'phone', 'uid', 'expiresAt', 'attempts', 'createdAt']) &&
-        data.phone == phoneId &&
-        isValidE164IraqiPhone(data.phone) &&
-        data.code is string && data.code.size() == 4 && data.code.matches('^[0-9]{4}$') &&
-        isValidId(data.uid) &&
-        data.expiresAt is number &&
-        data.expiresAt > 0 &&
-        data.expiresAt <= request.time.toMillis() + 600000 &&
-        data.attempts is number && data.attempts >= 0 && data.attempts <= 5 &&
-        data.createdAt is timestamp;
     }
 
     function isValidPushSubscription(sub) {
@@ -926,15 +886,6 @@ service cloud.firestore {
         (!('language' in data) || data.language in ['ku', 'ar', 'en']) &&
         data.createdAtMs is number && data.createdAtMs >= 1700000000000 && data.createdAtMs <= 4102444800000 &&
         data.createdAt is timestamp;
-    }
-
-    function isValidOneSignalConfig(data) {
-      return data.keys().hasAll(['appId', 'restApiKey', 'enabled', 'updatedAt']) &&
-        data.keys().hasOnly(['appId', 'restApiKey', 'enabled', 'updatedAt']) &&
-        data.appId is string && data.appId.size() <= 128 &&
-        data.restApiKey is string && data.restApiKey.size() <= 256 &&
-        data.enabled is bool &&
-        data.updatedAt is timestamp;
     }
 
     function isValidBackupConfig(data) {
@@ -1564,17 +1515,11 @@ service cloud.firestore {
       allow delete: if isValidId(staffId) && isOwner();
     }
 
-    // adminConfig/onesignal: owner & staff get, owner-only write; adminConfig/backups: owner-only; adminConfig/ownerAuthSecret: NEVER client-readable, owner-only write
+    // adminConfig/backups: owner-only; adminConfig/ownerAuthSecret: NEVER client-readable, owner-only write
     match /adminConfig/{docId} {
-      allow get: if isValidId(docId) && (
-        (docId == 'onesignal' && isAdmin()) ||
-        (docId == 'backups' && isOwner())
-      );
+      allow get: if isValidId(docId) && (docId == 'backups' && isOwner());
       allow list: if false;
       allow create, update: if isValidId(docId) && isOwner() && (
-        (docId == 'onesignal' &&
-          isValidOneSignalConfig(incoming()) &&
-          incoming().updatedAt == request.time) ||
         (docId == 'backups' &&
           isValidBackupConfig(incoming()) &&
           incoming().lastExcelBackupAt == request.time) ||
@@ -1828,13 +1773,7 @@ service cloud.firestore {
       allow create: if isValidId(uid) &&
         isUserSelf(uid) &&
         isValidUserProfile(request.resource.data, uid) &&
-        (!('walletBalance' in request.resource.data) || request.resource.data.walletBalance == 0) &&
-        (!('pendingCashback' in request.resource.data) || request.resource.data.pendingCashback == 0) &&
-        (!('totalOrders' in request.resource.data) || request.resource.data.totalOrders == 0) &&
-        (!('totalSpentIqd' in request.resource.data) || request.resource.data.totalSpentIqd == 0) &&
-        (!('totalSavingsIqd' in request.resource.data) || request.resource.data.totalSavingsIqd == 0) &&
-        (!('flexBalanceOwed' in request.resource.data) || request.resource.data.flexBalanceOwed == 0) &&
-        (!('flexOnTimeRepayments' in request.resource.data) || request.resource.data.flexOnTimeRepayments == 0) &&
+        isNewUserDefaults(request.resource.data) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
       allow update: if isValidId(uid) &&
@@ -1846,18 +1785,24 @@ service cloud.firestore {
             isUserSelf(uid) &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
-              'whatsappNumber', 'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
+              'whatsappNumber', 'whatsappEnabled', 'verificationStatus', 'isVerified',
+              'whatsappVerified', 'whatsappVerifiedAt', 'receiveWhatsappReceipts',
               'addressText', 'neighborhoodNote',
               'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
-              'onesignalExternalId', 'onesignalSubscriptionId', 'oneSignalSubscriptionId', 'pushEnabled',
-              'fcmToken', 'webPushToken', 'pushPlatform',
               'walletBalance', 'walletEntries', 'pendingCashback', 'cityId', 'zoneId',
               'salaryDay', 'whatsappOptIn', 'referralCode', 'referredBy', 'savedLists',
               'onboardingCompleted', 'updatedAt'
             ]) &&
-            (!('walletBalance' in request.resource.data) ||
-              !('walletBalance' in resource.data) ||
-              request.resource.data.walletBalance <= resource.data.walletBalance + 1500)
+            (
+              (request.resource.data.get('isVerified', false) == false &&
+               request.resource.data.get('whatsappVerified', false) == false &&
+               request.resource.data.get('verificationStatus', 'pending') == 'pending') ||
+              (resource.data.get('isVerified', false) == true &&
+               request.resource.data.get('isVerified', false) == true &&
+               request.resource.data.get('verificationStatus', 'pending') == 'verified' &&
+               request.resource.data.phoneNormalized == resource.data.phoneNormalized)
+            ) &&
+            request.resource.data.get('walletBalance', 0) <= resource.data.get('walletBalance', 0) + 1500
           ) || (
             isUserSelf(uid) &&
             resource.data.get('isFoundingMember', false) == false &&
@@ -1873,7 +1818,8 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'cart', 'walletBalance', 'walletEntries', 'pendingCashback', 'walletExpiresAtMs',
               'totalOrders', 'totalSpentIqd', 'totalSavingsIqd',
-              'isVerified', 'completedPaidOrders', 'membershipTier', 'membershipExpiry',
+              'isVerified', 'verificationStatus', 'whatsappEnabled', 'whatsappVerified', 'whatsappVerifiedAt',
+              'completedPaidOrders', 'membershipTier', 'membershipExpiry',
               'monthlySpendIqd', 'monthlySpendKey', 'cumulativeSpendIqd',
               'isFoundingMember', 'platinumMysteryGiftMonth',
               'flexEligible', 'flexCreditLimit', 'flexBalanceOwed', 'flexDueDate',
@@ -1896,41 +1842,36 @@ service cloud.firestore {
       allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
     }
 
-    // customers: verified customer profile mirror (phone, WhatsApp verification state, location, neighborhood)
+    // customers: customer profile mirror (phone, admin verification state, WhatsApp flag, location, neighborhood)
     match /customers/{uid} {
       allow get: if isValidId(uid) && (isUserSelf(uid) || isAdmin());
-      allow list: if isOwner();
-      allow create, update: if isValidId(uid) &&
-        (isUserSelf(uid) || isOwner()) &&
+      allow list: if isOwner() || isAdmin();
+      allow create: if isValidId(uid) &&
         isValidCustomerProfile(incoming(), uid) &&
-        incoming().updatedAt == request.time;
-      allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
-    }
-
-    // otpVerifications: short-lived 4-digit WhatsApp OTP challenges scoped strictly to the requesting user
-    match /otpVerifications/{phoneId} {
-      allow get: if isValidE164IraqiPhone(phoneId) &&
-        isSignedIn() &&
-        (existing().uid == request.auth.uid || isAdmin());
-      allow list: if false;
-      allow create: if isValidE164IraqiPhone(phoneId) &&
-        isSignedIn() &&
-        isValidOtpVerification(incoming(), phoneId) &&
-        incoming().uid == request.auth.uid &&
-        incoming().attempts == 0 &&
-        incoming().createdAt == request.time;
-      allow update: if isValidE164IraqiPhone(phoneId) &&
-        isSignedIn() &&
-        isValidOtpVerification(incoming(), phoneId) &&
-        incoming().uid == request.auth.uid &&
-        (existing().uid == request.auth.uid || existing().expiresAt < request.time.toMillis()) && (
-          (incoming().attempts == 0 && incoming().createdAt == request.time) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['attempts']) &&
-            incoming().attempts == existing().attempts + 1)
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isUserSelf(uid) &&
+            incoming().whatsappVerified == false &&
+            (!('isVerified' in incoming()) || incoming().isVerified == false) &&
+            (!('verificationStatus' in incoming()) || incoming().verificationStatus == 'pending')
+          )
         );
-      allow delete: if isValidE164IraqiPhone(phoneId) &&
-        isSignedIn() &&
-        (existing().uid == request.auth.uid || isOwner());
+      allow update: if isValidId(uid) &&
+        isValidCustomerProfile(incoming(), uid) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isUserSelf(uid) && (
+              (incoming().whatsappVerified == false &&
+               incoming().get('isVerified', false) == false &&
+               incoming().get('verificationStatus', 'pending') == 'pending') ||
+              (existing().whatsappVerified == true &&
+               incoming().whatsappVerified == true &&
+               incoming().get('verificationStatus', 'pending') == 'verified' &&
+               incoming().phoneNormalized == existing().phoneNormalized)
+            )
+          )
+        );
+      allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
     }
 
     // orders: customer reads own / creates New or Pending; owner & staff, warehouse pickers, and drivers have strictly scoped update permissions

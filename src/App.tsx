@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import {
   VideoSplashScreen,
   shouldShowSplashOnLaunch,
@@ -20,22 +20,38 @@ import {
   loadActiveOwnerAuthSession,
 } from './utils/unifiedAuthSession';
 
-const CustomerApp = lazy(() =>
-  import('./CustomerApp').then((m) => ({ default: m.CustomerApp }))
+import { lazyWithRetry } from './utils/lazyWithRetry';
+
+const CustomerApp = lazyWithRetry(
+  () => import('./CustomerApp').then((m) => ({ default: m.CustomerApp })),
+  'CustomerApp'
 );
-const AdminApp = lazy(() => import('./admin/AdminApp'));
-const DriverApp = lazy(() => import('./pages/DriverApp'));
-const WarehouseApp = lazy(() => import('./pages/WarehouseApp'));
-const InvestorPortalApp = lazy(() => import('./pages/InvestorPortalApp'));
-const TeamLoginModal = lazy(() =>
-  import('./components/TeamLoginModal').then((m) => ({
-    default: m.TeamLoginModal,
-  }))
+const AdminApp = lazyWithRetry(() => import('./admin/AdminApp'), 'AdminApp');
+const DriverApp = lazyWithRetry(
+  () => import('./pages/DriverApp'),
+  'DriverApp'
 );
-const OwnerQuickSwitchBar = lazy(() =>
-  import('./components/OwnerQuickSwitchBar').then((m) => ({
-    default: m.OwnerQuickSwitchBar,
-  }))
+const WarehouseApp = lazyWithRetry(
+  () => import('./pages/WarehouseApp'),
+  'WarehouseApp'
+);
+const InvestorPortalApp = lazyWithRetry(
+  () => import('./pages/InvestorPortalApp'),
+  'InvestorPortalApp'
+);
+const TeamLoginModal = lazyWithRetry(
+  () =>
+    import('./components/TeamLoginModal').then((m) => ({
+      default: m.TeamLoginModal,
+    })),
+  'TeamLoginModal'
+);
+const OwnerQuickSwitchBar = lazyWithRetry(
+  () =>
+    import('./components/OwnerQuickSwitchBar').then((m) => ({
+      default: m.OwnerQuickSwitchBar,
+    })),
+  'OwnerQuickSwitchBar'
 );
 
 function isAdminPath(): boolean {

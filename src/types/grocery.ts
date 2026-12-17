@@ -199,19 +199,6 @@ export interface CmsTranslationsDoc {
   deliveredThankYouBody?: TrilingualPartial;
 }
 
-export interface CustomerNotificationItem {
-  id: string;
-  orderId: string;
-  orderNumber: string;
-  customerName?: string;
-  departmentId?: OrderDepartmentId;
-  orderSavings: number;
-  lifetimeSavings: number;
-  deliveredOrderCount: number;
-  createdAtMs: number;
-  read: boolean;
-}
-
 export interface Subcategory {
   id: string;
   nameKu: string;
@@ -390,17 +377,13 @@ export interface UserProfile {
   referredBy?: string | null;
   referredByCode?: string | null;
   whatsappOptIn?: boolean;
+  whatsappEnabled?: boolean;
   whatsappVerified?: boolean;
   whatsappVerifiedAt?: string | number | null;
   receiveWhatsappReceipts?: boolean;
   savedLists?: SavedWeeklyList[];
-  onesignalExternalId?: string;
-  onesignalSubscriptionId?: string | null;
-  oneSignalSubscriptionId?: string | null;
-  pushEnabled?: boolean;
-  fcmToken?: string | null;
-  webPushToken?: string | null;
-  pushPlatform?: string;
+  // Direct First-Time Verification status (Admin verifies via Phone/WhatsApp call)
+  verificationStatus?: 'pending' | 'verified';
   // SupperMart Flex 70/30 BNPL & SupperMart Club Membership fields
   isVerified?: boolean;
   completedPaidOrders?: number;
@@ -425,14 +408,7 @@ export interface UserProfile {
 
 export interface AppOnboardingSettings {
   installVideoUrl: string;
-  requireSmsOtp: boolean;
-  updatedAtMs?: number;
-}
-
-export interface OneSignalPushConfig {
-  appId: string;
-  restApiKey: string;
-  enabled: boolean;
+  requireSmsOtp?: boolean;
   updatedAtMs?: number;
 }
 
@@ -445,8 +421,10 @@ export interface ProfileFormInput {
   fullName: string;
   phoneInput: string;
   whatsappNumber?: string;
+  whatsappEnabled?: boolean;
   whatsappVerified?: boolean;
   receiveWhatsappReceipts?: boolean;
+  verificationStatus?: 'pending' | 'verified';
   addressText: string;
   neighborhoodNote?: string;
   buildingNotes: string;
@@ -517,15 +495,6 @@ export interface OrderItemSnapshot {
   selectedAddons?: ProductAddon[];
   kitchenNote?: string;
   isFragile?: boolean;
-}
-
-export interface WebPushSubscriptionJSON {
-  endpoint: string;
-  expirationTime?: number | null;
-  keys: {
-    p256dh: string;
-    auth: string;
-  };
 }
 
 export interface OrderRecord {
@@ -618,11 +587,6 @@ export interface OrderRecord {
   daily250DealProductId?: string | null;
   grossMarginIqd?: number;
   customerLanguage?: Language;
-  customerFcmToken?: string;
-  customerPushToken?: string;
-  pushSubscription?: WebPushSubscriptionJSON | null;
-  pushEnabled?: boolean;
-  oneSignalSubscriptionId?: string | null;
   createdAtMs: number;
   updatedAtMs: number;
 }

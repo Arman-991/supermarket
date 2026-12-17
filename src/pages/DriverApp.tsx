@@ -91,7 +91,6 @@ import {
 } from '../utils/exportDriverExcel';
 import { DEFAULT_CLUB_CONFIG } from '../utils/clubEngine';
 import { DEFAULT_FLEX_CONFIG } from '../utils/flexBnpl';
-import { sendDriverPickupOneSignalPush } from '../utils/oneSignalPush';
 import {
   fetchClubConfig,
   settleOrderClubRewardsOnDelivery,
@@ -1069,10 +1068,6 @@ export default function DriverApp() {
                 d.customerLanguage === 'en'
                   ? d.customerLanguage
                   : 'ku',
-              oneSignalSubscriptionId:
-                typeof d.oneSignalSubscriptionId === 'string'
-                  ? d.oneSignalSubscriptionId
-                  : null,
               driverName: typeof d.driverName === 'string' ? d.driverName : undefined,
               driverPhone: typeof d.driverPhone === 'string' ? d.driverPhone : undefined,
               assignedDriverId:
@@ -1697,13 +1692,6 @@ export default function DriverApp() {
         });
 
         lastGpsWriteMsRef.current = now;
-        void sendDriverPickupOneSignalPush({
-          order,
-          driverName: session.name,
-          estimatedDeliveryMinutes,
-          fallbackLanguage: language,
-          brandName: APP_CONFIG.brandName,
-        });
 
         setSelectedOrderId(order.id);
         showToast(c.toastPickedUp);

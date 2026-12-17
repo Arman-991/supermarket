@@ -74,7 +74,6 @@ import type {
   StreakRecord,
   SurpriseScratchCard,
   UserProfile,
-  WebPushSubscriptionJSON,
   ZoneConfig,
 } from '../types/grocery';
 import { APP_CONFIG } from '../config/appConfig';
@@ -84,26 +83,6 @@ import {
   DEFAULT_ZONES,
   buildReferralCodeForUser,
 } from '../utils/rewardEngine';
-import {
-  getCachedNativeFcmToken,
-  sanitizeFcmToken,
-} from '../utils/nativeApp';
-import {
-  getSavedPushSubscription,
-  sanitizePushSubscription,
-} from '../utils/webPushSubscription';
-import {
-  normalizeIraqiWhatsAppPhone,
-  saveVerifiedCustomerProfileToStorage,
-} from '../utils/whatsappOtpLogic';
-import {
-  getSavedFcmWebPushToken,
-  sanitizeWebPushToken,
-} from '../utils/fcmWebPush';
-import {
-  getCachedOneSignalSubscriptionId,
-  sanitizeOneSignalSubscriptionId,
-} from '../utils/oneSignalPush';
 import {
   DEPARTMENT_IDS,
   detectOrderDepartmentFromCart,
@@ -233,7 +212,7 @@ export function saveCachedProfile(profile: UserProfile | null): void {
     if (!profile) {
       window.localStorage.removeItem(STORAGE_KEYS.profile);
       window.localStorage.removeItem(LEGACY_STORAGE_KEYS.profile);
-      saveVerifiedCustomerProfileToStorage(null);
+      window.localStorage.removeItem('suppermart_customer_profile');
     } else {
       // Never duplicate cart items inside the profile cache; CART_STORAGE_KEY is the single localStorage cart key
       const profileWithoutCart: UserProfile = { ...profile, cart: [] };
@@ -954,21 +933,6 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
             .map((id) => id.trim().slice(0, 80))
             .slice(0, 200)
         : undefined,
-      onesignalExternalId:
-        typeof d.onesignalExternalId === 'string'
-          ? d.onesignalExternalId
-          : undefined,
-      onesignalSubscriptionId:
-        typeof d.onesignalSubscriptionId === 'string'
-          ? d.onesignalSubscriptionId
-          : null,
-      oneSignalSubscriptionId: sanitizeOneSignalSubscriptionId(
-        d.oneSignalSubscriptionId ?? d.onesignalSubscriptionId
-      ),
-      pushEnabled: Boolean(d.pushEnabled),
-      fcmToken: typeof d.fcmToken === 'string' ? d.fcmToken : null,
-      pushPlatform:
-        typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
       walletBalance:
         typeof d.walletBalance === 'number' && Number.isFinite(d.walletBalance)
           ? Math.max(0, Math.round(d.walletBalance))
@@ -1000,13 +964,21 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
         typeof d.salaryDay === 'number' && d.salaryDay >= 1 && d.salaryDay <= 31
           ? Math.floor(d.salaryDay)
           : null,
-      whatsappOptIn: Boolean(d.whatsappOptIn),
-      whatsappVerified: Boolean(d.whatsappVerified),
+      whatsappOptIn: Boolean(d.whatsappOptIn ?? d.whatsappEnabled ?? true),
+      whatsappEnabled:
+        typeof d.whatsappEnabled === 'boolean'
+          ? d.whatsappEnabled
+          : Boolean(d.whatsappOptIn ?? d.receiveWhatsappReceipts ?? true),
+      whatsappVerified: Boolean(d.whatsappVerified || d.verificationStatus === 'verified' || d.isVerified),
       whatsappVerifiedAt: d.whatsappVerifiedAt ? timestampToMs(d.whatsappVerifiedAt) : null,
       receiveWhatsappReceipts:
         typeof d.receiveWhatsappReceipts === 'boolean'
           ? d.receiveWhatsappReceipts
-          : Boolean(d.whatsappOptIn),
+          : Boolean(d.whatsappEnabled ?? d.whatsappOptIn ?? true),
+      verificationStatus:
+        d.verificationStatus === 'verified' || d.isVerified === true || d.whatsappVerified === true
+          ? 'verified'
+          : 'pending',
       referralCode:
         typeof d.referralCode === 'string' && d.referralCode.trim()
           ? d.referralCode.trim()
@@ -1015,7 +987,9 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       savedLists: Array.isArray(d.savedLists)
         ? (d.savedLists as SavedWeeklyList[]).slice(0, 12)
         : [],
-      isVerified: Boolean(d.isVerified ?? d.whatsappVerified),
+      isVerified: Boolean(
+        d.verificationStatus === 'verified' || d.isVerified || d.whatsappVerified
+      ),
       completedPaidOrders:
         typeof d.completedPaidOrders === 'number' && Number.isFinite(d.completedPaidOrders)
           ? Math.max(0, Math.round(d.completedPaidOrders))
@@ -1115,15 +1089,20 @@ export async function upsertUserProfile(
       ? profile.referredBy.trim().toUpperCase().slice(0, 40)
       : null;
 
-  const isWhatsappVerified = Boolean(profile.whatsappVerified);
-  const receiveWhatsappReceipts =
-    typeof profile.receiveWhatsappReceipts === 'boolean'
-      ? profile.receiveWhatsappReceipts
-      : isWhatsappVerified || Boolean(profile.whatsappOptIn);
-  const normalizedWaPhone = normalizeIraqiWhatsAppPhone(
-    canonicalNormalized || cleanPhoneDisplay
-  );
-  const e164Phone = normalizedWaPhone.valid ? normalizedWaPhone.e164 : cleanPhoneDisplay;
+  const verificationStatus: 'pending' | 'verified' =
+    profile.verificationStatus === 'verified' || profile.isVerified === true || profile.whatsappVerified === true
+      ? 'verified'
+      : 'pending';
+  const isVerified = verificationStatus === 'verified';
+  const whatsappEnabled =
+    typeof profile.whatsappEnabled === 'boolean'
+      ? profile.whatsappEnabled
+      : typeof profile.receiveWhatsappReceipts === 'boolean'
+        ? profile.receiveWhatsappReceipts
+        : Boolean(profile.whatsappOptIn ?? true);
+  const e164Phone = canonicalNormalized
+    ? `+${canonicalNormalized.replace(/^\+/, '')}`
+    : cleanPhoneDisplay;
 
   const cleanProfile: UserProfile = {
     uid: resolvedUid,
@@ -1133,12 +1112,15 @@ export async function upsertUserProfile(
     phoneDisplay: cleanPhoneDisplay,
     phoneNormalized: canonicalNormalized,
     whatsappNumber: cleanWhatsapp,
-    whatsappVerified: isWhatsappVerified,
-    whatsappVerifiedAt: isWhatsappVerified
+    whatsappEnabled,
+    verificationStatus,
+    isVerified,
+    whatsappVerified: isVerified,
+    whatsappVerifiedAt: isVerified
       ? profile.whatsappVerifiedAt ?? Date.now()
       : null,
-    receiveWhatsappReceipts,
-    whatsappOptIn: receiveWhatsappReceipts,
+    receiveWhatsappReceipts: whatsappEnabled,
+    whatsappOptIn: whatsappEnabled,
     addressText: cleanAddress,
     neighborhoodNote: cleanNeighborhood,
     buildingNotes: profile.buildingNotes.trim().slice(0, 200),
@@ -1180,32 +1162,29 @@ export async function upsertUserProfile(
     }),
   };
 
-  const resolvedFcmToken = sanitizeFcmToken(
-    profile.fcmToken ?? getCachedNativeFcmToken()
-  );
-  if (resolvedFcmToken) {
-    cleanProfile.fcmToken = resolvedFcmToken;
-  }
-
   saveCachedProfile(cleanProfile);
-  saveVerifiedCustomerProfileToStorage({
-    uid: resolvedUid,
-    fullName: cleanFullName,
-    phone: e164Phone,
-    phoneNormalized: canonicalNormalized,
-    whatsappVerified: isWhatsappVerified,
-    whatsappVerifiedAtMs:
-      isWhatsappVerified && typeof cleanProfile.whatsappVerifiedAt === 'number'
-        ? cleanProfile.whatsappVerifiedAt
-        : isWhatsappVerified
-          ? Date.now()
-          : null,
-    customerLocation: cleanGps,
-    neighborhood: cleanNeighborhood,
-    buildingNote: cleanProfile.buildingNotes,
-    receiveWhatsappReceipts,
-    updatedAtMs: Date.now(),
-  });
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        'suppermart_customer_profile',
+        JSON.stringify({
+          uid: resolvedUid,
+          fullName: cleanFullName,
+          phone: e164Phone,
+          phoneDisplay: cleanPhoneDisplay,
+          phoneNormalized: canonicalNormalized,
+          whatsappEnabled,
+          verificationStatus,
+          customerLocation: cleanGps,
+          neighborhood: cleanNeighborhood,
+          buildingNote: cleanProfile.buildingNotes,
+          updatedAtMs: Date.now(),
+        })
+      );
+    } catch {
+      // ignore storage quota issues
+    }
+  }
   saveCachedLanguage(cleanProfile.language);
   // Keep local cached cart intact with productSnapshot fallbacks; only overwrite when caller passed non-empty cart
   if (profile.cart.length > 0) {
@@ -1228,10 +1207,13 @@ export async function upsertUserProfile(
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
         whatsappNumber: cleanProfile.whatsappNumber,
-        whatsappVerified: isWhatsappVerified,
-        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
-        receiveWhatsappReceipts,
-        whatsappOptIn: receiveWhatsappReceipts,
+        whatsappEnabled,
+        verificationStatus,
+        isVerified,
+        whatsappVerified: isVerified,
+        whatsappVerifiedAt: isVerified ? serverTimestamp() : null,
+        receiveWhatsappReceipts: whatsappEnabled,
+        whatsappOptIn: whatsappEnabled,
         addressText: cleanProfile.addressText,
         neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
@@ -1242,7 +1224,6 @@ export async function upsertUserProfile(
         referralCode: ownReferralCode,
         onboardingCompleted: true,
         ...(cleanReferredBy ? { referredBy: cleanReferredBy } : {}),
-        ...(resolvedFcmToken ? { fcmToken: resolvedFcmToken } : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -1254,10 +1235,13 @@ export async function upsertUserProfile(
         phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
         whatsappNumber: cleanProfile.whatsappNumber,
-        whatsappVerified: isWhatsappVerified,
-        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
-        receiveWhatsappReceipts,
-        whatsappOptIn: receiveWhatsappReceipts,
+        whatsappEnabled,
+        verificationStatus,
+        isVerified,
+        whatsappVerified: isVerified,
+        whatsappVerifiedAt: isVerified ? serverTimestamp() : null,
+        receiveWhatsappReceipts: whatsappEnabled,
+        whatsappOptIn: whatsappEnabled,
         addressText: cleanProfile.addressText,
         neighborhoodNote: cleanProfile.neighborhoodNote ?? '',
         buildingNotes: cleanProfile.buildingNotes,
@@ -1273,28 +1257,29 @@ export async function upsertUserProfile(
         walletBalance: 0,
         pendingCashback: 0,
         onboardingCompleted: true,
-        ...(resolvedFcmToken
-          ? { fcmToken: resolvedFcmToken, pushPlatform: 'capacitor-android' }
-          : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
 
-    // Mirror verified customer profile to Firestore customers/{uid}
+    // Mirror customer profile to Firestore customers/{uid}
     await setDoc(
       doc(db, 'customers', uid),
       {
         uid,
         fullName: cleanProfile.fullName,
         phone: e164Phone,
+        phoneDisplay: cleanProfile.phoneDisplay,
         phoneNormalized: cleanProfile.phoneNormalized,
-        whatsappVerified: isWhatsappVerified,
-        whatsappVerifiedAt: isWhatsappVerified ? serverTimestamp() : null,
+        whatsappEnabled,
+        verificationStatus,
+        isVerified,
+        whatsappVerified: isVerified,
+        whatsappVerifiedAt: isVerified ? serverTimestamp() : null,
         customerLocation: cleanProfile.gps,
         neighborhood: cleanProfile.neighborhoodNote ?? cleanProfile.addressText,
         buildingNote: cleanProfile.buildingNotes,
-        receiveWhatsappReceipts,
+        receiveWhatsappReceipts: whatsappEnabled,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -1319,76 +1304,6 @@ export async function upsertUserProfile(
     return cleanProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
-export async function saveUserFcmToken(
-  uid: string | null | undefined,
-  fcmToken: string
-): Promise<boolean> {
-  const cleanUid = uid?.trim() || '';
-  const cleanToken = sanitizeFcmToken(fcmToken);
-  if (!cleanUid || !cleanToken || !auth.currentUser) return false;
-
-  try {
-    await updateDoc(doc(db, 'users', cleanUid), {
-      fcmToken: cleanToken,
-      pushPlatform: 'capacitor-android',
-      updatedAt: serverTimestamp(),
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function saveUserWebPushToken(
-  uid: string | null | undefined,
-  webPushToken: string
-): Promise<boolean> {
-  const cleanUid = uid?.trim() || '';
-  const cleanToken = sanitizeWebPushToken(webPushToken);
-  if (!cleanUid || !cleanToken || !auth.currentUser) return false;
-
-  try {
-    await updateDoc(doc(db, 'users', cleanUid), {
-      webPushToken: cleanToken,
-      pushPlatform: 'pwa-web-push',
-      updatedAt: serverTimestamp(),
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function saveUserOneSignalPushState(
-  uid: string | null | undefined,
-  state: {
-    pushEnabled: boolean;
-    oneSignalSubscriptionId?: string | null;
-  }
-): Promise<boolean> {
-  const cleanUid = uid?.trim() || '';
-  if (!cleanUid || !auth.currentUser) return false;
-
-  const cleanSubId = sanitizeOneSignalSubscriptionId(
-    state.oneSignalSubscriptionId
-  );
-  const enabled = Boolean(state.pushEnabled || cleanSubId);
-
-  try {
-    await updateDoc(doc(db, 'users', cleanUid), {
-      pushEnabled: enabled,
-      oneSignalSubscriptionId: cleanSubId,
-      onesignalSubscriptionId: cleanSubId,
-      onesignalExternalId: cleanUid,
-      pushPlatform: 'onesignal-web',
-      updatedAt: serverTimestamp(),
-    });
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -1494,10 +1409,6 @@ export async function placeCashOnDeliveryOrder(params: {
   lines: ResolvedCartLine[];
   settings: StoreSettings;
   departmentId?: OrderDepartmentId;
-  pushSubscription?: WebPushSubscriptionJSON | null;
-  customerPushToken?: string | null;
-  pushEnabled?: boolean;
-  oneSignalSubscriptionId?: string | null;
   cityId?: string;
   zoneId?: string;
   deliverySlot?: DeliverySlotOption;
@@ -1739,24 +1650,6 @@ export async function placeCashOnDeliveryOrder(params: {
     };
   });
 
-  const customerFcmToken = sanitizeFcmToken(
-    profile.fcmToken ?? getCachedNativeFcmToken()
-  );
-  const customerPushToken =
-    sanitizeWebPushToken(params.customerPushToken) ??
-    sanitizeWebPushToken(profile.webPushToken) ??
-    getSavedFcmWebPushToken();
-  const pushSubscription =
-    sanitizePushSubscription(params.pushSubscription) ??
-    getSavedPushSubscription();
-  const resolvedOneSignalSubId =
-    sanitizeOneSignalSubscriptionId(params.oneSignalSubscriptionId) ??
-    sanitizeOneSignalSubscriptionId(profile.oneSignalSubscriptionId) ??
-    sanitizeOneSignalSubscriptionId(profile.onesignalSubscriptionId) ??
-    getCachedOneSignalSubscriptionId();
-  const resolvedPushEnabled = Boolean(
-    resolvedOneSignalSubId || params.pushEnabled
-  );
   const customerLanguage: Language =
     profile.language === 'ku' || profile.language === 'ar' || profile.language === 'en'
       ? profile.language
@@ -1993,11 +1886,6 @@ export async function placeCashOnDeliveryOrder(params: {
       cashbackCredited: false,
       walletRefunded: false,
       customerStatsSynced: false,
-      pushEnabled: resolvedPushEnabled,
-      oneSignalSubscriptionId: resolvedOneSignalSubId || null,
-      ...(customerFcmToken ? { customerFcmToken } : {}),
-      ...(customerPushToken ? { customerPushToken } : {}),
-      ...(pushSubscription ? { pushSubscription } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -2150,11 +2038,6 @@ export async function placeCashOnDeliveryOrder(params: {
     clubRewardsSettled: false,
     cashbackCredited: false,
     walletRefunded: false,
-    pushEnabled: resolvedPushEnabled,
-    oneSignalSubscriptionId: resolvedOneSignalSubId || null,
-    ...(customerFcmToken ? { customerFcmToken } : {}),
-    ...(customerPushToken ? { customerPushToken } : {}),
-    ...(pushSubscription ? { pushSubscription } : {}),
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
   };
@@ -2173,152 +2056,10 @@ export async function placeCashOnDeliveryOrder(params: {
   return createdOrderRecord;
 }
 
-/**
- * Updates the customer's latest active orders with their Web Push subscription
- * when they enable notifications right after placing an order.
- */
-export async function attachPushSubscriptionToActiveOrders(
-  uid: string | null | undefined,
-  rawSubscription: WebPushSubscriptionJSON,
-  orders: OrderRecord[]
-): Promise<number> {
-  const cleanUid = uid?.trim() || '';
-  const cleanSub = sanitizePushSubscription(rawSubscription);
-  if (!cleanUid || !cleanSub || !auth.currentUser) return 0;
-
-  const activeTargets = orders
-    .filter(
-      (order) =>
-        order.userId === cleanUid &&
-        (order.status === 'New' ||
-          order.status === 'Called' ||
-          order.status === 'Confirmed' ||
-          order.status === 'Bought' ||
-          order.status === 'On the Way') &&
-        order.pushSubscription?.endpoint !== cleanSub.endpoint
-    )
-    .slice(0, 5);
-
-  let updatedCount = 0;
-  for (const order of activeTargets) {
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        pushSubscription: cleanSub,
-        updatedAt: serverTimestamp(),
-      });
-      updatedCount += 1;
-    } catch (err) {
-      console.warn(
-        `Could not attach push subscription to order ${order.orderNumber}:`,
-        err instanceof Error ? err.message : err
-      );
-    }
-  }
-  return updatedCount;
-}
-
-/**
- * Backfills the customer's Firebase Cloud Messaging Web Push token onto active
- * orders if they enable notifications right after placing an order.
- */
-export async function attachWebPushTokenToActiveOrders(
-  uid: string | null | undefined,
-  rawToken: string,
-  orders: OrderRecord[]
-): Promise<number> {
-  const cleanUid = uid?.trim() || '';
-  const cleanToken = sanitizeWebPushToken(rawToken);
-  if (!cleanUid || !cleanToken || !auth.currentUser) return 0;
-
-  const activeTargets = orders
-    .filter(
-      (order) =>
-        order.userId === cleanUid &&
-        (order.status === 'New' ||
-          order.status === 'Called' ||
-          order.status === 'Confirmed' ||
-          order.status === 'Bought' ||
-          order.status === 'On the Way') &&
-        order.customerPushToken !== cleanToken
-    )
-    .slice(0, 5);
-
-  let updatedCount = 0;
-  for (const order of activeTargets) {
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        customerPushToken: cleanToken,
-        updatedAt: serverTimestamp(),
-      });
-      updatedCount += 1;
-    } catch {
-      // Non-fatal: continue updating remaining active orders
-    }
-  }
-  return updatedCount;
-}
-
-/**
- * Backfills OneSignal push status + subscription ID onto recent active orders
- * whenever the customer enables notifications after placing an order.
- */
-export async function attachOneSignalPushToActiveOrders(
-  uid: string | null | undefined,
-  state: {
-    pushEnabled: boolean;
-    oneSignalSubscriptionId?: string | null;
-  },
-  orders: OrderRecord[]
-): Promise<number> {
-  const cleanUid = uid?.trim() || '';
-  if (!cleanUid || !auth.currentUser) return 0;
-
-  const cleanSubId = sanitizeOneSignalSubscriptionId(
-    state.oneSignalSubscriptionId
-  );
-  const enabled = Boolean(state.pushEnabled || cleanSubId);
-  if (!enabled && !cleanSubId) return 0;
-
-  const activeTargets = orders
-    .filter(
-      (order) =>
-        order.userId === cleanUid &&
-        (order.status === 'New' ||
-          order.status === 'Called' ||
-          order.status === 'Confirmed' ||
-          order.status === 'Bought' ||
-          order.status === 'On the Way') &&
-        (Boolean(order.pushEnabled) !== enabled ||
-          (cleanSubId && order.oneSignalSubscriptionId !== cleanSubId))
-    )
-    .slice(0, 5);
-
-  let updatedCount = 0;
-  for (const order of activeTargets) {
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        pushEnabled: enabled,
-        oneSignalSubscriptionId: cleanSubId,
-        updatedAt: serverTimestamp(),
-      });
-      updatedCount += 1;
-    } catch {
-      // Non-fatal: continue updating remaining active orders
-    }
-  }
-  return updatedCount;
-}
-
 // --- Real-Time Customer Orders Subscription ---
 
 function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
   const d = docSnap.data();
-  const mappedFcmToken = sanitizeFcmToken(d.customerFcmToken);
-  const mappedWebPushToken = sanitizeWebPushToken(d.customerPushToken);
-  const mappedPushSub = sanitizePushSubscription(d.pushSubscription);
-  const mappedOneSignalSubId = sanitizeOneSignalSubscriptionId(
-    d.oneSignalSubscriptionId
-  );
   const mappedLanguage: Language | undefined =
     d.customerLanguage === 'ku' ||
     d.customerLanguage === 'ar' ||
@@ -2484,11 +2225,6 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
             .slice(0, 100),
         }
       : {}),
-    pushEnabled: Boolean(d.pushEnabled || mappedOneSignalSubId),
-    oneSignalSubscriptionId: mappedOneSignalSubId,
-    ...(mappedFcmToken ? { customerFcmToken: mappedFcmToken } : {}),
-    ...(mappedWebPushToken ? { customerPushToken: mappedWebPushToken } : {}),
-    ...(mappedPushSub ? { pushSubscription: mappedPushSub } : {}),
     createdAtMs: timestampToMs(d.createdAt),
     updatedAtMs: timestampToMs(d.updatedAt),
   };

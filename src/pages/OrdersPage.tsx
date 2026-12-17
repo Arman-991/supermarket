@@ -11,7 +11,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
-import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
 import {
   OrderStatusBanner,
   type ActiveOrderAlert,
@@ -19,7 +18,6 @@ import {
 import { SnapAndEarnCard } from '../components/SnapAndEarnCard';
 import { SurpriseRewardCard } from '../components/SurpriseRewardCard';
 import { APP_CONFIG } from '../config/appConfig';
-import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import {
   formatIqd,
   formatOrderTimestamp,
@@ -52,8 +50,6 @@ interface OrdersPageProps {
   deliveredOrderCount: number;
   scratchCards?: SurpriseScratchCard[];
   onClaimScratchCard?: (card: SurpriseScratchCard) => Promise<void>;
-  browserAlertStatus: BrowserAlertStatus;
-  onToggleBrowserAlerts: () => Promise<void>;
   orderAlert?: ActiveOrderAlert | null;
   onDismissOrderAlert?: () => void;
   onOrderAgain: (order: OrderRecord) => void;
@@ -125,8 +121,6 @@ export function OrdersPage({
   deliveredOrderCount,
   scratchCards = [],
   onClaimScratchCard,
-  browserAlertStatus,
-  onToggleBrowserAlerts,
   orderAlert = null,
   onDismissOrderAlert,
   onOrderAgain,
@@ -149,20 +143,10 @@ export function OrdersPage({
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-4 pt-4 pb-6 sm:space-y-5 sm:pt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-xl font-extrabold tracking-tight text-[#141A15] sm:text-2xl">
-            {t.orders.title}
-          </h1>
-          <p className="mt-0.5 text-xs text-gray-500 sm:text-sm">
-            {t.orders.subtitle}
-          </p>
-        </div>
-        <OrderAlertsToggle
-          status={browserAlertStatus}
-          t={t}
-          onToggle={onToggleBrowserAlerts}
-        />
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-gray-500 sm:text-sm">
+          {t.orders.subtitle}
+        </p>
       </div>
 
       {/* Prominent Live Order Tracker (Real-Time Map + Low-Data Text Tracker) at Top of Orders Tab */}

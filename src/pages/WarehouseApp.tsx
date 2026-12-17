@@ -47,7 +47,6 @@ import {
 } from '../services/firestoreService';
 import { syncOrderPartnerInventory } from '../services/partnerFirestoreService';
 import type { Language, OrderRecord } from '../types/grocery';
-import { sendWarehouseOrderReadyDriverPush } from '../utils/oneSignalPush';
 import {
   WAREHOUSE_AUTH_SALT,
   WAREHOUSE_SESSION_STORAGE_KEY,
@@ -937,15 +936,6 @@ export default function WarehouseApp() {
           () => undefined
         );
       }
-
-      // Send immediate push notification alert to Drivers (non-blocking)
-      void sendWarehouseOrderReadyDriverPush({
-        orderNumber: order.orderNumber,
-        itemCount: order.totalUnits,
-        packerName: session.name,
-        lang: language,
-        brandName: APP_CONFIG.brandName,
-      });
 
       // Close full-screen picking drawer and return to main page where order now sits at bottom with ✓
       setSelectedOrderId(null);

@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  initNativePushNotifications,
   isNativeCapacitorApp,
   registerNativeBackButtonHandler,
   resolveAndroidBackAction,
-  sanitizeFcmToken,
 } from './nativeApp';
 
 test('resolveAndroidBackAction closes open drawers and modals before navigating back', () => {
@@ -111,16 +109,6 @@ test('resolveAndroidBackAction steps back out of nested Grocery views, then retu
   );
 });
 
-test('sanitizeFcmToken trims valid tokens, caps length at 512, and rejects blank values', () => {
-  assert.equal(sanitizeFcmToken('  fcm_token_abc123  '), 'fcm_token_abc123');
-  assert.equal(sanitizeFcmToken('   '), undefined);
-  assert.equal(sanitizeFcmToken(null), undefined);
-  assert.equal(sanitizeFcmToken(undefined), undefined);
-
-  const oversized = 'x'.repeat(700);
-  assert.equal(sanitizeFcmToken(oversized)?.length, 512);
-});
-
 test('native Capacitor guards safely return false and no-op in non-native environments', () => {
   assert.equal(isNativeCapacitorApp(), false);
 
@@ -143,8 +131,4 @@ test('native Capacitor guards safely return false and no-op in non-native enviro
   );
   assert.equal(typeof cleanupBack, 'function');
   cleanupBack();
-
-  const cleanupPush = initNativePushNotifications(() => {});
-  assert.equal(typeof cleanupPush, 'function');
-  cleanupPush();
 });

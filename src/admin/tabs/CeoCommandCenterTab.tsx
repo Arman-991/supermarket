@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import {
   AlertTriangle,
   Award,
-  BellRing,
   Briefcase,
   ChevronRight,
   CreditCard,
@@ -321,7 +320,7 @@ export function CeoCommandCenterTab({
     pending_story_claims: Sparkles,
     flex_day25_reminders: CreditCard,
     investor_restock: Package,
-    investor_daily_reports: BellRing,
+    investor_daily_reports: Megaphone,
   };
 
   return (

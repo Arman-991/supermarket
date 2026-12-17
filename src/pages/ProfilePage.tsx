@@ -9,7 +9,6 @@ import {
 } from 'react';
 import {
   AlertCircle,
-  BellRing,
   CalendarClock,
   CheckCircle2,
   ExternalLink,
@@ -24,7 +23,6 @@ import {
 import { InstallAppPrompt } from '../components/InstallAppPrompt';
 import { FlexBalanceCard } from '../components/FlexBalanceCard';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
-import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
 import {
   ReferralShareButton,
   type ReferralStatsSummary,
@@ -33,15 +31,8 @@ import { SavingsWalletCard } from '../components/SavingsWalletCard';
 import { SnapAndEarnCard } from '../components/SnapAndEarnCard';
 import { SupperMartClubCard } from '../components/SupperMartClubCard';
 import { StreakCard } from '../components/StreakCard';
-import { WhatsAppOtpModal } from '../components/WhatsAppOtpModal';
 import { APP_CONFIG } from '../config/appConfig';
-import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import type { TranslationDictionary } from '../i18n/translations';
-import {
-  fetchMedianOneSignalInfo,
-  isMedianApp,
-  syncMedianPushWithUser,
-} from '../lib/medianPush';
 import type {
   CityConfig,
   ClubSettingsConfig,
@@ -69,11 +60,11 @@ import {
   createSecretTapTracker,
   navigateAppRoute,
 } from '../utils/secretAdminUnlock';
-import { normalizeDigits, validateProfileForm } from '../utils/supermarketLogic';
 import {
-  normalizeIraqiWhatsAppPhone,
-  shouldRequireWhatsAppOtp,
-} from '../utils/whatsappOtpLogic';
+  normalizeDigits,
+  normalizeIraqiPhone,
+  validateProfileForm,
+} from '../utils/supermarketLogic';
 
 const SuppermartMapPicker = lazy(() =>
   import('../components/SuppermartMapPicker').then((m) => ({
@@ -102,8 +93,6 @@ interface ProfilePageProps {
   streak?: StreakRecord | null;
   cities?: CityConfig[];
   zones?: ZoneConfig[];
-  browserAlertStatus: BrowserAlertStatus;
-  onToggleBrowserAlerts: () => Promise<void>;
   onSaveProfile: (input: ProfileFormInput) => Promise<void>;
   onSaveRetentionPrefs?: (prefs: {
     salaryDay?: number | null;
@@ -136,8 +125,10 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'هەڵگرتنی ڕێکخستنەکان',
     prefsSaved: 'ڕێکخستنەکان هەڵگیران!',
     howToInstallBtn: 'چۆنێتی دامەزراندنی ئەپ',
-    whatsappConnectedBadge: 'واتسئاپ بەسترایەوە ✓',
-    whatsappVerifySavedToast: 'پڕۆفایلەکەت پاشەکەوتکرا و واتسئاپ بەسترایەوە ✓',
+    hasWhatsAppLabel: 'ئەم ژمارەیە واتسئەپی هەیە',
+    verifiedBadge: 'پشتڕاستکراوە ✓',
+    pendingVerifyBadge: 'چاوەڕێی پشتڕاستکردنەوەی تەلەفۆن',
+    savedToast: 'پڕۆفایلەکەت پاشەکەوتکرا!',
   },
   ar: {
     prefsTitle: 'المدينة، المنطقة ويوم الراتب',
@@ -150,8 +141,10 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'حفظ الإعدادات',
     prefsSaved: 'تم حفظ الإعدادات!',
     howToInstallBtn: 'كيفية تثبيت التطبيق',
-    whatsappConnectedBadge: 'تم ربط واتساب ✓',
-    whatsappVerifySavedToast: 'تم حفظ الملف الشخصي وربط واتساب بنجاح ✓',
+    hasWhatsAppLabel: 'هذا الرقم لديه واتساب',
+    verifiedBadge: 'تم التوثيق ✓',
+    pendingVerifyBadge: 'بانتظار مكالمة التأكيد',
+    savedToast: 'تم حفظ الملف الشخصي!',
   },
   en: {
     prefsTitle: 'City, Zone & Salary-Week Preferences',
@@ -164,8 +157,10 @@ const PROFILE_PRO_COPY = {
     savePrefsBtn: 'Save Preferences',
     prefsSaved: 'Preferences saved!',
     howToInstallBtn: 'How to Install App',
-    whatsappConnectedBadge: 'WhatsApp Connected ✓',
-    whatsappVerifySavedToast: 'Profile saved & WhatsApp verified ✓',
+    hasWhatsAppLabel: 'This number has WhatsApp',
+    verifiedBadge: 'Verified ✓',
+    pendingVerifyBadge: 'Pending team call verification',
+    savedToast: 'Profile saved!',
   },
 } as const;
 
@@ -196,8 +191,6 @@ export function ProfilePage({
   streak = null,
   cities = DEFAULT_CITIES,
   zones = DEFAULT_ZONES,
-  browserAlertStatus,
-  onToggleBrowserAlerts,
   onSaveProfile,
   onSaveRetentionPrefs,
   onUseWalletNextOrder,
@@ -213,6 +206,9 @@ export function ProfilePage({
   const versionTapTrackerRef = useRef(createSecretTapTracker(5, 3000));
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phoneInput, setPhoneInput] = useState(profile?.phoneDisplay ?? '');
+  const [whatsappEnabled, setWhatsappEnabled] = useState<boolean>(
+    profile?.whatsappEnabled ?? profile?.whatsappOptIn ?? true
+  );
   const [addressText, setAddressText] = useState(profile?.addressText ?? '');
   const [buildingNotes, setBuildingNotes] = useState(
     profile?.buildingNotes ?? ''
@@ -221,12 +217,6 @@ export function ProfilePage({
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [justVerifiedWhatsapp, setJustVerifiedWhatsapp] = useState(false);
-  const [pendingOtpSave, setPendingOtpSave] = useState<{
-    input: ProfileFormInput;
-    phoneE164: string;
-    formattedPhone: string;
-  } | null>(null);
 
   const [cityId, setCityId] = useState(profile?.cityId || APP_CONFIG.defaultCityId);
   const [zoneId, setZoneId] = useState(profile?.zoneId || APP_CONFIG.defaultZoneId);
@@ -237,12 +227,6 @@ export function ProfilePage({
   const [prefsSaving, setPrefsSaving] = useState(false);
   const [prefsSaved, setPrefsSaved] = useState(false);
 
-  const [medianBusy, setMedianBusy] = useState(false);
-  const [medianEnabledNotice, setMedianEnabledNotice] = useState(false);
-  const [medianSubscriptionId, setMedianSubscriptionId] = useState<string | null>(
-    profile?.onesignalSubscriptionId ?? null
-  );
-  const runningInMedian = isMedianApp();
   const pc = PROFILE_PRO_COPY[language] ?? PROFILE_PRO_COPY.ku;
 
   const savedThisMonthIqd = useMemo(
@@ -261,48 +245,10 @@ export function ProfilePage({
   );
 
   useEffect(() => {
-    if (profile?.onesignalSubscriptionId) {
-      setMedianSubscriptionId(profile.onesignalSubscriptionId);
-    }
-  }, [profile?.onesignalSubscriptionId]);
-
-  useEffect(() => {
-    if (!runningInMedian) return;
-    let active = true;
-    fetchMedianOneSignalInfo()
-      .then((info) => {
-        if (active && info.subscriptionId) {
-          setMedianSubscriptionId(info.subscriptionId);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [runningInMedian]);
-
-  const handleEnableMedianAlerts = async () => {
-    setMedianBusy(true);
-    setMedianEnabledNotice(false);
-    try {
-      const result = await syncMedianPushWithUser(uid, Boolean(profile));
-      if (result.subscriptionId) {
-        setMedianSubscriptionId(result.subscriptionId);
-      }
-      setMedianEnabledNotice(true);
-    } finally {
-      setMedianBusy(false);
-    }
-  };
-
-  const isMedianPushConnected = Boolean(
-    medianSubscriptionId || profile?.onesignalSubscriptionId
-  );
-
-  useEffect(() => {
     if (!profile) return;
     setFullName(profile.fullName);
     setPhoneInput(profile.phoneDisplay);
+    setWhatsappEnabled(profile.whatsappEnabled ?? profile.whatsappOptIn ?? true);
     setAddressText(profile.addressText);
     setBuildingNotes(profile.buildingNotes);
     setGps(profile.gps);
@@ -312,65 +258,38 @@ export function ProfilePage({
     if (typeof profile.whatsappOptIn === 'boolean') setWhatsappOptIn(profile.whatsappOptIn);
   }, [profile]);
 
-  const isCurrentPhoneVerified = useMemo(
-    () => !shouldRequireWhatsAppOtp(profile, phoneInput),
-    [phoneInput, profile]
+  const isAccountVerified = Boolean(
+    profile?.verificationStatus === 'verified' || profile?.isVerified
   );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSavedNotice(false);
-    setJustVerifiedWhatsapp(false);
+    const parsedPhone = normalizeIraqiPhone(phoneInput);
+    const existingStatus = isAccountVerified ? 'verified' : 'pending';
     const input: ProfileFormInput = {
       fullName,
       phoneInput,
+      whatsappNumber: parsedPhone.valid ? `+${parsedPhone.phoneNormalized}` : undefined,
+      whatsappEnabled,
+      whatsappVerified: existingStatus === 'verified',
+      receiveWhatsappReceipts: whatsappEnabled,
+      verificationStatus: existingStatus,
       addressText,
       buildingNotes,
       gps,
       language,
     };
     const validation = validateProfileForm(input);
-    const normalizedWa = normalizeIraqiWhatsAppPhone(phoneInput);
-    if (!validation.phoneInput && !normalizedWa.valid) {
+    if (!validation.phoneInput && !parsedPhone.valid) {
       validation.phoneInput = 'invalid_iraqi';
     }
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
 
-    // Require WhatsApp OTP verification whenever the phone is new or changed
-    if (shouldRequireWhatsAppOtp(profile, phoneInput)) {
-      setPendingOtpSave({
-        input,
-        phoneE164: normalizedWa.e164,
-        formattedPhone: normalizedWa.formattedE164,
-      });
-      return;
-    }
-
     setSaving(true);
     try {
-      await onSaveProfile({
-        ...input,
-        whatsappVerified: true,
-        receiveWhatsappReceipts: true,
-      });
-      setSavedNotice(true);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleOtpVerified = async () => {
-    if (!pendingOtpSave) return;
-    setSaving(true);
-    try {
-      await onSaveProfile({
-        ...pendingOtpSave.input,
-        whatsappVerified: true,
-        receiveWhatsappReceipts: true,
-      });
-      setPendingOtpSave(null);
-      setJustVerifiedWhatsapp(true);
+      await onSaveProfile(input);
       setSavedNotice(true);
     } finally {
       setSaving(false);
@@ -404,86 +323,10 @@ export function ProfilePage({
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 pt-4 pb-6 sm:space-y-5 sm:pt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-xl font-extrabold tracking-tight text-[#141A15] sm:text-2xl">
-            {t.profile.title}
-          </h1>
-          <p className="mt-0.5 text-xs text-gray-500 sm:text-sm">
-            {t.profile.subtitle}
-          </p>
-        </div>
-        {runningInMedian ? (
-          <div className="rounded-2xl border border-[#CBE7D5] bg-[#F2FBF5] p-4">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-start gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]">
-                  <BellRing className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-[#141A15]">
-                    {t.retention.medianEnableAlertsLabel}
-                  </p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#4E5750]">
-                    {t.retention.medianAlertsSubtitle}
-                  </p>
-                  <p
-                    data-testid="median-push-status"
-                    className={`mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold ${
-                      isMedianPushConnected ? 'text-[#115532]' : 'text-[#8C5B12]'
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isMedianPushConnected ? 'bg-[#16A34A]' : 'bg-[#D97706]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {isMedianPushConnected
-                        ? t.retention.medianStatusConnected
-                        : t.retention.medianStatusNotConnected}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                data-testid="median-enable-alerts-btn"
-                disabled={medianBusy}
-                onClick={() => void handleEnableMedianAlerts()}
-                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-[var(--brand-primary-fg)] transition-transform active:scale-95 disabled:opacity-60"
-              >
-                {medianBusy ? (
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-                ) : (
-                  <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
-                )}
-                <span>
-                  {medianBusy
-                    ? t.retention.medianAlertsEnabling
-                    : t.retention.medianEnableAlertsLabel}
-                </span>
-              </button>
-              {medianEnabledNotice && (
-                <p
-                  role="status"
-                  data-testid="median-alerts-synced-status"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-[#115532]"
-                >
-                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t.retention.medianAlertsSynced}</span>
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <OrderAlertsToggle
-            status={browserAlertStatus}
-            t={t}
-            onToggle={onToggleBrowserAlerts}
-          />
-        )}
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-gray-500 sm:text-sm">
+          {t.profile.subtitle}
+        </p>
       </div>
 
       {/* SupperMart Club Digital Membership Card */}
@@ -761,13 +604,19 @@ export function ProfilePage({
             >
               {t.onboarding.phoneLabel} *
             </label>
-            {isCurrentPhoneVerified && (
+            {profile?.phoneDisplay && (
               <span
-                data-testid="profile-whatsapp-connected-badge"
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+                data-testid="profile-verification-badge"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                  isAccountVerified
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{pc.whatsappConnectedBadge}</span>
+                <span>
+                  {isAccountVerified ? pc.verifiedBadge : pc.pendingVerifyBadge}
+                </span>
               </span>
             )}
           </div>
@@ -786,16 +635,29 @@ export function ProfilePage({
               }}
               placeholder={t.onboarding.phonePlaceholder}
               className={`min-h-[48px] w-full rounded-xl border bg-white px-3.5 text-start text-sm text-[#141A15] focus:border-[var(--brand-primary)] focus:outline-none ${
-                isCurrentPhoneVerified ? 'border-emerald-400 pe-10' : 'border-[#D4DAD2]'
+                isAccountVerified ? 'border-emerald-400 pe-10' : 'border-[#D4DAD2]'
               }`}
             />
-            {isCurrentPhoneVerified && (
+            {isAccountVerified && (
               <CheckCircle2
                 className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600"
                 aria-hidden="true"
               />
             )}
           </div>
+          <label className="mt-2 flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+            <input
+              type="checkbox"
+              data-testid="profile-whatsapp-checkbox"
+              checked={whatsappEnabled}
+              onChange={(e) => {
+                setWhatsappEnabled(e.target.checked);
+                setSavedNotice(false);
+              }}
+              className="h-4 w-4 rounded accent-[#059669]"
+            />
+            <span>{pc.hasWhatsAppLabel}</span>
+          </label>
           <p className="mt-1 text-xs text-[#6B756D]">{t.onboarding.phoneHint}</p>
           {errors.phoneInput && (
             <p className="mt-1 text-xs font-medium text-[#B42318]">
@@ -883,9 +745,7 @@ export function ProfilePage({
             className="flex items-center gap-2 rounded-xl border border-[#BCE0CA] bg-[#EFF6F2] px-3.5 py-2.5 text-xs font-semibold text-[#115532]"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              {justVerifiedWhatsapp ? pc.whatsappVerifySavedToast : t.profile.savedToast}
-            </span>
+            <span>{pc.savedToast}</span>
           </div>
         )}
 
@@ -1023,17 +883,6 @@ export function ProfilePage({
           {t.profile.appVersionText}
         </button>
       </div>
-
-      {/* WhatsApp OTP Verification Modal */}
-      <WhatsAppOtpModal
-        open={Boolean(pendingOtpSave)}
-        language={language}
-        uid={uid}
-        phoneE164={pendingOtpSave?.phoneE164 ?? ''}
-        formattedPhone={pendingOtpSave?.formattedPhone ?? ''}
-        onClose={() => setPendingOtpSave(null)}
-        onVerified={handleOtpVerified}
-      />
     </main>
   );
 }

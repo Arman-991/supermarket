@@ -1,10 +1,12 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
+import { isDynamicImportError } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
+  isChunkError: boolean;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -13,12 +15,35 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, message: '', isChunkError: false };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, message: error.message || 'Unexpected error' };
+    return {
+      hasError: true,
+      message: error.message || 'Unexpected error',
+      isChunkError: isDynamicImportError(error),
+    };
   }
+
+  private handleReload = () => {
+    const doReload = () => window.location.reload();
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.startsWith('suppermart-shell-'))
+              .map((k) => caches.delete(k))
+          )
+        )
+        .catch(() => undefined)
+        .finally(doReload);
+      return;
+    }
+    doReload();
+  };
 
   render() {
     if (this.state.hasError) {
@@ -29,15 +54,19 @@ export class ErrorBoundary extends React.Component<
               <AlertTriangle className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="font-display mt-4 text-lg font-bold text-[#141A15]">
-              Something went wrong
+              {this.state.isChunkError
+                ? 'App update ready'
+                : 'Something went wrong'}
             </h1>
             <p className="mt-2 text-sm text-[#566058]">
-              Please reload the page to reconnect to {APP_CONFIG.brandName}.
+              {this.state.isChunkError
+                ? `A newer version of ${APP_CONFIG.brandName} is available. Tap below to refresh.`
+                : `Please reload the page to reconnect to ${APP_CONFIG.brandName}.`}
             </p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
-              className="mt-5 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#15663C] px-6 text-sm font-semibold text-white hover:bg-[#105230]"
+              onClick={this.handleReload}
+              className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#15663C] px-6 text-sm font-semibold text-white hover:bg-[#105230]"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Reload</span>

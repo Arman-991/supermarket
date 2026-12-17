@@ -445,9 +445,7 @@ export interface DeptDeliveredTemplateEntry {
 }
 
 /**
- * Trilingual Order-Delivered templates shared between the React UI
- * (Delivered Thank-You Popup, Notification Bell, OneSignal Push, Admin Tester)
- * and `public/sw.js` OS notifications.
+ * Trilingual Order-Delivered templates for the in-app Delivered Thank-You Popup.
  */
 export const DEPT_DELIVERED_TEMPLATES: Record<
   OrderDepartmentId,

@@ -10,7 +10,6 @@ import type {
   ResolvedCartLine,
   StoreSettings,
   UserProfile,
-  WebPushSubscriptionJSON,
 } from '../types/grocery';
 
 export type OrderSubmitErrorCode =
@@ -60,10 +59,6 @@ export function useOrders(uid: string | null, authReady: boolean) {
       lines: ResolvedCartLine[];
       settings: StoreSettings;
       departmentId?: OrderDepartmentId;
-      pushSubscription?: WebPushSubscriptionJSON | null;
-      customerPushToken?: string | null;
-      pushEnabled?: boolean;
-      oneSignalSubscriptionId?: string | null;
       cityId?: string;
       zoneId?: string;
       deliverySlot?: string;
@@ -119,10 +114,6 @@ export function useOrders(uid: string | null, authReady: boolean) {
           lines: params.lines,
           settings: params.settings,
           departmentId: params.departmentId,
-          pushSubscription: params.pushSubscription,
-          customerPushToken: params.customerPushToken,
-          pushEnabled: params.pushEnabled,
-          oneSignalSubscriptionId: params.oneSignalSubscriptionId,
           cityId: params.cityId,
           zoneId: params.zoneId,
           deliverySlot: params.deliverySlot,

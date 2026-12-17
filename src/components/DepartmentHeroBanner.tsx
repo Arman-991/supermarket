@@ -1,4 +1,4 @@
-import { Flame, Search, Sparkles, X } from 'lucide-react';
+import { Flame, Sparkles } from 'lucide-react';
 import { getCategoryName } from '../i18n/format';
 import type { Category, DepartmentId, Language } from '../types/grocery';
 
@@ -119,10 +119,6 @@ export function DepartmentHeroBanner({
   language,
   title,
   subtitle,
-  searchQuery,
-  onSearchChange,
-  searchPlaceholder,
-  clearSearchLabel,
   categories,
   selectedCategoryId,
   onSelectCategory,
@@ -138,65 +134,32 @@ export function DepartmentHeroBanner({
       className="space-y-4"
     >
       {/* Compact Curved Hero Banner with Background Image + Smooth Gradient Overlay */}
-      <div className="relative">
+      <div
+        className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${theme.fallbackGradient} px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6`}
+      >
+        <img
+          src={theme.bgImage}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-luminosity"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+        />
         <div
-          className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${theme.fallbackGradient} px-5 pb-10 pt-5 text-white shadow-sm sm:px-7 sm:pb-11 sm:pt-6`}
-        >
-          <img
-            src={theme.bgImage}
-            alt=""
-            aria-hidden="true"
-            loading="eager"
-            decoding="async"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-luminosity"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = 'none';
-            }}
-          />
-          <div
-            className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.overlayGradient}`}
-            aria-hidden="true"
-          />
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.overlayGradient}`}
+          aria-hidden="true"
+        />
 
-          <div className="relative z-10 max-w-2xl">
-            <h1 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-              {title}
-            </h1>
-            <p className="mt-1 text-xs font-medium leading-relaxed text-white/90 sm:text-sm">
-              {subtitle}
-            </p>
-          </div>
-        </div>
-
-        {/* Overlapping Pure-White Floating Search Bar (-mt-6 shadow-md rounded-2xl) */}
-        <div className="relative z-20 mx-3 -mt-6 sm:mx-5">
-          <div
-            className={`relative flex items-center rounded-2xl border border-slate-200/80 bg-white shadow-md transition-all ring-2 ring-transparent ${theme.accentRing}`}
-          >
-            <Search
-              className="pointer-events-none absolute start-4 h-4 w-4 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              data-testid="department-floating-search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
-              className="h-12 w-full rounded-2xl bg-transparent ps-11 pe-10 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                aria-label={clearSearchLabel}
-                className="absolute end-2 flex h-8 w-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
+        <div className="relative z-10 max-w-2xl">
+          <h1 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+            {title}
+          </h1>
+          <p className="mt-1 text-xs font-medium leading-relaxed text-white/90 sm:text-sm">
+            {subtitle}
+          </p>
         </div>
       </div>
 
