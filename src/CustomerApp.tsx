@@ -67,6 +67,29 @@ import {
   DEFAULT_REWARD_RULES,
   DEFAULT_ZONES,
 } from './utils/rewardEngine';
+import {
+  DEFAULT_FLEX_CONFIG,
+  FLEX_AUTOCHECK_SETTLE_SESSION_KEY,
+} from './utils/flexBnpl';
+import {
+  CLUB_UPGRADE_SESSION_KEY,
+  DEFAULT_CLUB_CONFIG,
+} from './utils/clubEngine';
+import {
+  claimFounding500OnOnboarding,
+  fetchClubConfig,
+} from './services/clubFirestoreService';
+import { fetchFlexConfig } from './services/flexFirestoreService';
+import {
+  ensureUserPersonalReferralCode,
+  fetchUserReferralStats,
+  fetchUserStoryClaims,
+  type UserReferralStats,
+} from './services/viralFirestoreService';
+import {
+  captureRefCodeFromUrl,
+  clearStoredRefCode,
+} from './utils/viralGrowthEngine';
 import { selectPrimaryActiveOrderForTracker } from './utils/deliveryTrackingLogic';
 
 const LiveOrderTracker = lazy(() =>
@@ -128,11 +151,15 @@ import {
   getDepartmentThemeColor,
   syncDocumentThemeColor,
 } from './utils/themeColor';
+import { applySeoToDocument } from './utils/seoManager';
+import { trackFunnelEvent } from './services/funnelService';
 import type {
   AppView,
   CityConfig,
+  ClubSettingsConfig,
   CustomerNotificationItem,
   DepartmentId,
+  FlexSettingsConfig,
   Language,
   OrderRecord,
   OrderStatus,
@@ -140,6 +167,7 @@ import type {
   ProfileFormInput,
   RewardRulesConfig,
   SavedWeeklyList,
+  StoryClaimRecord,
   SurpriseScratchCard,
   ZoneConfig,
 } from './types/grocery';
@@ -301,10 +329,14 @@ function CustomerAppShell({
   );
 
   const [activeDepartment, setActiveDepartment] = useState<DepartmentId | null>(
-    () =>
-      typeof window !== 'undefined'
-        ? parseInitialDepartmentFromUrl(window.location.search)
-        : null
+    () => {
+      if (typeof window === 'undefined') return null;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('openCart') === '1' || params.get('view') === 'deals') {
+        return 'grocery';
+      }
+      return parseInitialDepartmentFromUrl(window.location.search);
+    }
   );
 
   const [activeView, setActiveView] = useState<AppView>(() => {
@@ -324,7 +356,10 @@ function CustomerAppShell({
   const [quickListReturnView, setQuickListReturnView] = useState<
     'market' | 'categories'
   >('categories');
-  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('openCart') === '1';
+  });
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(
     null
@@ -344,6 +379,23 @@ function CustomerAppShell({
   const [rewardRules, setRewardRules] = useState<RewardRulesConfig>(
     DEFAULT_REWARD_RULES
   );
+  const [flexConfig, setFlexConfig] = useState<FlexSettingsConfig>(
+    DEFAULT_FLEX_CONFIG
+  );
+  const [clubConfig, setClubConfig] = useState<ClubSettingsConfig>(
+    DEFAULT_CLUB_CONFIG
+  );
+  const [pendingUpgradeTier, setPendingUpgradeTier] = useState<
+    'gold' | 'platinum' | null
+  >(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = window.sessionStorage.getItem(CLUB_UPGRADE_SESSION_KEY);
+      return saved === 'gold' || saved === 'platinum' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   const [cities, setCities] = useState<CityConfig[]>(DEFAULT_CITIES);
   const [zones, setZones] = useState<ZoneConfig[]>(DEFAULT_ZONES);
   const [rewardsSnapshot, setRewardsSnapshot] = useState<UserRewardsSnapshot>({
@@ -358,11 +410,19 @@ function CustomerAppShell({
   );
   const [orderCompleteOrder, setOrderCompleteOrder] =
     useState<OrderRecord | null>(null);
-  const [pendingRefCode] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const ref = new URLSearchParams(window.location.search).get('ref');
-    return ref && ref.trim().length >= 4 ? ref.trim().toUpperCase() : null;
+  const [pendingRefCode, setPendingRefCode] = useState<string | null>(() =>
+    captureRefCodeFromUrl()
+  );
+  const [personalReferralCode, setPersonalReferralCode] = useState<string | null>(
+    null
+  );
+  const [referralStats, setReferralStats] = useState<UserReferralStats>({
+    friendsJoined: 0,
+    pendingCreditsIqd: 0,
+    totalEarnedIqd: 0,
+    records: [],
   });
+  const [storyClaims, setStoryClaims] = useState<StoryClaimRecord[]>([]);
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     const params = new URLSearchParams(window.location.search);
@@ -390,11 +450,69 @@ function CustomerAppShell({
     syncDocumentThemeColor(getDepartmentThemeColor(activeDepartment));
   }, [activeDepartment]);
 
-  // Load Reward Rules & Multi-City/Zones config (non-blocking)
+  // Dynamic Trilingual SEO, OpenGraph & JSON-LD metadata sync + PWA ?view=deals shortcut
+  useEffect(() => {
+    applySeoToDocument({
+      language,
+      refCode: pendingRefCode,
+      activeView,
+    });
+  }, [activeView, language, pendingRefCode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'deals') {
+      catalog.setSelectedSection('deals');
+    }
+  }, [catalog]);
+
+  // Track app_open once per session
+  useEffect(() => {
+    void trackFunnelEvent('app_open', {
+      uid: authProfile.user?.uid ?? null,
+      language,
+      oncePerSessionKey: 'app_open',
+    });
+  }, [authProfile.user?.uid, language]);
+
+  // Track deal_250_unlocked when cart crosses 15,000 IQD non-deal threshold
+  useEffect(() => {
+    if (cart.dailyDealEval.hasDealInCart && cart.dailyDealEval.isUnlocked) {
+      void trackFunnelEvent('deal_250_unlocked', {
+        uid: authProfile.user?.uid ?? null,
+        productId: cart.dailyDealEval.primaryDealProductId,
+        valueIqd: cart.summary.subtotal,
+        language,
+        oncePerSessionKey: 'deal_250_unlocked',
+      });
+    }
+  }, [
+    authProfile.user?.uid,
+    cart.dailyDealEval.hasDealInCart,
+    cart.dailyDealEval.primaryDealProductId,
+    cart.dailyDealEval.isUnlocked,
+    cart.summary.subtotal,
+    language,
+  ]);
+
+  // Add-to-cart feedback is handled natively by the bouncing Suppermart FloatingBasketFAB & card stepper
+  const prevCartCountRef = useRef<number>(cart.itemCount);
+  useEffect(() => {
+    prevCartCountRef.current = cart.itemCount;
+  }, [cart.itemCount]);
+
+  // Load Reward Rules, Flex 70/30 Config, Club Config & Multi-City/Zones config (non-blocking)
   useEffect(() => {
     let active = true;
     void fetchRewardRules().then((rules) => {
       if (active) setRewardRules(rules);
+    });
+    void fetchFlexConfig().then((cfg) => {
+      if (active) setFlexConfig(cfg);
+    });
+    void fetchClubConfig().then((cfg) => {
+      if (active) setClubConfig(cfg);
     });
     void fetchCitiesAndZones().then((res) => {
       if (active) {
@@ -407,13 +525,19 @@ function CustomerAppShell({
     };
   }, []);
 
-  // Load customer rewards snapshot (streak, scratch cards, ledger) & sync saved lists
+  // Load customer rewards snapshot (streak, scratch cards, ledger), referral stats & story claims
   useEffect(() => {
     const uid = authProfile.user?.uid;
     if (!uid) return;
     let active = true;
     void fetchUserRewardsSnapshot(uid).then((snap) => {
       if (active) setRewardsSnapshot(snap);
+    });
+    void fetchUserReferralStats(uid).then((stats) => {
+      if (active) setReferralStats(stats);
+    });
+    void fetchUserStoryClaims(uid).then((claims) => {
+      if (active) setStoryClaims(claims);
     });
     if (pendingRefCode) {
       void recordPendingReferral(uid, pendingRefCode);
@@ -422,6 +546,19 @@ function CustomerAppShell({
       active = false;
     };
   }, [authProfile.user?.uid, ordersHook.orders.length, pendingRefCode]);
+
+  // Ensure every customer gets a clean personal referral code (e.g. ARMAN34) registered in referralCodes/{CODE}
+  useEffect(() => {
+    const prof = authProfile.profile;
+    if (!prof || !authProfile.user?.uid) return;
+    let active = true;
+    void ensureUserPersonalReferralCode(prof).then((code) => {
+      if (active && code) setPersonalReferralCode(code);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authProfile.profile, authProfile.user?.uid]);
 
   useEffect(() => {
     if (authProfile.profile?.savedLists && authProfile.profile.savedLists.length > 0) {
@@ -465,6 +602,13 @@ function CustomerAppShell({
     () => computeLifetimeSavings(ordersHook.orders),
     [ordersHook.orders]
   );
+
+  const isFirstOrder = useMemo(() => {
+    const hasNonCancelledOrder = ordersHook.orders.some(
+      (o) => o.status !== 'Cancelled' && o.status !== 'Fake'
+    );
+    return !hasNonCancelledOrder && (authProfile.profile?.totalOrders ?? 0) === 0;
+  }, [authProfile.profile?.totalOrders, ordersHook.orders]);
 
   const primaryActiveOrder = useMemo(
     () => selectPrimaryActiveOrderForTracker(ordersHook.orders),
@@ -1102,18 +1246,97 @@ function CustomerAppShell({
     // Never show an old completed order confirmation when opening Cart manually
     setConfirmedOrder(null);
     setIsCartOpen(true);
-  }, [ordersHook]);
+    if (cart.itemCount > 0) {
+      void trackFunnelEvent('checkout_started', {
+        uid: authProfile.user?.uid ?? null,
+        valueIqd: cart.summary.subtotal,
+        language,
+        oncePerSessionKey: 'checkout_started',
+      });
+    }
+  }, [authProfile.user?.uid, cart.itemCount, cart.summary.subtotal, language, ordersHook]);
 
   const handleCloseCart = useCallback(() => {
     setIsCartOpen(false);
     setConfirmedOrder(null);
   }, []);
 
+  const handleAttachUpgradeToCart = useCallback(
+    (tier: 'gold' | 'platinum') => {
+      setPendingUpgradeTier(tier);
+      try {
+        window.sessionStorage.setItem(CLUB_UPGRADE_SESSION_KEY, tier);
+      } catch {
+        // ignore storage errors
+      }
+      if (cart.itemCount > 0) {
+        setIsCartOpen(true);
+      } else {
+        setToastMessage(
+          language === 'ku'
+            ? `بەرزکردنەوەی ${tier === 'platinum' ? 'Platinum VIP' : 'Gold'} زیادکرا بۆ داواکاری داهاتووت`
+            : language === 'ar'
+              ? `تمت إضافة ترقية ${tier === 'platinum' ? 'Platinum VIP' : 'Gold'} لطلبك القادم`
+              : `${tier === 'platinum' ? 'Platinum VIP' : 'Gold'} upgrade attached to your next COD order`
+        );
+      }
+    },
+    [cart.itemCount, language]
+  );
+
+  const handleClearPendingUpgrade = useCallback(() => {
+    setPendingUpgradeTier(null);
+    try {
+      window.sessionStorage.removeItem(CLUB_UPGRADE_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const handleSaveProfile = useCallback(
     async (input: ProfileFormInput) => {
-      await authProfile.saveProfile(input, cart.items);
+      const saved = await authProfile.saveProfile(input, cart.items);
+      const uid = authProfile.user?.uid ?? null;
+      if (
+        uid &&
+        saved &&
+        !saved.isFoundingMember &&
+        clubConfig.founding500Enabled
+      ) {
+        const res = await claimFounding500OnOnboarding({
+          uid,
+          profile: saved,
+          config: clubConfig,
+        });
+        if (res.claimed) {
+          setClubConfig((prev) => ({
+            ...prev,
+            founding500ClaimedCount: Math.min(
+              prev.founding500TotalSpots,
+              prev.founding500ClaimedCount + 1
+            ),
+          }));
+          setToastMessage(
+            language === 'ku'
+              ? `پیرۆزە! تۆ ئەندامی Founding 500یت: ${res.goldDays} ڕۆژ Gold + ${res.bonusIqd.toLocaleString('en-US')} دینار بانکی کاش!`
+              : language === 'ar'
+                ? `مبروك! أصبحت عضو Founding 500: ${res.goldDays} يوماً Gold + ${res.bonusIqd.toLocaleString('en-US')} د.ع كاش بنك!`
+                : `Welcome to Founding 500 Club! ${res.goldDays}-Day Free Gold + ${res.bonusIqd.toLocaleString('en-US')} IQD Cash Bank unlocked!`
+          );
+        }
+      }
+      if (saved) {
+        void trackFunnelEvent('onboarding_completed', {
+          uid: authProfile.user?.uid ?? null,
+          language,
+          oncePerSessionKey: 'onboarding_completed',
+        });
+        void ensureUserPersonalReferralCode(saved).then((code) => {
+          if (code) setPersonalReferralCode(code);
+        });
+      }
     },
-    [authProfile, cart.items]
+    [authProfile, cart.items, clubConfig, language]
   );
 
   const handleOpenHub = useCallback(() => {
@@ -1222,6 +1445,29 @@ function CustomerAppShell({
         cashbackEarned: options?.cashbackEarnedIqd,
         deliveryFeeOverride: options?.effectiveDeliveryFeeIqd,
         grossMarginIqd: options?.grossMarginIqd,
+        paymentMethod: options?.paymentMethod,
+        flexEligibleSubtotalIqd: options?.flexEligibleSubtotalIqd,
+        flexExcludedSubtotalIqd: options?.flexExcludedSubtotalIqd,
+        flexUpfront70Iqd: options?.flexUpfront70Iqd,
+        flexDeferred30Iqd: options?.flexDeferred30Iqd,
+        flexSettlePreviousAmountIqd: options?.flexSettlePreviousAmountIqd,
+        flexCollectNowIqd: options?.flexCollectNowIqd,
+        membershipTierAtOrder: options?.membershipTierAtOrder,
+        membershipFeeUpgradeTier: options?.membershipFeeUpgradeTier,
+        membershipFeeIqd: options?.membershipFeeIqd,
+        clubDiscountIqd: options?.clubDiscountIqd,
+        clubDeliveryFeeSavedIqd: options?.clubDeliveryFeeSavedIqd,
+        clubTotalSavingsIqd: options?.clubTotalSavingsIqd,
+        grandTotalOverride: options?.grandTotalOverride,
+        warehousePriorityPick: options?.warehousePriorityPick,
+        warehouseMysteryGift: options?.warehouseMysteryGift,
+        salaryWeekBonusEligible: options?.salaryWeekBonusEligible,
+        promoCode: options?.promoCode,
+        promoCodeType: options?.promoCodeType,
+        promoDiscountIqd: options?.promoDiscountIqd,
+        referrerUid: options?.referrerUid,
+        hasDaily250Deal: options?.hasDaily250Deal,
+        daily250DealProductId: options?.daily250DealProductId,
         onOrderIdAllocated: (allocatedId) => {
           clearedOrderIdsRef.current.add(allocatedId);
           persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [allocatedId]);
@@ -1230,6 +1476,18 @@ function CustomerAppShell({
       if (created) {
         clearedOrderIdsRef.current.add(created.id);
         persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [created.id]);
+        handleClearPendingUpgrade();
+        if (options?.promoCodeType === 'referral' && options.promoCode) {
+          clearStoredRefCode();
+          setPendingRefCode(null);
+        }
+        void trackFunnelEvent('order_placed', {
+          uid: authProfile.user?.uid ?? null,
+          orderId: created.id,
+          code: options?.promoCode ?? null,
+          valueIqd: created.grandTotal,
+          language,
+        });
         // Clear cart strictly AFTER the Firestore order document is written
         cart.clearCart();
         setConfirmedOrder(created);
@@ -1333,21 +1591,32 @@ function CustomerAppShell({
     [activeView, catalog]
   );
 
+  const handleHubSearchGrocery = useCallback(
+    (query: string) => {
+      catalog.setSearchQuery(query);
+      setActiveDepartment('grocery');
+      setActiveView('market');
+    },
+    [catalog]
+  );
+
   const handleBottomNavTab = useCallback(
     (tab: BottomNavTab) => {
+      if (tab === 'hub') {
+        handleOpenHub();
+        return;
+      }
+      if (tab === 'cart') {
+        handleOpenCart();
+        return;
+      }
       if (tab === 'market') {
+        setActiveDepartment('grocery');
         handleSelectMarket();
         return;
       }
-      if (tab === 'categories') {
-        handleSelectCategories();
-        return;
-      }
-      if (tab === 'deals') {
-        handleOpenQuickList('market');
-        return;
-      }
       if (tab === 'orders') {
+        setActiveDepartment('grocery');
         if (activeView === 'orders') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
@@ -1356,6 +1625,7 @@ function CustomerAppShell({
         return;
       }
       if (tab === 'profile') {
+        setActiveDepartment('grocery');
         if (activeView === 'profile') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
@@ -1363,7 +1633,7 @@ function CustomerAppShell({
         setActiveView('profile');
       }
     },
-    [activeView, handleOpenQuickList, handleSelectCategories, handleSelectMarket]
+    [activeView, handleOpenCart, handleOpenHub, handleSelectMarket]
   );
 
   const sharedModals = (
@@ -1377,6 +1647,13 @@ function CustomerAppShell({
             categories={catalog.allDepartmentsCategories}
             settings={catalog.settings}
             rewardRules={rewardRules}
+            flexConfig={flexConfig}
+            clubConfig={clubConfig}
+            pendingUpgradeTier={pendingUpgradeTier}
+            onClearPendingUpgrade={handleClearPendingUpgrade}
+            deliveredOrderCount={deliveredOrderCount}
+            capturedRefCode={pendingRefCode}
+            isFirstOrder={isFirstOrder}
             profile={authProfile.profile}
             isOnline={isOnline}
             isSubmitting={ordersHook.isSubmitting}
@@ -1407,6 +1684,8 @@ function CustomerAppShell({
             language={language}
             order={orderCompleteOrder}
             storeWhatsappPhone={catalog.settings.whatsappPhone}
+            referralCode={personalReferralCode || authProfile.profile?.referralCode || null}
+            customerFirstName={authProfile.profile?.fullName || orderCompleteOrder.customerName}
             scratchCard={
               rewardsSnapshot.scratchCards.find(
                 (c) =>
@@ -1434,6 +1713,8 @@ function CustomerAppShell({
             hasCustomBodyOverride={hasCustomThankYouBody}
             t={t}
             language={language}
+            storeWhatsappPhone={catalog.settings.whatsappPhone}
+            phoneDisplay={authProfile.profile?.phoneDisplay || ''}
             onContinueShopping={() => {
               if (thankYouModal) {
                 markDeliveredPopupSeen(thankYouModal.orderId);
@@ -1489,6 +1770,7 @@ function CustomerAppShell({
 
       <FloatingBasketFAB
         t={t}
+        language={language}
         activeDepartment={activeDepartment}
         activeView={activeView}
         hasActiveCategoryOrFilter={Boolean(
@@ -1502,12 +1784,13 @@ function CustomerAppShell({
         )}
         isCartOpen={isCartOpen}
         isCheckoutOpen={Boolean(confirmedOrder || orderCompleteOrder)}
+        logoIconUrl={catalog.branding.logoIconUrl}
         onOpenCart={handleOpenCart}
       />
     </>
   );
 
-  // OPENING SCREEN: Radial Department Launch Hub
+  // OPENING SCREEN: Single-Screen 12-Department Dual-Ring Circular Launch Hub
   if (activeDepartment === null) {
     return (
       <>
@@ -1525,6 +1808,7 @@ function CustomerAppShell({
           onSelectNotification={handleSelectNotification}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           onSelectDepartment={handleSelectDepartment}
+          onSearchGrocery={handleHubSearchGrocery}
           logoTextUrl={catalog.branding.logoTextUrl}
           logoIconUrl={catalog.branding.logoIconUrl}
         />
@@ -1625,6 +1909,17 @@ function CustomerAppShell({
           settings={catalog.settings}
         />
 
+        <MobileBottomNav
+          t={t}
+          language={language}
+          activeView="market"
+          isCartOpen={isCartOpen}
+          cartCount={cart.itemCount}
+          hasActiveOrder={hasActiveOrder}
+          logoIconUrl={catalog.branding.logoIconUrl}
+          onSelectTab={handleBottomNavTab}
+        />
+
         {sharedModals}
       </div>
     );
@@ -1691,7 +1986,7 @@ function CustomerAppShell({
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex w-[calc(100vw-24px)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[#BCE0CA] bg-[#141A15] px-4 py-2.5 text-xs font-semibold text-white shadow-lg md:bottom-6"
+          className="fixed top-[calc(4rem+env(safe-area-inset-top))] left-1/2 z-50 flex w-[calc(100vw-24px)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[#BCE0CA] bg-[#141A15] px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
         >
           <span className="flex items-center gap-2">
             <CheckCircle2
@@ -1737,6 +2032,12 @@ function CustomerAppShell({
               favoriteIds={favorites.favoriteIds}
               profile={authProfile.profile}
               rewardRules={rewardRules}
+              clubConfig={clubConfig}
+              cartSubtotalIqd={cart.summary.subtotal}
+              pendingUpgradeTier={pendingUpgradeTier}
+              onAttachUpgradeToCart={handleAttachUpgradeToCart}
+              onClearPendingUpgrade={handleClearPendingUpgrade}
+              onStartOnboarding={() => setOnboardingDismissed(false)}
               streak={rewardsSnapshot.streak}
               activeZone={activeZone}
               selectedCategory={catalog.selectedCategory}
@@ -1761,7 +2062,15 @@ function CustomerAppShell({
               onRetry={catalog.retryLoad}
               onIncrement={cart.increment}
               onDecrement={cart.decrement}
-              onOpenDetail={setSelectedProduct}
+              onOpenDetail={(prod) => {
+                setSelectedProduct(prod);
+                void trackFunnelEvent('product_viewed', {
+                  uid: authProfile.user?.uid ?? null,
+                  productId: prod.id,
+                  valueIqd: prod.ourPrice,
+                  language,
+                });
+              }}
               onOpenCategoriesGrid={handleSelectCategories}
               onOpenQuickList={() => handleOpenQuickList('market')}
               onOpenCart={handleOpenCart}
@@ -1784,7 +2093,15 @@ function CustomerAppShell({
               onOpenQuickList={() => handleOpenQuickList('categories')}
               onIncrement={cart.increment}
               onDecrement={cart.decrement}
-              onOpenDetail={setSelectedProduct}
+              onOpenDetail={(prod) => {
+                setSelectedProduct(prod);
+                void trackFunnelEvent('product_viewed', {
+                  uid: authProfile.user?.uid ?? null,
+                  productId: prod.id,
+                  valueIqd: prod.ourPrice,
+                  language,
+                });
+              }}
             />
           )}
 
@@ -1804,7 +2121,15 @@ function CustomerAppShell({
               onBack={() => setActiveView(quickListReturnView)}
               onIncrement={cart.increment}
               onDecrement={cart.decrement}
-              onOpenDetail={setSelectedProduct}
+              onOpenDetail={(prod) => {
+                setSelectedProduct(prod);
+                void trackFunnelEvent('product_viewed', {
+                  uid: authProfile.user?.uid ?? null,
+                  productId: prod.id,
+                  valueIqd: prod.ourPrice,
+                  language,
+                });
+              }}
             />
           )}
 
@@ -1824,6 +2149,13 @@ function CustomerAppShell({
               onDismissOrderAlert={handleDismissOrderAlert}
               onOrderAgain={handleOrderAgain}
               onStartShopping={handleSelectMarket}
+              uid={authProfile.user?.uid ?? null}
+              profile={authProfile.profile}
+              storeWhatsappPhone={catalog.settings.whatsappPhone}
+              storyClaims={storyClaims}
+              onStoryClaimSubmitted={(claim) =>
+                setStoryClaims((prev) => [claim, ...prev.filter((c) => c.id !== claim.id)])
+              }
             />
           )}
 
@@ -1832,7 +2164,11 @@ function CustomerAppShell({
               t={t}
               language={language}
               onChangeLanguage={setLanguage}
-              profile={authProfile.profile}
+              profile={
+                authProfile.profile && personalReferralCode
+                  ? { ...authProfile.profile, referralCode: personalReferralCode }
+                  : authProfile.profile
+              }
               uid={authProfile.user?.uid ?? null}
               isVerifiedAdmin={isVerifiedAdmin}
               anonymousDisabled={authProfile.anonymousDisabled}
@@ -1841,6 +2177,11 @@ function CustomerAppShell({
               deliveredOrderCount={deliveredOrderCount}
               orders={ordersHook.orders}
               rewardRules={rewardRules}
+              flexConfig={flexConfig}
+              clubConfig={clubConfig}
+              pendingUpgradeTier={pendingUpgradeTier}
+              onAttachUpgradeToCart={handleAttachUpgradeToCart}
+              onClearPendingUpgrade={handleClearPendingUpgrade}
               streak={rewardsSnapshot.streak}
               cities={cities}
               zones={zones}
@@ -1849,8 +2190,30 @@ function CustomerAppShell({
               onSaveProfile={handleSaveProfile}
               onSaveRetentionPrefs={handleSaveRetentionPrefs}
               onUseWalletNextOrder={handleOpenCart}
+              onPayFlexNextOrder={() => {
+                try {
+                  window.sessionStorage.setItem(
+                    FLEX_AUTOCHECK_SETTLE_SESSION_KEY,
+                    '1'
+                  );
+                } catch {
+                  // ignore storage errors
+                }
+                if (cart.itemCount > 0) {
+                  handleOpenCart();
+                } else {
+                  setActiveDepartment('grocery');
+                  setActiveView('market');
+                }
+              }}
               onOpenInstallGuide={() => setReplayInstallGuideOpen(true)}
               onOpenAdminPanel={() => navigateAppRoute('/admin')}
+              referralStats={referralStats}
+              storyClaims={storyClaims}
+              storeWhatsappPhone={catalog.settings.whatsappPhone}
+              onStoryClaimSubmitted={(claim) =>
+                setStoryClaims((prev) => [claim, ...prev.filter((c) => c.id !== claim.id)])
+              }
               onLogoutReset={async () => {
                 cart.clearCart();
                 await authProfile.logoutAndReset();
@@ -1872,9 +2235,12 @@ function CustomerAppShell({
 
       <MobileBottomNav
         t={t}
+        language={language}
         activeView={activeView}
-        isDealsActive={catalog.selectedSection === 'deals'}
+        isCartOpen={isCartOpen}
+        cartCount={cart.itemCount}
         hasActiveOrder={hasActiveOrder}
+        logoIconUrl={catalog.branding.logoIconUrl}
         onSelectTab={handleBottomNavTab}
       />
 

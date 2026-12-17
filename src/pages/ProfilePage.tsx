@@ -22,10 +22,16 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { InstallAppPrompt } from '../components/InstallAppPrompt';
+import { FlexBalanceCard } from '../components/FlexBalanceCard';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
 import { OrderAlertsToggle } from '../components/OrderAlertsToggle';
-import { ReferralShareButton } from '../components/ReferralShareButton';
+import {
+  ReferralShareButton,
+  type ReferralStatsSummary,
+} from '../components/ReferralShareButton';
 import { SavingsWalletCard } from '../components/SavingsWalletCard';
+import { SnapAndEarnCard } from '../components/SnapAndEarnCard';
+import { SupperMartClubCard } from '../components/SupperMartClubCard';
 import { StreakCard } from '../components/StreakCard';
 import { WhatsAppOtpModal } from '../components/WhatsAppOtpModal';
 import { APP_CONFIG } from '../config/appConfig';
@@ -38,13 +44,16 @@ import {
 } from '../lib/medianPush';
 import type {
   CityConfig,
+  ClubSettingsConfig,
   ContactLinkItem,
+  FlexSettingsConfig,
   GpsCoordinates,
   Language,
   OrderRecord,
   ProfileFormInput,
   ProfileValidationErrors,
   RewardRulesConfig,
+  StoryClaimRecord,
   StreakRecord,
   UserProfile,
   ZoneConfig,
@@ -85,6 +94,11 @@ interface ProfilePageProps {
   deliveredOrderCount: number;
   orders?: OrderRecord[];
   rewardRules?: RewardRulesConfig;
+  flexConfig?: FlexSettingsConfig;
+  clubConfig?: ClubSettingsConfig;
+  pendingUpgradeTier?: 'gold' | 'platinum' | null;
+  onAttachUpgradeToCart?: (tier: 'gold' | 'platinum') => void;
+  onClearPendingUpgrade?: () => void;
   streak?: StreakRecord | null;
   cities?: CityConfig[];
   zones?: ZoneConfig[];
@@ -98,9 +112,14 @@ interface ProfilePageProps {
     whatsappOptIn?: boolean;
   }) => Promise<void>;
   onUseWalletNextOrder?: () => void;
+  onPayFlexNextOrder?: () => void;
   onOpenInstallGuide?: () => void;
   onLogoutReset: () => Promise<void>;
   onOpenAdminPanel?: () => void;
+  referralStats?: ReferralStatsSummary | null;
+  storyClaims?: StoryClaimRecord[];
+  storeWhatsappPhone?: string;
+  onStoryClaimSubmitted?: (claim: StoryClaimRecord) => void;
 }
 
 const LANGUAGES: Language[] = ['ku', 'ar', 'en'];
@@ -169,6 +188,11 @@ export function ProfilePage({
   deliveredOrderCount,
   orders = [],
   rewardRules = DEFAULT_REWARD_RULES,
+  flexConfig,
+  clubConfig,
+  pendingUpgradeTier = null,
+  onAttachUpgradeToCart,
+  onClearPendingUpgrade,
   streak = null,
   cities = DEFAULT_CITIES,
   zones = DEFAULT_ZONES,
@@ -177,9 +201,14 @@ export function ProfilePage({
   onSaveProfile,
   onSaveRetentionPrefs,
   onUseWalletNextOrder,
+  onPayFlexNextOrder,
   onOpenInstallGuide,
   onLogoutReset,
   onOpenAdminPanel,
+  referralStats = null,
+  storyClaims = [],
+  storeWhatsappPhone = APP_CONFIG.supportWhatsappPhone,
+  onStoryClaimSubmitted,
 }: ProfilePageProps) {
   const versionTapTrackerRef = useRef(createSecretTapTracker(5, 3000));
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
@@ -457,6 +486,16 @@ export function ProfilePage({
         )}
       </div>
 
+      {/* SupperMart Club Digital Membership Card */}
+      <SupperMartClubCard
+        language={language}
+        profile={profile}
+        clubConfig={clubConfig}
+        pendingUpgradeTier={pendingUpgradeTier}
+        onAttachUpgradeToCart={onAttachUpgradeToCart}
+        onClearPendingUpgrade={onClearPendingUpgrade}
+      />
+
       {/* Spendable Cash Bank Wallet + 3-Order Streak + 1-Tap WhatsApp Referral */}
       <SavingsWalletCard
         language={language}
@@ -464,7 +503,16 @@ export function ProfilePage({
         walletBalanceIqd={Math.max(0, Math.round(profile?.walletBalance ?? 0))}
         pendingCashbackIqd={Math.max(0, Math.round(profile?.pendingCashback ?? 0))}
         walletExpiresAtMs={profile?.walletExpiresAtMs ?? null}
+        walletEntries={profile?.walletEntries}
         onUseOnNextOrder={onUseWalletNextOrder}
+      />
+
+      <FlexBalanceCard
+        language={language}
+        profile={profile}
+        deliveredOrderCount={deliveredOrderCount}
+        flexConfig={flexConfig}
+        onPayFlexNextOrder={onPayFlexNextOrder}
       />
 
       <StreakCard
@@ -478,7 +526,20 @@ export function ProfilePage({
       <ReferralShareButton
         language={language}
         referralCode={referralCode}
-        bonusIqd={rewardRules.referralBonusIqd || rewardRules.referralRewardIqd}
+        firstName={profile?.fullName}
+        stats={referralStats}
+      />
+
+      <SnapAndEarnCard
+        language={language}
+        uid={uid}
+        customerName={profile?.fullName || fullName || 'Customer'}
+        phoneDisplay={profile?.phoneDisplay || phoneInput}
+        phoneNormalized={profile?.phoneNormalized || ''}
+        storeWhatsappPhone={storeWhatsappPhone}
+        deliveredOrders={orders}
+        existingClaims={storyClaims}
+        onClaimSubmitted={onStoryClaimSubmitted}
       />
 
       <LifetimeSavingsCard

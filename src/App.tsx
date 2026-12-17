@@ -26,6 +26,7 @@ const CustomerApp = lazy(() =>
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const DriverApp = lazy(() => import('./pages/DriverApp'));
 const WarehouseApp = lazy(() => import('./pages/WarehouseApp'));
+const InvestorPortalApp = lazy(() => import('./pages/InvestorPortalApp'));
 const TeamLoginModal = lazy(() =>
   import('./components/TeamLoginModal').then((m) => ({
     default: m.TeamLoginModal,
@@ -55,10 +56,17 @@ function isWarehousePath(): boolean {
   return pathname === '/warehouse' || pathname.startsWith('/warehouse/');
 }
 
+function isInvestorPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname;
+  return pathname === '/investor' || pathname.startsWith('/investor/');
+}
+
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminPath);
   const [isDriverRoute, setIsDriverRoute] = useState<boolean>(isDriverPath);
   const [isWarehouseRoute, setIsWarehouseRoute] = useState<boolean>(isWarehousePath);
+  const [isInvestorRoute, setIsInvestorRoute] = useState<boolean>(isInvestorPath);
   const [teamLoginOpen, setTeamLoginOpen] = useState<boolean>(false);
   const [ownerSession, setOwnerSession] = useState(() =>
     loadActiveOwnerAuthSession()
@@ -68,6 +76,7 @@ export default function App() {
       !isAdminPath() &&
       !isDriverPath() &&
       !isWarehousePath() &&
+      !isInvestorPath() &&
       shouldShowSplashOnLaunch()
   );
 
@@ -80,10 +89,12 @@ export default function App() {
       const admin = isAdminPath();
       const driver = isDriverPath();
       const warehouse = isWarehousePath();
+      const investor = isInvestorPath();
       setIsAdminRoute(admin);
       setIsDriverRoute(driver);
       setIsWarehouseRoute(warehouse);
-      if (admin || driver || warehouse) setShowSplash(false);
+      setIsInvestorRoute(investor);
+      if (admin || driver || warehouse || investor) setShowSplash(false);
     };
     const handleOpenTeamLogin = () => {
       setTeamLoginOpen(true);
@@ -107,10 +118,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (isAdminRoute || isDriverRoute || isWarehouseRoute) {
+    if (isAdminRoute || isDriverRoute || isWarehouseRoute || isInvestorRoute) {
       syncDocumentThemeColor(DEFAULT_THEME_COLOR);
     }
-  }, [isAdminRoute, isDriverRoute, isWarehouseRoute]);
+  }, [isAdminRoute, isDriverRoute, isWarehouseRoute, isInvestorRoute]);
 
   useEffect(() => {
     let pending = false;
@@ -141,7 +152,9 @@ export default function App() {
       ? '/warehouse'
       : isDriverRoute
         ? '/driver'
-        : '/';
+        : isInvestorRoute
+          ? '/investor'
+          : '/';
 
   const ownerQuickSwitchBar = ownerSession && !showSplash ? (
     <Suspense fallback={null}>
@@ -209,6 +222,24 @@ export default function App() {
           }
         >
           <WarehouseApp />
+        </Suspense>
+        {teamLoginModal}
+      </>
+    );
+  }
+
+  if (isInvestorRoute) {
+    return (
+      <>
+        {ownerQuickSwitchBar}
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] p-6">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#15803D]" />
+            </div>
+          }
+        >
+          <InvestorPortalApp />
         </Suspense>
         {teamLoginModal}
       </>

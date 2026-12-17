@@ -2,12 +2,15 @@ import { CheckCircle2, MessageCircle, ShoppingBag, Sparkles, Wallet, X } from 'l
 import { formatIqd } from '../i18n/format';
 import type { Language, OrderRecord, SurpriseScratchCard } from '../types/grocery';
 import { buildWhatsAppReceiptPayload } from '../utils/whatsappReceipt';
+import { ReferralShareButton } from './ReferralShareButton';
 import { SurpriseRewardCard } from './SurpriseRewardCard';
 
 interface OrderCompleteScreenProps {
   language: Language;
   order: OrderRecord;
   storeWhatsappPhone: string;
+  referralCode?: string | null;
+  customerFirstName?: string | null;
   scratchCard?: SurpriseScratchCard | null;
   onClaimScratchCard?: (card: SurpriseScratchCard) => Promise<void>;
   onTrackOrder: () => void;
@@ -57,6 +60,8 @@ export function OrderCompleteScreen({
   language,
   order,
   storeWhatsappPhone,
+  referralCode,
+  customerFirstName,
   scratchCard,
   onClaimScratchCard,
   onTrackOrder,
@@ -150,6 +155,18 @@ export function OrderCompleteScreen({
             </div>
           )}
         </div>
+
+        {/* Post-Order Invite Friends & Earn Viral Share Card */}
+        {referralCode && (
+          <div className="mt-4">
+            <ReferralShareButton
+              language={language}
+              referralCode={referralCode}
+              firstName={customerFirstName || order.customerName}
+              compact
+            />
+          </div>
+        )}
 
         {/* Actions */}
         <div className="mt-5 space-y-2.5">

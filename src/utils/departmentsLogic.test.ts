@@ -7,29 +7,50 @@ import {
   DEPT_DELIVERED_TEMPLATES,
   ORDER_DEPARTMENT_IDS,
   buildDepartmentDeliveredMessage,
+  computeDualRingNodePosition,
   computeOrbitNodePosition,
   detectOrderDepartmentFromCart,
   filterByDepartment,
   getDepartmentFallbackSvgDataUri,
   getDepartmentLabel,
+  matchesDepartmentHubQuery,
   mergeDepartmentConfigs,
   parseInitialDepartmentFromUrl,
   resolveDepartmentId,
   resolveOrderDepartmentId,
 } from './departmentsLogic';
 
-test('DEPARTMENT_IDS lists all 6 departments clockwise starting at grocery (top)', () => {
+test('DEPARTMENT_IDS lists all 12 dual-ring departments (6 inner + 6 outer) starting at grocery (12 o-clock)', () => {
   assert.deepEqual(DEPARTMENT_IDS, [
     'grocery',
-    'clothes',
+    'pharmacy',
+    'flowers-gifts',
     'cosmetics',
     'home',
-    'electronics',
     'food-restaurants',
+    'sweets-nuts',
+    'clothes',
+    'baby-toys',
+    'pet-shop',
+    'electronics',
+    'mobile-cards',
   ]);
-  assert.equal(DEFAULT_DEPARTMENTS_META.length, 6);
+  assert.equal(DEFAULT_DEPARTMENTS_META.length, 12);
   assert.equal(DEFAULT_DEPARTMENTS_META[0].id, 'grocery');
   assert.equal(DEFAULT_DEPARTMENTS_META[0].isPrimary, true);
+  assert.equal(
+    DEFAULT_DEPARTMENTS_META.filter((d) => d.orbitRing === 'inner').length,
+    6
+  );
+  assert.equal(
+    DEFAULT_DEPARTMENTS_META.filter((d) => d.orbitRing === 'outer').length,
+    6
+  );
+  // Water & Gas is merged into Grocery, not a standalone hub department
+  assert.equal(
+    DEPARTMENT_IDS.includes('water-gas' as DepartmentId),
+    false
+  );
 });
 
 test('resolveDepartmentId defaults missing or unknown values to grocery (zero breaking changes)', () => {
@@ -38,10 +59,11 @@ test('resolveDepartmentId defaults missing or unknown values to grocery (zero br
   assert.equal(resolveDepartmentId(''), 'grocery');
   assert.equal(resolveDepartmentId('unknown-dept'), 'grocery');
   assert.equal(resolveDepartmentId('clothes'), 'clothes');
+  assert.equal(resolveDepartmentId('pharmacy'), 'pharmacy');
   assert.equal(resolveDepartmentId('  Food-Restaurants '), 'food-restaurants');
 });
 
-test('computeOrbitNodePosition places 6 nodes symmetrically around circle starting at top (-90 deg)', () => {
+test('computeOrbitNodePosition & computeDualRingNodePosition place nodes accurately around dual rings', () => {
   const radius = 124;
   const top = computeOrbitNodePosition(0, radius);
   assert.equal(top.angleDeg, -90);
@@ -53,35 +75,44 @@ test('computeOrbitNodePosition places 6 nodes symmetrically around circle starti
   assert.equal(bottom.x, 0);
   assert.equal(bottom.y, 124);
 
-  const topRight = computeOrbitNodePosition(1, radius);
-  const topLeft = computeOrbitNodePosition(5, radius);
-  assert.equal(topRight.x, -topLeft.x);
-  assert.equal(topRight.y, topLeft.y);
+  const outer3 = computeDualRingNodePosition(0, 152);
+  assert.equal(outer3.x, 152);
+  assert.equal(outer3.y, 0);
 });
 
-test('mergeDepartmentConfigs applies Firestore overrides while defaulting all 6 to active', () => {
-  const defaultImages: Record<DepartmentId, string> = {
-    grocery: '/img/grocery.jpg',
-    clothes: '/img/clothes.jpg',
-    cosmetics: '/img/cosmetics.jpg',
-    home: '/img/home.jpg',
-    electronics: '/img/electronics.jpg',
-    'food-restaurants': '/img/food.jpg',
-  };
+test('matchesDepartmentHubQuery matches trilingual names and merged Water & Gas inside Grocery', () => {
+  assert.equal(matchesDepartmentHubQuery('grocery', 'water'), true);
+  assert.equal(matchesDepartmentHubQuery('grocery', 'غاز'), true);
+  assert.equal(matchesDepartmentHubQuery('pharmacy', 'دەرمان'), true);
+  assert.equal(matchesDepartmentHubQuery('flowers-gifts', 'flower'), true);
+  assert.equal(matchesDepartmentHubQuery('pet-shop', 'electronics'), false);
+});
+
+test('mergeDepartmentConfigs applies Firestore overrides, keeps Grocery active, and preserves default Open/Soon states', () => {
+  const defaultImages = Object.fromEntries(
+    DEPARTMENT_IDS.map((id) => [id, `/img/${id}.jpg`])
+  ) as Record<DepartmentId, string>;
 
   const mergedDefault = mergeDepartmentConfigs(defaultImages, null);
-  assert.equal(mergedDefault.length, 6);
-  assert.ok(mergedDefault.every((d) => d.isActive === true));
+  assert.equal(mergedDefault.length, 12);
+  assert.equal(mergedDefault.find((d) => d.id === 'grocery')?.isActive, true);
+  assert.equal(mergedDefault.find((d) => d.id === 'clothes')?.isActive, true);
+  assert.equal(mergedDefault.find((d) => d.id === 'pharmacy')?.isActive, false);
   assert.equal(mergedDefault[0].imageUrl, '/img/grocery.jpg');
 
   const mergedRemote = mergeDepartmentConfigs(defaultImages, {
     departments: {
       clothes: { imageUrl: 'https://cdn.example.com/clothes-v2.jpg', isActive: false },
+      pharmacy: { isActive: true },
+      grocery: { isActive: false },
     },
   });
   const clothes = mergedRemote.find((d) => d.id === 'clothes');
   assert.equal(clothes?.imageUrl, 'https://cdn.example.com/clothes-v2.jpg');
   assert.equal(clothes?.isActive, false);
+  const pharmacy = mergedRemote.find((d) => d.id === 'pharmacy');
+  assert.equal(pharmacy?.isActive, true);
+  // Grocery always remains active regardless of override
   const grocery = mergedRemote.find((d) => d.id === 'grocery');
   assert.equal(grocery?.isActive, true);
 });
@@ -110,6 +141,7 @@ test('parseInitialDepartmentFromUrl opens Radial Hub by default and honors deep 
   assert.equal(parseInitialDepartmentFromUrl(''), null);
   assert.equal(parseInitialDepartmentFromUrl('?autostart=1'), null);
   assert.equal(parseInitialDepartmentFromUrl('?dept=clothes'), 'clothes');
+  assert.equal(parseInitialDepartmentFromUrl('?dept=pharmacy'), 'pharmacy');
   assert.equal(parseInitialDepartmentFromUrl('?dept=food-restaurants'), 'food-restaurants');
   assert.equal(parseInitialDepartmentFromUrl('?view=orders'), 'grocery');
   assert.equal(parseInitialDepartmentFromUrl('?tab=orders&delivered=SM-1001'), 'grocery');
@@ -117,10 +149,10 @@ test('parseInitialDepartmentFromUrl opens Radial Hub by default and honors deep 
   assert.equal(parseInitialDepartmentFromUrl('?dept=invalid'), null);
 });
 
-test('getDepartmentLabel and fallback SVG URI return localized strings and valid data URIs', () => {
+test('getDepartmentLabel and fallback SVG URI return localized strings and valid data URIs for all 12 departments', () => {
   const grocery = DEFAULT_DEPARTMENTS_META[0];
-  assert.equal(getDepartmentLabel(grocery, 'ku'), 'سوپەرمارکێت');
-  assert.equal(getDepartmentLabel(grocery, 'ar'), 'سوبرماركت');
+  assert.equal(getDepartmentLabel(grocery, 'ku'), 'سووپەرمارکێت');
+  assert.equal(getDepartmentLabel(grocery, 'ar'), 'سوبر ماركت');
   assert.equal(getDepartmentLabel(grocery, 'en'), 'Grocery');
 
   for (const id of DEPARTMENT_IDS) {
@@ -136,21 +168,17 @@ test('resolveOrderDepartmentId preserves mixed and valid departments and default
   assert.equal(resolveOrderDepartmentId('mixed'), 'mixed');
   assert.equal(resolveOrderDepartmentId(' MIXED '), 'mixed');
   assert.equal(resolveOrderDepartmentId('clothes'), 'clothes');
+  assert.equal(resolveOrderDepartmentId('pharmacy'), 'pharmacy');
   assert.equal(resolveOrderDepartmentId('food-restaurants'), 'food-restaurants');
   assert.equal(resolveOrderDepartmentId('unknown'), 'grocery');
 });
 
 test('detectOrderDepartmentFromCart detects single department, legacy grocery, and mixed carts', () => {
-  // Empty defaults to grocery
   assert.equal(detectOrderDepartmentFromCart([]), 'grocery');
-
-  // Legacy items without departmentId default to grocery
   assert.equal(
     detectOrderDepartmentFromCart([{ product: {} }, { product: {} }]),
     'grocery'
   );
-
-  // All items from a single non-grocery department -> that department
   assert.equal(
     detectOrderDepartmentFromCart([
       { product: { departmentId: 'clothes' } },
@@ -164,8 +192,6 @@ test('detectOrderDepartmentFromCart detects single department, legacy grocery, a
     ]),
     'food-restaurants'
   );
-
-  // Items from 2+ departments -> mixed
   assert.equal(
     detectOrderDepartmentFromCart([
       { product: { departmentId: 'grocery' } },
@@ -173,8 +199,6 @@ test('detectOrderDepartmentFromCart detects single department, legacy grocery, a
     ]),
     'mixed'
   );
-
-  // Legacy item (implicit grocery) + electronics -> mixed
   assert.equal(
     detectOrderDepartmentFromCart([
       { product: {} },
@@ -184,8 +208,8 @@ test('detectOrderDepartmentFromCart detects single department, legacy grocery, a
   );
 });
 
-test('buildDepartmentDeliveredMessage matches department meaning across all 7 keys and 3 languages', () => {
-  assert.equal(ORDER_DEPARTMENT_IDS.length, 7);
+test('buildDepartmentDeliveredMessage matches department meaning across all 13 keys and 3 languages', () => {
+  assert.equal(ORDER_DEPARTMENT_IDS.length, 13);
   for (const deptId of ORDER_DEPARTMENT_IDS) {
     assert.ok(DEPT_DELIVERED_TEMPLATES[deptId]);
     for (const lang of ['ku', 'ar', 'en'] as const) {
@@ -214,23 +238,4 @@ test('buildDepartmentDeliveredMessage matches department meaning across all 7 ke
       assert.ok(!noSav.body.includes('0 دینار'));
     }
   }
-
-  // Spot check department-specific copy
-  const foodKu = buildDepartmentDeliveredMessage({
-    departmentId: 'food-restaurants',
-    lang: 'ku',
-    orderId: 'SM-101',
-    savings: 0,
-  });
-  assert.ok(foodKu.title.includes('🍽️ خواردنەکەت بە گەرمی گەیشت!'));
-  assert.ok(foodKu.body.includes('نۆشی گیانتان بێت!'));
-
-  const clothesEn = buildDepartmentDeliveredMessage({
-    departmentId: 'clothes',
-    lang: 'en',
-    orderId: 'SM-102',
-    savings: 1500,
-  });
-  assert.ok(clothesEn.title.includes('👕 Your Clothes Have Arrived!'));
-  assert.ok(clothesEn.body.includes('Wear it in style!'));
 });

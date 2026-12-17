@@ -1,16 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BellRing,
+  CalendarClock,
   CheckCircle2,
   Clock,
+  CreditCard,
+  Crown,
+  Gift,
+  Info,
   Loader2,
+  Lock,
   MapPin,
   MessageCircle,
   Minus,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Tag,
   Trash2,
   Truck,
   Wallet,
@@ -24,19 +32,49 @@ import { formatIqd, getNameByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
   Category,
+  ClubSettingsConfig,
   DeliverySlotOption,
+  FlexSettingsConfig,
   Language,
+  MembershipTier,
+  OrderPaymentMethod,
   OrderRecord,
+  PromoCodeRecord,
+  ReferralCodeLookup,
   ResolvedCartLine,
   RewardRulesConfig,
   StoreSettings,
   UserProfile,
 } from '../types/grocery';
 import {
+  lookupPromoCodeByCode,
+  lookupReferralCodePublic,
+} from '../services/viralFirestoreService';
+import { trackFunnelEvent } from '../services/funnelService';
+import {
+  DEFAULT_CLUB_CONFIG,
+  calculateClubCheckoutBreakdown,
+  roundNearest250Iqd,
+} from '../utils/clubEngine';
+import {
+  DEFAULT_FLEX_CONFIG,
+  FLEX_AUTOCHECK_SETTLE_SESSION_KEY,
+  calculateFlexCheckoutSplit,
+  evaluateUserFlexStatus,
+} from '../utils/flexBnpl';
+import {
   DEFAULT_REWARD_RULES,
   calculateCartCashBankBreakdown,
   calculateCartTierProgress,
 } from '../utils/rewardEngine';
+import {
+  DAILY_250_MIN_NON_DEAL_IQD,
+  REFERRAL_DISCOUNT_IQD,
+  REFERRAL_MIN_ORDER_IQD,
+  evaluateCheckoutPromoOrReferral,
+  isDaily250DealProduct,
+  normalizePromoCode,
+} from '../utils/viralGrowthEngine';
 import { buildWhatsAppReceiptPayload } from '../utils/whatsappReceipt';
 import { OrderStatusBanner, type ActiveOrderAlert } from './OrderStatusBanner';
 import { ProductMediaImage } from './ProductMediaImage';
@@ -50,6 +88,29 @@ export interface CheckoutSubmissionOptions {
   cashbackEarnedIqd: number;
   effectiveDeliveryFeeIqd: number;
   grossMarginIqd: number;
+  paymentMethod: OrderPaymentMethod;
+  flexEligibleSubtotalIqd: number;
+  flexExcludedSubtotalIqd: number;
+  flexUpfront70Iqd: number;
+  flexDeferred30Iqd: number;
+  flexSettlePreviousAmountIqd: number;
+  flexCollectNowIqd: number;
+  membershipTierAtOrder: MembershipTier;
+  membershipFeeUpgradeTier: 'gold' | 'platinum' | null;
+  membershipFeeIqd: number;
+  clubDiscountIqd: number;
+  clubDeliveryFeeSavedIqd: number;
+  clubTotalSavingsIqd: number;
+  grandTotalOverride: number;
+  warehousePriorityPick: boolean;
+  warehouseMysteryGift: boolean;
+  salaryWeekBonusEligible: boolean;
+  promoCode: string | null;
+  promoCodeType: 'referral' | 'campaign' | null;
+  promoDiscountIqd: number;
+  referrerUid: string | null;
+  hasDaily250Deal: boolean;
+  daily250DealProductId: string | null;
 }
 
 interface CartDrawerProps {
@@ -59,6 +120,13 @@ interface CartDrawerProps {
   categories?: Category[];
   settings: StoreSettings;
   rewardRules?: RewardRulesConfig;
+  flexConfig?: FlexSettingsConfig;
+  clubConfig?: ClubSettingsConfig;
+  pendingUpgradeTier?: 'gold' | 'platinum' | null;
+  onClearPendingUpgrade?: () => void;
+  deliveredOrderCount?: number;
+  capturedRefCode?: string | null;
+  isFirstOrder?: boolean;
   profile: UserProfile | null;
   isOnline: boolean;
   isSubmitting: boolean;
@@ -110,11 +178,76 @@ const CART_PRO_COPY = {
     useWalletAvailable: (bal: string, cap: string) =>
       `باڵانس: ${bal} · تا ${cap} بەکاردەهێنرێت`,
     codDriverLabel: 'کاش بۆ شۆفێر (COD)',
+    collectNowLabel: 'ئێستا بە شۆفێری دەدەیت',
     walletDeductLabel: 'داشکاندنی بانکی کاش',
     slotTitle: 'کاتی گەیاندن هەڵبژێرە',
     landmarkLabel: 'نیشانەی نزیک (بۆ شۆفێر)',
     landmarkPlaceholder: 'بۆ نموونە: نزیک مزگەوت، دەرگای سوور…',
     waOptIn: 'پسوڵەی داواکاری و دۆخی گەیاندن لە واتساپ بنێرە',
+    paymentTitle: 'شێوازی پارەدان',
+    codCardTitle: 'کاش لە کاتی گەیاندن',
+    codCardSub: '١٠٠٪ بە کاش لە دەرگا',
+    flexCardTitle: 'SupperMart Flex 70/30',
+    flexCardSub: (days: number) => `٧٠٪ ئێستا بدە، ٣٠٪ دوای ${days} ڕۆژ`,
+    flexLimitLine: (avail: string, limit: string) =>
+      `باڵانسی ماوە: ${avail} لە ${limit}`,
+    flexLockedTitle: 'SupperMart Flex 70/30 (داخراوە)',
+    flexUnlockOrders: (n: number) =>
+      `${n} داواکاری تەواوکردنی تر یان پلەی Gold بۆ چالاککردنی Flex 70/30`,
+    flexUnlockVerify: 'ژمارەی واتساپەکەت پشتڕاست بکەوە لە پڕۆفایل بۆ چالاککردنی Flex 70/30',
+    flexVerifyCta: 'پشتڕاستکردنەوە لە پڕۆفایل',
+    flexOverdueTitle: 'باڵانسی فلێکس کاتی تەواو بووە (بێ هیچ سزای دواکەوتن)',
+    flexOverdueBody: (amt: string) =>
+      `باڵانسی فلێکسەکەت (${amt}) لە داواکاری داهاتوو یان لە ڕێگەی FIB/FastPay پاکتاو بکە بۆ چالاککردنەوەی فلێکس و گەیاندنی بێبەرامبەر.`,
+    flexFreeDeliveryPaused: 'گەیاندنی بێبەرامبەر کاتییەن وەستاوە تا پاکتاوکردنی فلێکس',
+    flexExcludedTitle: 'ئەم کاڵایانە ١٠٠٪ ئێستا دەدرێن (لە دەرەوەی 70/30):',
+    flexCappedNote: (cap: string) =>
+      `بڕی دواخراو سنووردار کرا بۆ ${cap} بەپێی سنووری باڵانسەکەت.`,
+    flexExhaustedNote: 'سنووری فلێکسەکەت پڕ بووە — باڵانسی پێشوو پاکتاو بکە بۆ ئازادکردنەوەی.',
+    flexUpfrontLine: 'بەشی پێشەکی (٧٠٪ + کاڵای تر)',
+    flexDeferredLine: (days: number) => `دواخراو بۆ فلێکس (${days} ڕۆژ)`,
+    flexSettledLine: 'پاکتاوکردنی باڵانسی پێشووی فلێکس',
+    settleToggleTitleOnTime: (amt: string, bonus: string) =>
+      `باڵانسی پێشووی فلێکس (${amt}) لەگەڵ ئەم شۆفێرە پاکتاو بکە و ${bonus} بانکی کاش وەربگرە`,
+    settleToggleTitleOverdue: (amt: string) =>
+      `باڵانسی پێشووی فلێکس (${amt}) لەگەڵ ئەم شۆفێرە پاکتاو بکە بۆ چالاککردنەوەی فلێکس و Gold`,
+    settleToggleSub: 'بێ سەفەری زیادە · شۆفێر لەگەڵ داواکارییەکەت وەریدەگرێت',
+    flexZeroInterest: '٠٪ سوود · بێ سزای دواکەوتن',
+    clubSavedBanner: (tier: string, amt: string) =>
+      `کارتی ${tier} بڕی ${amt} بۆت پاشەکەوت کرد لەم سەبەتەیەدا!`,
+    clubDiscountLabel: (tier: string, pct: number) =>
+      `داشکاندنی ${tier} (${pct}٪ کاڵای هەڵبژێردراو)`,
+    membershipUpgradeGold: 'بەرزکردنەوە بۆ کارتی Gold (٣٠ ڕۆژ)',
+    membershipUpgradePlatinum: 'بەرزکردنەوە بۆ Platinum VIP (١ ساڵ)',
+    fifoSavingLine: (amt: string, days: number) =>
+      `پاشەکەوتی ${amt} — کۆنترین پاداشت دوای ${days} ڕۆژ بەسەردەچێت`,
+    fifoExpiringHint: (days: number) => `کۆنترین پاداشت دوای ${days} ڕۆژ بەسەردەچێت (FIFO)`,
+    salaryWeekNeed: (rem: string, bonus: string) =>
+      `${rem} زیاد بکە بۆ +${bonus} بانکی کاش + ٣٠ ڕۆژ Gold بێبەرامبەر!`,
+    salaryWeekUnlocked: (bonus: string) =>
+      `پاداشتێ هەفتەی مووچە چالاک بوو! +${bonus} بانکی کاش + ٣٠ ڕۆژ Gold لەگەڵ گەیشتن`,
+    platinumMysteryGiftNote: 'دیاری نهێنی مانگانەی Platinum VIP لەگەڵ ئەم داواکارییەدایە',
+    tierNames: { silver: 'Silver', gold: 'Gold', platinum: 'Platinum VIP' },
+    dailyDealLockTitle: 'داشکاندنی ٢٥٠ د.ع قوفڵ کراوە',
+    dailyDealLockBody: (rem: string) =>
+      `سەبەتەکەت کەمترە لە ١٥٬٠٠٠ د.ع (بەبێ کاڵای ٢٥٠ د.ع). ${rem} زیاد بکە یان کاڵای ٢٥٠ د.ع لاببە بۆ بەردەوامبوون.`,
+    dailyDealRemoveBtn: 'لابردنی کاڵای ٢٥٠ د.ع',
+    dailyDealBadge: 'داشکاندنی ٢٥٠ د.ع (١ دانە)',
+    promoTitle: 'کۆدی داشکاندن یان بانگهێشت',
+    promoPlaceholder: 'بۆ نموونە: ARMAN34 یان ERBIL20',
+    promoApplyBtn: 'جێبەجێکردن',
+    promoRemoveBtn: 'لابردن',
+    invitedByChip: (name: string) =>
+      `بانگهێشتکراو لەلایەن ${name} — ٣٬٠٠٠ د.ع داشکاندن بۆ داواکاری ٢٠٬٠٠٠+ د.ع!`,
+    promoAppliedLine: (code: string) => `داشکاندنی کۆد (${code})`,
+    promoErrNotFound: 'ئەم کۆدە نەدۆزرایەوە. تکایە دڵنیابە لە ڕاستییەکەی.',
+    promoErrSelf: 'ناتوانیت کۆدی بانگهێشتی خۆت بەکاربهێنیت.',
+    promoErrPhoneMatch: 'ئەم کۆدە پەیوەستە بە هەمان ژمارەی مۆبایل.',
+    promoErrFirstOrder: 'ئەم کۆدە تەنها بۆ یەکەم داواکارییە.',
+    promoErrMinOrder: (min: string) => `کەمترین بڕی داواکاری بۆ ئەم کۆدە ${min} ـە.`,
+    promoErrExpired: 'ماوەی ئەم کۆدە بەسەرچووە.',
+    promoErrInactive: 'ئەم کۆدە ئێستا ناچالاکە.',
+    promoErrMaxUses: 'ئەم کۆدە گەیشتووەتە زۆرترین ژمارەی بەکارهێنان.',
   },
   ar: {
     tierMin: 'الحد الأدنى',
@@ -133,11 +266,76 @@ const CART_PRO_COPY = {
     useWalletAvailable: (bal: string, cap: string) =>
       `المتاح: ${bal} · يُطبّق حتى ${cap}`,
     codDriverLabel: 'الدفع نقداً للسائق (COD)',
+    collectNowLabel: 'المبلغ المطلوب الآن للسائق',
     walletDeductLabel: 'خصم كاش بنك',
     slotTitle: 'اختر وقت التوصيل',
     landmarkLabel: 'أقرب نقطة دالة (للسائق)',
     landmarkPlaceholder: 'مثال: قرب المسجد، الباب الأحمر…',
     waOptIn: 'إرسال إيصال الطلب وتحديثات التوصيل عبر واتساب',
+    paymentTitle: 'طريقة الدفع',
+    codCardTitle: 'الدفع عند الاستلام',
+    codCardSub: '100% نقداً عند الباب',
+    flexCardTitle: 'SupperMart Flex 70/30',
+    flexCardSub: (days: number) => `ادفع 70% الآن و30% خلال ${days} يوماً`,
+    flexLimitLine: (avail: string, limit: string) =>
+      `المتاح: ${avail} من ${limit}`,
+    flexLockedTitle: 'SupperMart Flex 70/30 (مغلق)',
+    flexUnlockOrders: (n: number) =>
+      `أكمل ${n} طلبات موثقة إضافية (أو فئة Gold) لفتح Flex 70/30`,
+    flexUnlockVerify: 'وثّق رقم واتساب في ملفك الشخصي لتفعيل ميزة Flex 70/30',
+    flexVerifyCta: 'توثيق الرقم في الملف الشخصي',
+    flexOverdueTitle: 'رصيد فليكس مستحق (بدون أي رسوم تأخير)',
+    flexOverdueBody: (amt: string) =>
+      `سدد رصيد فليكس (${amt}) مع طلبك القادم أو عبر FIB/FastPay لإعادة تفعيل فليكس ومزايا Gold والتوصيل المجاني.`,
+    flexFreeDeliveryPaused: 'تم إيقاف التوصيل المجاني مؤقتاً حتى تسوية رصيد فليكس',
+    flexExcludedTitle: 'منتجات تُدفع 100% الآن (مستثناة من 70/30):',
+    flexCappedNote: (cap: string) =>
+      `تم تحديد المبلغ المؤجل بـ ${cap} وفق الحد الائتماني المتاح لك.`,
+    flexExhaustedNote: 'بلغت الحد الائتماني — سدد رصيدك السابق مع هذا الطلب لتحرير الحد فوراً.',
+    flexUpfrontLine: 'الدفعة المقدمة (70% + المستثناة)',
+    flexDeferredLine: (days: number) => `مؤجل على حساب فليكس (${days} يوماً)`,
+    flexSettledLine: 'تسوية رصيد فليكس السابق',
+    settleToggleTitleOnTime: (amt: string, bonus: string) =>
+      `سدد رصيد فليكس السابق (${amt}) مع هذا السائق واربح مكافأة ${bonus} في كاش بنك`,
+    settleToggleTitleOverdue: (amt: string) =>
+      `سدد رصيد فليكس السابق (${amt}) مع هذا السائق لإعادة تفعيل فليكس ومزايا Gold`,
+    settleToggleSub: 'بدون مشوار إضافي · يجمعه السائق مع طلبك الحالي',
+    flexZeroInterest: '0% فوائد · بدون رسوم تأخير',
+    clubSavedBanner: (tier: string, amt: string) =>
+      `بطاقة ${tier} وفّرت لك ${amt} في هذه السلة!`,
+    clubDiscountLabel: (tier: string, pct: number) =>
+      `خصم ${tier} (${pct}% على الأصناف المختارة)`,
+    membershipUpgradeGold: 'ترقية إلى بطاقة Gold (30 يوماً)',
+    membershipUpgradePlatinum: 'ترقية إلى Platinum VIP (سنة كاملة)',
+    fifoSavingLine: (amt: string, days: number) =>
+      `توفير ${amt} — أقدم مكافأة تنتهي خلال ${days} يوماً`,
+    fifoExpiringHint: (days: number) => `أقدم رصيد ينتهي خلال ${days} يوماً (أولوية الصرف FIFO)`,
+    salaryWeekNeed: (rem: string, bonus: string) =>
+      `أضف ${rem} لربح +${bonus} كاش بنك + 30 يوماً Gold مجاناً!`,
+    salaryWeekUnlocked: (bonus: string) =>
+      `تم تفعيل مكافأة أسبوع الراتب! +${bonus} كاش بنك + 30 يوماً Gold عند التوصيل`,
+    platinumMysteryGiftNote: 'هدية مفاجأة Platinum VIP الشهرية مضافة لهذا الطلب',
+    tierNames: { silver: 'Silver', gold: 'Gold', platinum: 'Platinum VIP' },
+    dailyDealLockTitle: 'عرض الـ 250 د.ع مقفل مؤقتاً',
+    dailyDealLockBody: (rem: string) =>
+      `قيمة السلة أقل من 15,000 د.ع (بدون منتج الـ 250 د.ع). أضف ${rem} أو أزل عرض الـ 250 د.ع لإتمام الطلب.`,
+    dailyDealRemoveBtn: 'إزالة عرض 250 د.ع',
+    dailyDealBadge: 'عرض 250 د.ع (قطعة 1)',
+    promoTitle: 'كود الخصم أو الدعوة',
+    promoPlaceholder: 'مثال: ARMAN34 أو ERBIL20',
+    promoApplyBtn: 'تطبيق',
+    promoRemoveBtn: 'إزالة',
+    invitedByChip: (name: string) =>
+      `بدعوة من ${name} — خصم 3,000 د.ع متاح على الطلبات 20,000+ د.ع!`,
+    promoAppliedLine: (code: string) => `خصم الكود (${code})`,
+    promoErrNotFound: 'الكود غير موجود. يرجى التحقق والمحاولة مرة أخرى.',
+    promoErrSelf: 'لا يمكنك استخدام كود الدعوة الخاص بك.',
+    promoErrPhoneMatch: 'لا يمكن استخدام كود مرتبط بنفس رقم الهاتف.',
+    promoErrFirstOrder: 'هذا الكود مخصص للطلب الأول فقط.',
+    promoErrMinOrder: (min: string) => `الحد الأدنى للطلب لهذا الكود هو ${min}.`,
+    promoErrExpired: 'انتهت صلاحية هذا الكود.',
+    promoErrInactive: 'هذا الكود غير مفعل حالياً.',
+    promoErrMaxUses: 'وصل هذا الكود للحد الأقصى من الاستخدامات.',
   },
   en: {
     tierMin: 'Min',
@@ -156,11 +354,77 @@ const CART_PRO_COPY = {
     useWalletAvailable: (bal: string, cap: string) =>
       `Balance: ${bal} · up to ${cap} usable`,
     codDriverLabel: 'Cash to Pay Driver (COD)',
+    collectNowLabel: 'Pay Driver Now',
     walletDeductLabel: 'Cash Bank Applied',
     slotTitle: 'Choose Delivery Slot',
     landmarkLabel: 'Nearest Landmark (for driver)',
     landmarkPlaceholder: 'e.g. near mosque, red gate…',
     waOptIn: 'Send transactional WhatsApp order receipt & updates',
+    paymentTitle: 'Payment Method',
+    codCardTitle: 'Cash on Delivery',
+    codCardSub: 'Pay 100% cash at door',
+    flexCardTitle: 'SupperMart Flex 70/30',
+    flexCardSub: (days: number) => `Pay 70% Now, 30% in ${days} Days`,
+    flexLimitLine: (avail: string, limit: string) =>
+      `Available: ${avail} / ${limit}`,
+    flexLockedTitle: 'SupperMart Flex 70/30 (Locked)',
+    flexUnlockOrders: (n: number) =>
+      `Complete ${n} more verified ${n === 1 ? 'order' : 'orders'} (or reach Gold) to unlock Flex 70/30`,
+    flexUnlockVerify: 'Verify your WhatsApp phone in Profile to unlock SupperMart Flex 70/30',
+    flexVerifyCta: 'Verify in Profile',
+    flexOverdueTitle: 'Flex Balance Past Due (Zero Late Fees)',
+    flexOverdueBody: (amt: string) =>
+      `Clear your ${amt} Flex balance on your next order or via FIB/FastPay to reactivate Flex & Gold perks.`,
+    flexFreeDeliveryPaused: 'Free delivery perks paused until Flex balance is cleared',
+    flexExcludedTitle: 'Charged 100% upfront (excluded from Flex 70/30):',
+    flexCappedNote: (cap: string) =>
+      `Deferred portion capped at your ${cap} available Flex credit limit.`,
+    flexExhaustedNote:
+      'Your Flex limit is full — check "Settle previous balance" below to free up your limit immediately.',
+    flexUpfrontLine: 'Upfront Portion (70% + Excluded)',
+    flexDeferredLine: (days: number) => `Deferred to Flex Tab (${days} Days)`,
+    flexSettledLine: 'Previous Flex Balance Settled',
+    settleToggleTitleOnTime: (amt: string, bonus: string) =>
+      `Settle previous Flex balance (${amt}) with this driver & earn ${bonus} Cash Bank bonus`,
+    settleToggleTitleOverdue: (amt: string) =>
+      `Clear previous Flex balance (${amt}) with this driver to reactivate Flex & Gold perks`,
+    settleToggleSub: 'Zero extra trips · Driver collects it with this order',
+    flexZeroInterest: '0% interest · Zero late fees',
+    clubSavedBanner: (tier: string, amt: string) =>
+      `${tier} saved you ${amt} on this basket!`,
+    clubDiscountLabel: (tier: string, pct: number) =>
+      `${tier} Instant Discount (${pct}% selected items)`,
+    membershipUpgradeGold: 'SupperMart Gold Card (30 Days)',
+    membershipUpgradePlatinum: 'SupperMart Platinum VIP (1 Year)',
+    fifoSavingLine: (amt: string, days: number) =>
+      `Saving ${amt} — oldest bonus expires in ${days} days`,
+    fifoExpiringHint: (days: number) => `Oldest bonus expires in ${days} days (FIFO auto-burn)`,
+    salaryWeekNeed: (rem: string, bonus: string) =>
+      `Add ${rem} more for +${bonus} Cash Bank + 30-Day Free Gold!`,
+    salaryWeekUnlocked: (bonus: string) =>
+      `Salary-Week Bulk Bonus unlocked! +${bonus} Cash Bank + 30-Day Gold on delivery`,
+    platinumMysteryGiftNote: 'Monthly Platinum VIP Mystery Gift included with this order',
+    tierNames: { silver: 'Silver', gold: 'Gold', platinum: 'Platinum VIP' },
+    dailyDealLockTitle: '250 IQD Daily Deal Locked',
+    dailyDealLockBody: (rem: string) =>
+      `Your non-deal cart dropped below 15,000 IQD. Add ${rem} more or remove the 250 IQD item to check out.`,
+    dailyDealRemoveBtn: 'Remove 250 IQD Deal',
+    dailyDealBadge: '250 IQD Deal (Limit 1)',
+    promoTitle: 'Promo or Referral Code',
+    promoPlaceholder: 'e.g. ARMAN34 or ERBIL20',
+    promoApplyBtn: 'Apply',
+    promoRemoveBtn: 'Remove',
+    invitedByChip: (name: string) =>
+      `Invited by ${name} — 3,000 IQD off unlocked on orders 20,000+ IQD!`,
+    promoAppliedLine: (code: string) => `Promo Code (${code})`,
+    promoErrNotFound: 'Code not found. Check spelling and try again.',
+    promoErrSelf: 'You cannot use your own referral code.',
+    promoErrPhoneMatch: 'Cannot apply a referral code registered to the same phone.',
+    promoErrFirstOrder: 'This code is valid for first orders only.',
+    promoErrMinOrder: (min: string) => `Minimum order of ${min} required for this code.`,
+    promoErrExpired: 'This promo code has expired.',
+    promoErrInactive: 'This promo code is currently paused.',
+    promoErrMaxUses: 'This promo code has reached its redemption limit.',
   },
 } as const;
 
@@ -171,6 +435,13 @@ export function CartDrawer({
   categories,
   settings,
   rewardRules = DEFAULT_REWARD_RULES,
+  flexConfig = DEFAULT_FLEX_CONFIG,
+  clubConfig = DEFAULT_CLUB_CONFIG,
+  pendingUpgradeTier = null,
+  onClearPendingUpgrade,
+  deliveredOrderCount = 0,
+  capturedRefCode = null,
+  isFirstOrder = true,
   profile,
   isOnline,
   isSubmitting,
@@ -190,6 +461,7 @@ export function CartDrawer({
     cartItems,
     lines,
     summary,
+    dailyDealEval,
     cartCount: itemCount,
     getLiveLines,
     increment: onIncrement,
@@ -202,12 +474,119 @@ export function CartDrawer({
   const [deliverySlot, setDeliverySlot] = useState<DeliverySlotOption>('express-45m');
   const [landmarkNote, setLandmarkNote] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  const [selectedPayment, setSelectedPayment] = useState<OrderPaymentMethod>('cod');
+  const [settlePreviousBalance, setSettlePreviousBalance] = useState(false);
+
+  // Promo & Personal Referral Code state
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedCodeStr, setAppliedCodeStr] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [loadedCampaignPromo, setLoadedCampaignPromo] = useState<PromoCodeRecord | null>(null);
+  const [loadedReferralLookup, setLoadedReferralLookup] = useState<ReferralCodeLookup | null>(null);
+  const autoAppliedRefCodeRef = useRef<string | null>(null);
+
+  const runCodeLookup = useCallback(async (rawCode: string) => {
+    const clean = normalizePromoCode(rawCode);
+    if (clean.length < 3) {
+      setAppliedCodeStr('');
+      setLoadedCampaignPromo(null);
+      setLoadedReferralLookup(null);
+      return;
+    }
+    setPromoLoading(true);
+    try {
+      const [campaign, referral] = await Promise.all([
+        lookupPromoCodeByCode(clean),
+        lookupReferralCodePublic(clean),
+      ]);
+      setAppliedCodeStr(clean);
+      setLoadedCampaignPromo(campaign);
+      setLoadedReferralLookup(referral);
+    } finally {
+      setPromoLoading(false);
+    }
+  }, []);
+
+  // Auto-populate & validate captured ?ref=CODE deep link when Cart opens
+  useEffect(() => {
+    if (!isOpen || !capturedRefCode) return;
+    const norm = normalizePromoCode(capturedRefCode);
+    if (norm.length < 4) return;
+    if (autoAppliedRefCodeRef.current === norm) return;
+    autoAppliedRefCodeRef.current = norm;
+    setPromoInput(norm);
+    void runCodeLookup(norm);
+  }, [capturedRefCode, isOpen, runCodeLookup]);
+
+  const promoEval = useMemo(() => {
+    if (!appliedCodeStr) return null;
+    return evaluateCheckoutPromoOrReferral({
+      rawCode: appliedCodeStr,
+      eligibleSubtotalIqd: summary.subtotal,
+      currentUid: profile?.uid ?? null,
+      currentPhoneNormalized: profile?.phoneNormalized ?? null,
+      isFirstOrder,
+      referralLookup: loadedReferralLookup,
+      campaignPromo: loadedCampaignPromo,
+    });
+  }, [
+    appliedCodeStr,
+    isFirstOrder,
+    loadedCampaignPromo,
+    loadedReferralLookup,
+    profile?.phoneNormalized,
+    profile?.uid,
+    summary.subtotal,
+  ]);
+
+  const activePromoDiscountIqd = promoEval?.valid ? promoEval.discountIqd : 0;
+
+  useEffect(() => {
+    if (promoEval?.valid && promoEval.code) {
+      void trackFunnelEvent('referral_applied', {
+        uid: profile?.uid ?? null,
+        code: promoEval.code,
+        valueIqd: promoEval.discountIqd,
+        language,
+        oncePerSessionKey: `ref_${promoEval.code}`,
+      });
+    }
+  }, [language, profile?.uid, promoEval]);
+
+  const flexStatus = useMemo(
+    () => evaluateUserFlexStatus(profile, flexConfig, Date.now(), deliveredOrderCount),
+    [deliveredOrderCount, flexConfig, profile]
+  );
 
   useEffect(() => {
     if (profile && typeof profile.whatsappOptIn === 'boolean') {
       setWhatsappOptIn(profile.whatsappOptIn);
     }
   }, [profile]);
+
+  // Honor "Pay on Next Order" shortcut from Customer Profile Flex Card
+  useEffect(() => {
+    if (!isOpen) return;
+    if (flexStatus.flexBalanceOwed <= 0) {
+      setSettlePreviousBalance(false);
+      return;
+    }
+    try {
+      if (window.sessionStorage.getItem(FLEX_AUTOCHECK_SETTLE_SESSION_KEY) === '1') {
+        setSettlePreviousBalance(true);
+        window.sessionStorage.removeItem(FLEX_AUTOCHECK_SETTLE_SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [flexStatus.flexBalanceOwed, isOpen]);
+
+  // Automatically fall back to COD if Flex becomes locked/overdue
+  useEffect(() => {
+    if (!flexStatus.flexEligible && selectedPayment === 'flex_70_30') {
+      setSelectedPayment('cod');
+    }
+  }, [flexStatus.flexEligible, selectedPayment]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -232,26 +611,137 @@ export function CartDrawer({
     [effectiveRules, summary.subtotal]
   );
 
-  const walletBalance = Math.max(0, Math.round(profile?.walletBalance ?? 0));
+  const clubBreakdown = useMemo(
+    () =>
+      calculateClubCheckoutBreakdown({
+        lines,
+        categories: categories ?? [],
+        subtotalIqd: summary.subtotal,
+        baseDeliveryFeeIqd: effectiveRules.defaultDeliveryFeeIqd,
+        profile,
+        useWallet: useWalletBalance,
+        maxRedeemPercent: Math.round((effectiveRules.maxRedeemPercent || 0.2) * 100),
+        minOrderToRedeemIqd: effectiveRules.minOrderToRedeem || 10000,
+        pendingUpgradeTier,
+        clubConfig,
+        flexConfig,
+      }),
+    [
+      categories,
+      clubConfig,
+      effectiveRules.defaultDeliveryFeeIqd,
+      effectiveRules.maxRedeemPercent,
+      effectiveRules.minOrderToRedeem,
+      flexConfig,
+      lines,
+      pendingUpgradeTier,
+      profile,
+      summary.subtotal,
+      useWalletBalance,
+    ]
+  );
+
+  // Soft Overdue Lock + SupperMart Club tier delivery rules
+  const effectiveDeliveryFeeIqd = clubConfig.enabled
+    ? clubBreakdown.effectiveDeliveryFeeIqd
+    : flexStatus.flexOverdue
+      ? effectiveRules.defaultDeliveryFeeIqd
+      : tierProgress.effectiveDeliveryFeeIqd;
+
+  const walletBalance = clubBreakdown.availableWalletIqd;
 
   const cashBankBreakdown = useMemo(
     () =>
       calculateCartCashBankBreakdown({
         lines,
         subtotalIqd: summary.subtotal,
-        deliveryFeeIqd: tierProgress.effectiveDeliveryFeeIqd,
+        deliveryFeeIqd: effectiveDeliveryFeeIqd,
         availableWalletIqd: walletBalance,
         useWallet: useWalletBalance,
         rules: effectiveRules,
       }),
     [
+      effectiveDeliveryFeeIqd,
       effectiveRules,
       lines,
       summary.subtotal,
-      tierProgress.effectiveDeliveryFeeIqd,
       useWalletBalance,
       walletBalance,
     ]
+  );
+
+  const activeWalletAppliedIqd = clubConfig.enabled
+    ? clubBreakdown.walletAppliedIqd
+    : cashBankBreakdown.walletAppliedIqd;
+
+  const activeMaxWalletRedeemableIqd = clubConfig.enabled
+    ? clubBreakdown.maxRedeemableWalletIqd
+    : cashBankBreakdown.maxWalletRedeemableIqd;
+
+  const activeEstimatedCashbackIqd = clubConfig.enabled
+    ? clubBreakdown.estimatedCashbackIqd
+    : cashBankBreakdown.totalCashbackEarnedIqd;
+
+  const flexSplit = useMemo(
+    () =>
+      calculateFlexCheckoutSplit({
+        lines,
+        deliveryFeeIqd: effectiveDeliveryFeeIqd,
+        walletAppliedIqd: activeWalletAppliedIqd,
+        userStatus: flexStatus,
+        config: flexConfig,
+        useFlex: selectedPayment === 'flex_70_30',
+        settlePreviousBalance,
+      }),
+    [
+      activeWalletAppliedIqd,
+      effectiveDeliveryFeeIqd,
+      flexConfig,
+      flexStatus,
+      lines,
+      selectedPayment,
+      settlePreviousBalance,
+    ]
+  );
+
+  // Also preview what 70/30 would be even while COD is selected so customer sees exact split
+  const flexPreviewSplit = useMemo(
+    () =>
+      calculateFlexCheckoutSplit({
+        lines,
+        deliveryFeeIqd: effectiveDeliveryFeeIqd,
+        walletAppliedIqd: activeWalletAppliedIqd,
+        userStatus: flexStatus,
+        config: flexConfig,
+        useFlex: true,
+        settlePreviousBalance,
+      }),
+    [
+      activeWalletAppliedIqd,
+      effectiveDeliveryFeeIqd,
+      flexConfig,
+      flexStatus,
+      lines,
+      settlePreviousBalance,
+    ]
+  );
+
+  // Final payable rounded neatly to nearest 250 IQD (including Club discount, Promo/Referral discount, COD upgrade fee, FIFO wallet, & Flex split)
+  const prePromoCodPayableIqd = clubConfig.enabled
+    ? clubBreakdown.finalPayableRounded250Iqd
+    : roundNearest250Iqd(cashBankBreakdown.codToPayDriverIqd);
+
+  const finalCodPayableIqd = roundNearest250Iqd(
+    Math.max(0, prePromoCodPayableIqd - activePromoDiscountIqd)
+  );
+
+  const finalCollectNowIqd = roundNearest250Iqd(
+    Math.max(
+      0,
+      finalCodPayableIqd -
+        flexSplit.deferred30Iqd +
+        flexSplit.settledPreviousBalanceIqd
+    )
   );
 
   if (!isOpen) return null;
@@ -279,11 +769,15 @@ export function CartDrawer({
     }
   };
 
+  const hasDailyDealBlock =
+    dailyDealEval.hasLockedDealViolation || dailyDealEval.hasMultipleDealsViolation;
+
   const isCartEmpty = cartItems.length === 0 && !isSubmitting;
   const canBuy =
     cartItems.length > 0 &&
     settings.isStoreOpen &&
     summary.meetsMinimumOrder &&
+    !hasDailyDealBlock &&
     Boolean(profile) &&
     isOnline &&
     !isSubmitting;
@@ -305,16 +799,102 @@ export function CartDrawer({
   const handleCheckoutClick = () => {
     const liveLines = getLiveLines();
     if (liveLines.length === 0) return;
+    const liveSubtotal = liveLines.reduce((sum, l) => sum + l.lineTotal, 0);
+    const liveClub = calculateClubCheckoutBreakdown({
+      lines: liveLines,
+      categories: categories ?? [],
+      subtotalIqd: liveSubtotal,
+      baseDeliveryFeeIqd: effectiveRules.defaultDeliveryFeeIqd,
+      profile,
+      useWallet: useWalletBalance,
+      maxRedeemPercent: Math.round((effectiveRules.maxRedeemPercent || 0.2) * 100),
+      minOrderToRedeemIqd: effectiveRules.minOrderToRedeem || 10000,
+      pendingUpgradeTier,
+      clubConfig,
+      flexConfig,
+    });
+    const liveDeliveryFee = clubConfig.enabled
+      ? liveClub.effectiveDeliveryFeeIqd
+      : effectiveDeliveryFeeIqd;
+    const liveWalletUsed = clubConfig.enabled
+      ? liveClub.walletAppliedIqd
+      : cashBankBreakdown.walletAppliedIqd;
+
+    const liveSplit = calculateFlexCheckoutSplit({
+      lines: liveLines,
+      deliveryFeeIqd: liveDeliveryFee,
+      walletAppliedIqd: liveWalletUsed,
+      userStatus: flexStatus,
+      config: flexConfig,
+      useFlex: selectedPayment === 'flex_70_30',
+      settlePreviousBalance,
+    });
+
+    const livePromoEval = appliedCodeStr
+      ? evaluateCheckoutPromoOrReferral({
+          rawCode: appliedCodeStr,
+          eligibleSubtotalIqd: liveSubtotal,
+          currentUid: profile?.uid ?? null,
+          currentPhoneNormalized: profile?.phoneNormalized ?? null,
+          isFirstOrder,
+          referralLookup: loadedReferralLookup,
+          campaignPromo: loadedCampaignPromo,
+        })
+      : null;
+    const livePromoDiscount = livePromoEval?.valid ? livePromoEval.discountIqd : 0;
+
+    const liveGrandTotal = roundNearest250Iqd(
+      Math.max(
+        0,
+        (clubConfig.enabled
+          ? liveClub.finalPayableRounded250Iqd
+          : roundNearest250Iqd(Math.max(0, liveSubtotal + liveDeliveryFee - liveWalletUsed))) -
+          livePromoDiscount
+      )
+    );
+
+    const liveCollectNow = roundNearest250Iqd(
+      Math.max(
+        0,
+        liveGrandTotal - liveSplit.deferred30Iqd + liveSplit.settledPreviousBalanceIqd
+      )
+    );
+
     void onPlaceOrder(
       {
         deliverySlot,
         landmarkNote: landmarkNote.trim(),
         whatsappOptIn,
         useWalletBalance,
-        walletUsedIqd: cashBankBreakdown.walletAppliedIqd,
-        cashbackEarnedIqd: cashBankBreakdown.totalCashbackEarnedIqd,
-        effectiveDeliveryFeeIqd: tierProgress.effectiveDeliveryFeeIqd,
+        walletUsedIqd: liveWalletUsed,
+        cashbackEarnedIqd: clubConfig.enabled
+          ? liveClub.estimatedCashbackIqd
+          : cashBankBreakdown.totalCashbackEarnedIqd,
+        effectiveDeliveryFeeIqd: liveDeliveryFee,
         grossMarginIqd: cashBankBreakdown.estimatedGrossMarginIqd,
+        paymentMethod: liveSplit.paymentMethod,
+        flexEligibleSubtotalIqd: liveSplit.eligibleItemsTotalIqd,
+        flexExcludedSubtotalIqd: liveSplit.excludedItemsTotalIqd,
+        flexUpfront70Iqd: liveSplit.upfront70Iqd,
+        flexDeferred30Iqd: liveSplit.deferred30Iqd,
+        flexSettlePreviousAmountIqd: liveSplit.settledPreviousBalanceIqd,
+        flexCollectNowIqd: liveCollectNow,
+        membershipTierAtOrder: liveClub.effectiveTier,
+        membershipFeeUpgradeTier: liveClub.membershipUpgradeTier,
+        membershipFeeIqd: liveClub.membershipFeeIqd,
+        clubDiscountIqd: liveClub.clubDiscountIqd,
+        clubDeliveryFeeSavedIqd: liveClub.deliveryFeeSavedIqd,
+        clubTotalSavingsIqd: liveClub.totalClubSavingsIqd,
+        grandTotalOverride: liveGrandTotal,
+        warehousePriorityPick: liveClub.warehousePriorityPick,
+        warehouseMysteryGift: liveClub.warehouseMysteryGift,
+        salaryWeekBonusEligible: liveClub.salaryWeekBonusEligible,
+        promoCode: livePromoEval?.valid ? livePromoEval.code : null,
+        promoCodeType: livePromoEval?.valid ? livePromoEval.type : null,
+        promoDiscountIqd: livePromoDiscount,
+        referrerUid: livePromoEval?.valid ? livePromoEval.referrerUid : null,
+        hasDaily250Deal: dailyDealEval.hasDealInCart,
+        daily250DealProductId: dailyDealEval.primaryDealProductId,
       },
       liveLines
     );
@@ -382,7 +962,7 @@ export function CartDrawer({
         {confirmedOrder ? (
           <div className="flex-1 overflow-y-auto p-5">
             <div className="rounded-2xl border border-[#C6E4D1] bg-[#EFF6F2] p-5 text-start">
-              <div className="flex items-center gap-2.5 text-[#15663C]">
+              <div className="flex items-center gap-2.5 text-[#15803D]">
                 <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
                 <h3 className="font-display text-lg font-bold">
                   {t.confirmation.title}
@@ -401,14 +981,39 @@ export function CartDrawer({
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#4B6354]">{pc.codDriverLabel}</dt>
-                  <dd className="font-display font-bold text-[#15663C] tabular-nums">
+                  <dt className="text-[#4B6354]">
+                    {confirmedOrder.paymentMethod === 'flex_70_30' ||
+                    (confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0
+                      ? pc.collectNowLabel
+                      : pc.codDriverLabel}
+                  </dt>
+                  <dd className="font-display font-bold text-[#15803D] tabular-nums">
                     {formatIqd(
-                      confirmedOrder.codTotal ?? confirmedOrder.grandTotal,
+                      confirmedOrder.flexCollectNowIqd ??
+                        confirmedOrder.codTotal ??
+                        confirmedOrder.grandTotal,
                       language
                     )}
                   </dd>
                 </div>
+                {(confirmedOrder.flexDeferred30Iqd ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#4B6354]">
+                      {pc.flexDeferredLine(flexConfig.dueDays)}
+                    </dt>
+                    <dd className="font-bold text-slate-700 tabular-nums">
+                      {formatIqd(confirmedOrder.flexDeferred30Iqd ?? 0, language)}
+                    </dd>
+                  </div>
+                )}
+                {(confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#4B6354]">{pc.flexSettledLine}</dt>
+                    <dd className="font-bold text-amber-700 tabular-nums">
+                      +{formatIqd(confirmedOrder.flexSettlePreviousAmountIqd ?? 0, language)}
+                    </dd>
+                  </div>
+                )}
                 {(confirmedOrder.cashbackEarned ?? 0) > 0 && (
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-[#4B6354]">Cash Bank</dt>
@@ -486,7 +1091,7 @@ export function CartDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 min-h-[48px] rounded-xl bg-[#15663C] px-6 text-sm font-semibold text-white hover:bg-[#105230]"
+              className="mt-6 min-h-[48px] rounded-xl bg-[#15803D] px-6 text-sm font-semibold text-white hover:bg-[#166534]"
             >
               {t.cart.browseCta}
             </button>
@@ -500,13 +1105,13 @@ export function CartDrawer({
                 className="mb-4 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white p-3.5 shadow-2xs"
               >
                 <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-900">
-                  <Truck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <Truck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
                   <span>{tierBannerText}</span>
                 </div>
 
                 <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-r from-[#15803D] to-emerald-500 transition-all duration-300"
                     style={{ width: `${Math.max(4, tierProgress.progressPercent)}%` }}
                   />
                 </div>
@@ -514,14 +1119,16 @@ export function CartDrawer({
                 <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] font-bold">
                   <span
                     className={
-                      tierProgress.reachedMinOrder ? 'text-emerald-700' : 'text-slate-400'
+                      tierProgress.reachedMinOrder ? 'text-[#15803D]' : 'text-slate-400'
                     }
                   >
                     ✓ 10k {pc.tierMin}
                   </span>
                   <span
                     className={`text-center ${
-                      tierProgress.reachedFreeDelivery ? 'text-emerald-700' : 'text-slate-400'
+                      tierProgress.reachedFreeDelivery && !flexStatus.flexOverdue
+                        ? 'text-[#15803D]'
+                        : 'text-slate-400'
                     }`}
                   >
                     20k {pc.tierFreeDel}
@@ -534,18 +1141,127 @@ export function CartDrawer({
                     35k {pc.tierBonus}
                   </span>
                 </div>
+                {flexStatus.flexOverdue && tierProgress.reachedFreeDelivery && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-amber-800">
+                    {pc.flexFreeDeliveryPaused}
+                  </p>
+                )}
               </div>
 
+              {/* SupperMart Club Savings Highlight Banner */}
+              {clubConfig.enabled && clubBreakdown.totalClubSavingsIqd > 0 && (
+                <div
+                  data-testid="cart-club-savings-banner"
+                  className="mb-3 rounded-2xl border border-amber-300/90 bg-gradient-to-r from-[#FFFBEB] via-amber-50 to-emerald-50/70 p-3 text-start shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-amber-950">
+                    <Crown className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {pc.clubSavedBanner(
+                        pc.tierNames[clubBreakdown.effectiveTier],
+                        formatIqd(clubBreakdown.totalClubSavingsIqd, language)
+                      )}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Platinum Monthly Mystery Gift Notice */}
+              {clubConfig.enabled && clubBreakdown.warehouseMysteryGift && (
+                <div
+                  data-testid="cart-platinum-mystery-gift"
+                  className="mb-3 flex items-center gap-2 rounded-xl border border-emerald-700/30 bg-[#064E3B] px-3 py-2 text-xs font-bold text-amber-300"
+                >
+                  <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{pc.platinumMysteryGiftNote}</span>
+                </div>
+              )}
+
+              {/* Salary-Week Bulk Bonus Progress Bar (25th-5th) */}
+              {clubConfig.enabled && clubBreakdown.salaryWeekActive && (
+                <div
+                  data-testid="cart-salary-week-progress"
+                  className={`mb-3 rounded-2xl border p-3 text-start ${
+                    clubBreakdown.salaryWeekBonusEligible
+                      ? 'border-emerald-300 bg-emerald-50/90'
+                      : 'border-amber-200 bg-amber-50/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                    <Sparkles
+                      className={`h-4 w-4 shrink-0 ${
+                        clubBreakdown.salaryWeekBonusEligible
+                          ? 'text-[#15803D]'
+                          : 'text-[#F59E0B]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="tabular-nums">
+                      {clubBreakdown.salaryWeekBonusEligible
+                        ? pc.salaryWeekUnlocked(
+                            formatIqd(clubBreakdown.salaryWeekBonusIqd, language)
+                          )
+                        : pc.salaryWeekNeed(
+                            formatIqd(clubBreakdown.salaryWeekRemainingIqd, language),
+                            formatIqd(clubBreakdown.salaryWeekBonusIqd, language)
+                          )}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/80">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        clubBreakdown.salaryWeekBonusEligible
+                          ? 'bg-[#15803D]'
+                          : 'bg-[#F59E0B]'
+                      }`}
+                      style={{ width: `${Math.max(4, clubBreakdown.salaryWeekProgressPct)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Attached Membership Upgrade COD Line Item */}
+              {clubConfig.enabled && clubBreakdown.membershipUpgradeTier && (
+                <div
+                  data-testid="cart-membership-upgrade-row"
+                  className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-[#F59E0B]/15 to-amber-50 px-3.5 py-2.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Crown className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-extrabold text-[#141A15]">
+                        {clubBreakdown.membershipUpgradeTier === 'platinum'
+                          ? pc.membershipUpgradePlatinum
+                          : pc.membershipUpgradeGold}
+                      </p>
+                      <p className="text-[11px] font-bold text-[#B45309] tabular-nums">
+                        +{formatIqd(clubBreakdown.membershipFeeIqd, language)}
+                      </p>
+                    </div>
+                  </div>
+                  {onClearPendingUpgrade && (
+                    <button
+                      type="button"
+                      onClick={onClearPendingUpgrade}
+                      aria-label={t.cart.remove}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-900/70 hover:bg-amber-200/60 hover:text-amber-950"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Cash Bank Earned Preview */}
-              {cashBankBreakdown.totalCashbackEarnedIqd > 0 && (
+              {activeEstimatedCashbackIqd > 0 && (
                 <div
                   data-testid="cart-cashbank-earn-banner"
                   className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs font-bold text-amber-900"
                 >
-                  <Sparkles className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
                   <span>
                     {pc.cashBankEarnNote(
-                      formatIqd(cashBankBreakdown.totalCashbackEarnedIqd, language)
+                      formatIqd(activeEstimatedCashbackIqd, language)
                     )}
                   </span>
                 </div>
@@ -556,6 +1272,45 @@ export function CartDrawer({
                 <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-[#F0C9C4] bg-[#FDF2F0] p-3.5 text-xs font-medium text-[#9A2E20]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t.cart.storeClosedNotice}</span>
+                </div>
+              )}
+
+              {/* Daily 250 IQD Loss-Leader Cart Lock Banner */}
+              {hasDailyDealBlock && (
+                <div
+                  role="alert"
+                  data-testid="cart-daily250-lock-banner"
+                  data-min-non-deal={DAILY_250_MIN_NON_DEAL_IQD}
+                  className="mb-3 rounded-2xl border border-rose-300 bg-rose-50 p-3.5 text-start"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-extrabold text-rose-900">
+                        {pc.dailyDealLockTitle}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-rose-800">
+                        {pc.dailyDealLockBody(
+                          formatIqd(dailyDealEval.remainingToUnlockIqd, language)
+                        )}
+                      </p>
+                      {dailyDealEval.primaryDealProductId && (
+                        <button
+                          type="button"
+                          data-testid="cart-remove-daily250-btn"
+                          onClick={() => {
+                            for (const dl of dailyDealEval.dealLines) {
+                              onRemove(dl.product.id);
+                            }
+                          }}
+                          className="mt-2.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-700 px-3 text-xs font-extrabold text-white hover:bg-rose-800 active:scale-95"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{pc.dailyDealRemoveBtn}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -603,6 +1358,11 @@ export function CartDrawer({
                             <p className="truncate font-display text-sm font-bold text-[#141A15]">
                               {name}
                             </p>
+                            {isDaily250DealProduct(product) && (
+                              <span className="mt-0.5 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                {pc.dailyDealBadge}
+                              </span>
+                            )}
                             <p className="text-xs text-[#616B63]">
                               <bdi dir="ltr">{product.size}</bdi> ·{' '}
                               <bdi className="tabular-nums">
@@ -612,7 +1372,7 @@ export function CartDrawer({
                             {optionSummary && (
                               <p
                                 data-testid={`cart-line-option-${product.id}`}
-                                className="mt-0.5 text-[11px] font-semibold text-emerald-700"
+                                className="mt-0.5 text-[11px] font-semibold text-[#15803D]"
                               >
                                 {optionSummary}
                               </p>
@@ -653,9 +1413,10 @@ export function CartDrawer({
                             </span>
                             <button
                               type="button"
+                              disabled={isDaily250DealProduct(product) && quantity >= 1}
                               onClick={() => onIncrement(product)}
                               aria-label={`${t.product.increaseQty} ${name}`}
-                              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#141A15] hover:bg-[#ECEFEA] active:scale-95"
+                              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#141A15] hover:bg-[#ECEFEA] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -671,22 +1432,340 @@ export function CartDrawer({
                 })}
               </ul>
 
-              {/* Cash Bank Balance Redemption Toggle (up to 20% when subtotal >= 10,000 IQD) */}
-              {walletBalance > 0 && cashBankBreakdown.maxWalletRedeemableIqd > 0 && (
+              {/* SUPPERMART FLEX 70/30 PAYMENT SELECTOR & GUARDRAILS */}
+              {flexConfig.enabled && (
+                <div className="mt-4 space-y-2.5" data-testid="cart-payment-method-section">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                      <CreditCard className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                      <span>{pc.paymentTitle}</span>
+                    </p>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {pc.flexZeroInterest}
+                    </span>
+                  </div>
+
+                  {/* Soft Overdue Banner (Polite, Non-Aggressive, Zero Late Fees) */}
+                  {flexStatus.flexOverdue ? (
+                    <div
+                      data-testid="cart-flex-overdue-banner"
+                      className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-start"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <CalendarClock
+                          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-extrabold text-amber-950">
+                            {pc.flexOverdueTitle}
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                            {pc.flexOverdueBody(
+                              formatIqd(flexStatus.flexBalanceOwed, language)
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2">
+                      {/* Option 1: Cash on Delivery */}
+                      <button
+                        type="button"
+                        data-testid="payment-option-cod"
+                        onClick={() => setSelectedPayment('cod')}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-start transition-all ${
+                          selectedPayment === 'cod'
+                            ? 'border-[#15803D] bg-emerald-50/70 ring-1 ring-[#15803D]/25'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                              selectedPayment === 'cod'
+                                ? 'border-[#15803D] bg-[#15803D]'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {selectedPayment === 'cod' && (
+                              <span className="h-2 w-2 rounded-full bg-white" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-xs font-extrabold text-slate-900">
+                              {pc.codCardTitle}
+                            </p>
+                            <p className="text-[11px] font-medium text-slate-500">
+                              {pc.codCardSub}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-display text-xs font-extrabold text-slate-900 tabular-nums">
+                          {formatIqd(finalCodPayableIqd, language)}
+                        </span>
+                      </button>
+
+                      {/* Option 2: SupperMart Flex 70/30 (Unlocked vs Locked) */}
+                      {flexStatus.flexEligible ? (
+                        <div
+                          className={`rounded-2xl border transition-all ${
+                            selectedPayment === 'flex_70_30'
+                              ? 'border-[#15803D] bg-emerald-50/80 ring-1 ring-[#15803D]/30'
+                              : 'border-slate-200 bg-white hover:border-emerald-300'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            data-testid="payment-option-flex"
+                            disabled={!flexPreviewSplit.canUseFlexOnCart}
+                            onClick={() => {
+                              if (flexPreviewSplit.canUseFlexOnCart) {
+                                setSelectedPayment('flex_70_30');
+                                void trackFunnelEvent('bnpl_selected', {
+                                  uid: profile?.uid ?? null,
+                                  valueIqd: flexPreviewSplit.deferred30Iqd,
+                                  language,
+                                  oncePerSessionKey: 'bnpl_selected',
+                                });
+                              }
+                            }}
+                            className="flex w-full items-start justify-between gap-3 p-3.5 text-start disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <span
+                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                                  selectedPayment === 'flex_70_30'
+                                    ? 'border-[#15803D] bg-[#15803D]'
+                                    : 'border-slate-300 bg-white'
+                                }`}
+                              >
+                                {selectedPayment === 'flex_70_30' && (
+                                  <span className="h-2 w-2 rounded-full bg-white" />
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="text-xs font-extrabold text-slate-900">
+                                    {pc.flexCardTitle}
+                                  </p>
+                                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                    70/30
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 text-[11px] font-semibold text-emerald-800">
+                                  {pc.flexCardSub(flexConfig.dueDays)}
+                                </p>
+                                <p className="mt-1 text-[11px] font-medium text-slate-500 tabular-nums">
+                                  {pc.flexLimitLine(
+                                    formatIqd(flexPreviewSplit.availableCreditForOrderIqd, language),
+                                    formatIqd(flexStatus.flexCreditLimit, language)
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-end">
+                              <p className="font-display text-xs font-extrabold text-[#15803D] tabular-nums">
+                                {formatIqd(
+                                  roundNearest250Iqd(
+                                    Math.max(
+                                      0,
+                                      finalCodPayableIqd - flexPreviewSplit.deferred30Iqd
+                                    )
+                                  ),
+                                  language
+                                )}
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                                +{formatIqd(flexPreviewSplit.deferred30Iqd, language)} / {flexConfig.dueDays}d
+                              </p>
+                            </div>
+                          </button>
+
+                          {/* Live 70/30 Breakdown & Guardrail Notices when Flex is active or exhausted */}
+                          {(selectedPayment === 'flex_70_30' || flexPreviewSplit.creditExhausted) && (
+                            <div className="space-y-2 border-t border-emerald-200/70 px-3.5 pb-3.5 pt-2.5 text-[11px]">
+                              {flexPreviewSplit.creditExhausted ? (
+                                <p className="flex items-start gap-1.5 font-semibold text-amber-800">
+                                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{pc.flexExhaustedNote}</span>
+                                </p>
+                              ) : (
+                                <>
+                                  <div className="flex items-center justify-between text-slate-700">
+                                    <span>{pc.flexUpfrontLine}</span>
+                                    <span className="font-bold text-slate-900 tabular-nums">
+                                      {formatIqd(
+                                        flexSplit.upfront70Iqd +
+                                          flexSplit.excludedItemsTotalIqd +
+                                          effectiveDeliveryFeeIqd,
+                                        language
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-slate-700">
+                                    <span>{pc.flexDeferredLine(flexConfig.dueDays)}</span>
+                                    <span className="font-bold text-[#15803D] tabular-nums">
+                                      {formatIqd(flexSplit.deferred30Iqd, language)}
+                                    </span>
+                                  </div>
+
+                                  {flexSplit.wasCreditLimitCapped && (
+                                    <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800">
+                                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                      <span>
+                                        {pc.flexCappedNote(
+                                          formatIqd(flexSplit.availableCreditForOrderIqd, language)
+                                        )}
+                                      </span>
+                                    </p>
+                                  )}
+
+                                  {flexSplit.excludedLines.length > 0 && (
+                                    <div className="rounded-lg bg-slate-100/90 px-2.5 py-2 text-slate-700">
+                                      <p className="font-bold text-slate-800">
+                                        {pc.flexExcludedTitle}{' '}
+                                        <span className="tabular-nums">
+                                          {formatIqd(flexSplit.excludedItemsTotalIqd, language)}
+                                        </span>
+                                      </p>
+                                      <p className="mt-0.5 text-[10px] text-slate-600">
+                                        {flexSplit.excludedLines
+                                          .map((l) => getNameByLang(l.product, language))
+                                          .join(' · ')}
+                                      </p>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        /* Locked State with Exact Unlock Progress Bar */
+                        <div
+                          data-testid="payment-option-flex-locked"
+                          className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-start"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 text-slate-600">
+                              <Lock className="h-4 w-4" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-extrabold text-slate-700">
+                                {pc.flexLockedTitle}
+                              </p>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                                {flexStatus.lockReason === 'unverified'
+                                  ? pc.flexUnlockVerify
+                                  : pc.flexUnlockOrders(flexStatus.ordersRemainingToUnlock)}
+                              </p>
+                              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                  className="h-full rounded-full bg-[#15803D] transition-all duration-300"
+                                  style={{
+                                    width: `${Math.max(8, flexStatus.unlockProgressPct)}%`,
+                                  }}
+                                />
+                              </div>
+                              <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold text-slate-500 tabular-nums">
+                                <span>
+                                  {Math.min(
+                                    flexStatus.completedPaidOrders,
+                                    flexConfig.minVerifiedOrders
+                                  )}{' '}
+                                  / {flexConfig.minVerifiedOrders}
+                                </span>
+                                {flexStatus.lockReason === 'unverified' && (
+                                  <button
+                                    type="button"
+                                    onClick={onEditProfile}
+                                    className="text-[#15803D] underline hover:text-emerald-800"
+                                  >
+                                    {pc.flexVerifyCta}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Highlighted Amber Zero-Trip Settlement Toggle (works on BOTH COD & Flex orders) */}
+                  {flexStatus.flexBalanceOwed > 0 && (
+                    <label
+                      data-testid="cart-flex-settle-toggle"
+                      className={`flex cursor-pointer items-start justify-between gap-3 rounded-2xl border p-3.5 transition-all ${
+                        settlePreviousBalance
+                          ? 'border-[#F59E0B] bg-amber-50 ring-1 ring-[#F59E0B]/40'
+                          : 'border-amber-300/90 bg-amber-50/70 hover:bg-amber-50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <ShieldCheck
+                          className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold leading-snug text-amber-950">
+                            {flexStatus.flexOverdue
+                              ? pc.settleToggleTitleOverdue(
+                                  formatIqd(flexStatus.flexBalanceOwed, language)
+                                )
+                              : pc.settleToggleTitleOnTime(
+                                  formatIqd(flexStatus.flexBalanceOwed, language),
+                                  formatIqd(flexConfig.repaymentBonusIqd, language)
+                                )}
+                          </p>
+                          <p className="mt-0.5 text-[11px] font-medium text-amber-800/90">
+                            {pc.settleToggleSub}
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        data-testid="cart-flex-settle-checkbox"
+                        checked={settlePreviousBalance}
+                        onChange={(e) => setSettlePreviousBalance(e.target.checked)}
+                        className="mt-0.5 h-5 w-5 shrink-0 rounded border-amber-500 text-amber-600 focus:ring-[#F59E0B]"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+
+              {/* FIFO Cash Bank Balance Redemption Toggle (excludes expired entries, burns oldest first) */}
+              {walletBalance > 0 && activeMaxWalletRedeemableIqd > 0 && (
                 <label
                   data-testid="cart-wallet-toggle-row"
                   className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5"
                 >
                   <div className="flex items-start gap-2.5">
-                    <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
                     <div>
                       <p className="text-xs font-extrabold text-emerald-950">{pc.useWalletTitle}</p>
                       <p className="text-[11px] font-medium text-emerald-800/90 tabular-nums">
                         {pc.useWalletAvailable(
                           formatIqd(walletBalance, language),
-                          formatIqd(cashBankBreakdown.maxWalletRedeemableIqd, language)
+                          formatIqd(activeMaxWalletRedeemableIqd, language)
                         )}
                       </p>
+                      {clubBreakdown.oldestBonusExpiresInDays !== null && (
+                        <p
+                          data-testid="cart-fifo-expiry-note"
+                          className="mt-0.5 text-[11px] font-bold text-amber-800 tabular-nums"
+                        >
+                          {useWalletBalance
+                            ? pc.fifoSavingLine(
+                                formatIqd(activeWalletAppliedIqd, language),
+                                clubBreakdown.oldestBonusExpiresInDays
+                              )
+                            : pc.fifoExpiringHint(clubBreakdown.oldestBonusExpiresInDays)}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <input
@@ -694,15 +1773,122 @@ export function CartDrawer({
                     data-testid="cart-use-wallet-checkbox"
                     checked={useWalletBalance}
                     onChange={(e) => setUseWalletBalance(e.target.checked)}
-                    className="h-5 w-5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                    className="h-5 w-5 rounded border-emerald-400 text-[#15803D] focus:ring-emerald-500"
                   />
                 </label>
               )}
 
+              {/* Promo & Personal Referral Code Input + ?ref=CODE Welcome Chip */}
+              <div
+                data-testid="cart-promo-code-section"
+                data-ref-discount={REFERRAL_DISCOUNT_IQD}
+                data-ref-min-order={REFERRAL_MIN_ORDER_IQD}
+                className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5"
+              >
+                <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                  <Tag className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                  <span>{pc.promoTitle}</span>
+                </p>
+
+                {/* Friendly Welcome Chip when invited via ?ref=CODE or valid personal referral */}
+                {loadedReferralLookup &&
+                  promoEval?.type === 'referral' &&
+                  promoEval.reason !== 'self_referral' &&
+                  promoEval.reason !== 'phone_match' &&
+                  promoEval.reason !== 'not_first_order' && (
+                    <div
+                      data-testid="cart-referral-welcome-chip"
+                      className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
+                    >
+                      <Gift className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                      <span>{pc.invitedByChip(loadedReferralLookup.firstName)}</span>
+                    </div>
+                  )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    data-testid="cart-promo-code-input"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void runCodeLookup(promoInput);
+                      }
+                    }}
+                    placeholder={pc.promoPlaceholder}
+                    maxLength={24}
+                    className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
+                  />
+                  {appliedCodeStr ? (
+                    <button
+                      type="button"
+                      data-testid="cart-promo-remove-btn"
+                      onClick={() => {
+                        setPromoInput('');
+                        setAppliedCodeStr('');
+                        setLoadedCampaignPromo(null);
+                        setLoadedReferralLookup(null);
+                      }}
+                      className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-95"
+                    >
+                      {pc.promoRemoveBtn}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="cart-promo-apply-btn"
+                      disabled={promoLoading || promoInput.trim().length < 3}
+                      onClick={() => void runCodeLookup(promoInput)}
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-50"
+                    >
+                      {promoLoading && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      <span>{pc.promoApplyBtn}</span>
+                    </button>
+                  )}
+                </div>
+
+                {promoEval && (
+                  <p
+                    data-testid="cart-promo-feedback"
+                    className={`text-xs font-bold ${
+                      promoEval.valid ? 'text-[#15803D]' : 'text-rose-700'
+                    }`}
+                  >
+                    {promoEval.valid
+                      ? `${pc.promoAppliedLine(promoEval.code)}: -${formatIqd(
+                          promoEval.discountIqd,
+                          language
+                        )}`
+                      : promoEval.reason === 'self_referral'
+                        ? pc.promoErrSelf
+                        : promoEval.reason === 'phone_match'
+                          ? pc.promoErrPhoneMatch
+                          : promoEval.reason === 'not_first_order'
+                            ? pc.promoErrFirstOrder
+                            : promoEval.reason === 'below_min_order'
+                              ? pc.promoErrMinOrder(
+                                  formatIqd(promoEval.minOrderIqd, language)
+                                )
+                              : promoEval.reason === 'expired'
+                                ? pc.promoErrExpired
+                                : promoEval.reason === 'inactive'
+                                  ? pc.promoErrInactive
+                                  : promoEval.reason === 'max_uses_reached'
+                                    ? pc.promoErrMaxUses
+                                    : pc.promoErrNotFound}
+                  </p>
+                )}
+              </div>
+
               {/* Delivery Slot Selector */}
               <div className="mt-4 space-y-2">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                  <Clock className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  <Clock className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
                   <span>{pc.slotTitle}</span>
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -718,7 +1904,7 @@ export function CartDrawer({
                         onClick={() => setDeliverySlot(slot.id)}
                         className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
                           active
-                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                            ? 'border-[#15803D] bg-emerald-50 text-emerald-900'
                             : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                         }`}
                       >
@@ -742,7 +1928,7 @@ export function CartDrawer({
                     onChange={(e) => setLandmarkNote(e.target.value)}
                     placeholder={pc.landmarkPlaceholder}
                     maxLength={180}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
                   />
                 </div>
 
@@ -752,7 +1938,7 @@ export function CartDrawer({
                     data-testid="cart-whatsapp-optin"
                     checked={whatsappOptIn}
                     onChange={(e) => setWhatsappOptIn(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    className="h-4 w-4 rounded border-slate-300 text-[#15803D] focus:ring-emerald-500"
                   />
                   <span>{pc.waOptIn}</span>
                 </label>
@@ -763,13 +1949,13 @@ export function CartDrawer({
                 <div className="mt-4 rounded-xl border border-[#E5E7E4] bg-[#FAFBF9] p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#566058]">
-                      <MapPin className="h-3.5 w-3.5 text-[#15663C]" aria-hidden="true" />
+                      <MapPin className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
                       {t.cart.deliverToLabel}
                     </span>
                     <button
                       type="button"
                       onClick={onEditProfile}
-                      className="min-h-[36px] rounded-lg px-2.5 text-xs font-semibold text-[#15663C] hover:bg-[#EFF6F2]"
+                      className="min-h-[36px] rounded-lg px-2.5 text-xs font-semibold text-[#15803D] hover:bg-[#EFF6F2]"
                     >
                       {t.cart.editProfile}
                     </button>
@@ -808,29 +1994,92 @@ export function CartDrawer({
                     {formatIqd(summary.subtotal, language)}
                   </dd>
                 </div>
+                {clubConfig.enabled && clubBreakdown.clubDiscountIqd > 0 && (
+                  <div className="flex items-center justify-between text-[#15803D]">
+                    <dt className="font-semibold">
+                      {pc.clubDiscountLabel(
+                        pc.tierNames[clubBreakdown.effectiveTier],
+                        clubBreakdown.highMarginDiscountPct
+                      )}
+                    </dt>
+                    <dd className="font-extrabold tabular-nums">
+                      -{formatIqd(clubBreakdown.clubDiscountIqd, language)}
+                    </dd>
+                  </div>
+                )}
+                {activePromoDiscountIqd > 0 && promoEval?.valid && (
+                  <div
+                    data-testid="cart-promo-discount-row"
+                    className="flex items-center justify-between text-[#15803D]"
+                  >
+                    <dt className="font-semibold">
+                      {pc.promoAppliedLine(promoEval.code)}
+                    </dt>
+                    <dd className="font-extrabold tabular-nums">
+                      -{formatIqd(activePromoDiscountIqd, language)}
+                    </dd>
+                  </div>
+                )}
+                {clubConfig.enabled && clubBreakdown.membershipFeeIqd > 0 && (
+                  <div className="flex items-center justify-between text-amber-800">
+                    <dt className="font-semibold">
+                      {clubBreakdown.membershipUpgradeTier === 'platinum'
+                        ? pc.membershipUpgradePlatinum
+                        : pc.membershipUpgradeGold}
+                    </dt>
+                    <dd className="font-extrabold tabular-nums">
+                      +{formatIqd(clubBreakdown.membershipFeeIqd, language)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex items-center justify-between text-[#4E5750]">
                   <dt>{t.cart.deliveryFee}</dt>
                   <dd className="font-semibold text-[#141A15] tabular-nums">
-                    {tierProgress.effectiveDeliveryFeeIqd === 0
-                      ? t.cart.free
-                      : formatIqd(tierProgress.effectiveDeliveryFeeIqd, language)}
+                    {effectiveDeliveryFeeIqd === 0 ? (
+                      <span className="font-extrabold text-[#15803D]">{t.cart.free}</span>
+                    ) : (
+                      formatIqd(effectiveDeliveryFeeIqd, language)
+                    )}
                   </dd>
                 </div>
-                {cashBankBreakdown.walletAppliedIqd > 0 && (
-                  <div className="flex items-center justify-between text-emerald-700">
+                {activeWalletAppliedIqd > 0 && (
+                  <div className="flex items-center justify-between text-[#15803D]">
                     <dt className="font-semibold">{pc.walletDeductLabel}</dt>
                     <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(cashBankBreakdown.walletAppliedIqd, language)}
+                      -{formatIqd(activeWalletAppliedIqd, language)}
+                    </dd>
+                  </div>
+                )}
+                {flexSplit.deferred30Iqd > 0 && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <dt className="font-semibold">
+                      {pc.flexDeferredLine(flexConfig.dueDays)}
+                    </dt>
+                    <dd className="font-bold tabular-nums">
+                      -{formatIqd(flexSplit.deferred30Iqd, language)}
+                    </dd>
+                  </div>
+                )}
+                {flexSplit.settledPreviousBalanceIqd > 0 && (
+                  <div className="flex items-center justify-between text-amber-800">
+                    <dt className="font-semibold">{pc.flexSettledLine}</dt>
+                    <dd className="font-extrabold tabular-nums">
+                      +{formatIqd(flexSplit.settledPreviousBalanceIqd, language)}
                     </dd>
                   </div>
                 )}
                 <div className="flex items-center justify-between border-t border-[#E2E6E1] pt-2 font-display text-base font-extrabold text-[#141A15]">
-                  <dt>{pc.codDriverLabel}</dt>
+                  <dt>
+                    {flexSplit.paymentMethod === 'flex_70_30' ||
+                    flexSplit.settledPreviousBalanceIqd > 0
+                      ? pc.collectNowLabel
+                      : pc.codDriverLabel}
+                  </dt>
                   <dd
                     data-testid="cart-cod-total"
-                    className="text-emerald-700 tabular-nums"
+                    className="text-[#15803D] tabular-nums"
                   >
-                    {formatIqd(cashBankBreakdown.codToPayDriverIqd, language)}
+                    {formatIqd(finalCollectNowIqd, language)}
                   </dd>
                 </div>
               </dl>
@@ -841,7 +2090,7 @@ export function CartDrawer({
                 disabled={!canBuy}
                 aria-busy={isSubmitting}
                 onClick={handleCheckoutClick}
-                className="mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 text-sm font-extrabold text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                className="mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 text-sm font-extrabold text-white shadow-sm transition-all hover:bg-[#166534] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {isSubmitting && (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
@@ -855,3 +2104,4 @@ export function CartDrawer({
     </div>
   );
 }
+

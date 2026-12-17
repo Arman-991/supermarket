@@ -16,7 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import { formatIqd, getNameByLang } from '../../i18n/format';
-import type { Category, DepartmentId, Language, Product } from '../../types/grocery';
+import type {
+  Category,
+  DepartmentId,
+  Language,
+  PartnerRecord,
+  Product,
+  ProductOwnerType,
+} from '../../types/grocery';
 import {
   applyBulkPricePercent,
   generateProductsCsv,
@@ -65,6 +72,7 @@ interface ProductsTabProps {
   actor: AdminActor;
   products: Product[];
   categories: Category[];
+  partners?: PartnerRecord[];
   loading: boolean;
   onRefresh: () => Promise<void>;
   onSeedCatalog?: () => Promise<void>;
@@ -121,6 +129,10 @@ function createEmptyProduct(
     isActive: true,
     restaurantName: '',
     prepTime: '',
+    ownerType: 'suppermart',
+    partnerId: null,
+    isPerishable: false,
+    bnplEligible: true,
   };
 }
 
@@ -130,6 +142,7 @@ export function ProductsTab({
   actor,
   products,
   categories,
+  partners = [],
   loading,
   onRefresh,
   onSeedCatalog,
@@ -179,11 +192,17 @@ export function ProductsTab({
   const departmentProductCounts = useMemo(() => {
     const counts: Record<DepartmentId, number> = {
       grocery: 0,
-      clothes: 0,
+      pharmacy: 0,
+      'flowers-gifts': 0,
       cosmetics: 0,
       home: 0,
-      electronics: 0,
       'food-restaurants': 0,
+      'sweets-nuts': 0,
+      clothes: 0,
+      'baby-toys': 0,
+      'pet-shop': 0,
+      electronics: 0,
+      'mobile-cards': 0,
     };
     for (const prod of products) {
       counts[resolveDepartmentId(prod.departmentId)] += 1;
@@ -312,6 +331,24 @@ export function ProductsTab({
       return;
     }
 
+    const isPerishable = Boolean(editingProduct.isPerishable);
+    const resolvedOwnerType: ProductOwnerType = isPerishable
+      ? 'suppermart'
+      : editingProduct.ownerType === 'fba_merchant' ||
+          editingProduct.ownerType === 'investor_lot'
+        ? editingProduct.ownerType
+        : 'suppermart';
+    if (resolvedOwnerType !== 'suppermart' && !editingProduct.partnerId?.trim()) {
+      setFormError(
+        language === 'ku'
+          ? 'تکایە هاوبەشێک هەڵبژێرە بۆ کاڵای FBA یان وەبەرهێنەر.'
+          : language === 'ar'
+            ? 'يرجى اختيار شريك لمنتجات FBA أو دفعات المستثمرين.'
+            : 'Please select a partner for FBA Merchant or Investor Lot items.'
+      );
+      return;
+    }
+
     const deptId = resolveDepartmentId(editingProduct.departmentId);
     const safeCategoryId =
       editingProduct.categoryId.trim() || `${deptId}-general`;
@@ -326,6 +363,20 @@ export function ProductsTab({
       nameAr: (editingProduct.nameAr.trim() || primaryName).slice(0, 120),
       nameEn: (editingProduct.nameEn.trim() || primaryName).slice(0, 120),
       imageUrl: normalizeExcelImageUrl(editingProduct.imageUrl),
+      isPerishable,
+      ownerType: resolvedOwnerType,
+      partnerId:
+        resolvedOwnerType === 'suppermart'
+          ? null
+          : editingProduct.partnerId?.trim() || null,
+      sellingPrice:
+        resolvedOwnerType !== 'suppermart'
+          ? editingProduct.sellingPrice ?? editingProduct.ourPrice
+          : editingProduct.sellingPrice,
+      bnplEligible: editingProduct.bnplEligible !== false,
+      vipWholesaleBundle: Boolean(editingProduct.vipWholesaleBundle),
+      highMargin: editingProduct.highMargin ? true : undefined,
+      isDaily250Deal: Boolean(editingProduct.isDaily250Deal),
     };
 
     const qualityCheck = validateProductQualityAdmin(normalizedProduct, products);
@@ -882,9 +933,42 @@ export function ProductsTab({
                             <span className="shrink-0 rounded bg-[#EBF7F0] px-1.5 py-0.5 text-[10px] font-bold text-[#15663C]">
                               {getDeptLabelById(p.departmentId)}
                             </span>
+                            {p.ownerType === 'fba_merchant' && (
+                              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                FBA{p.shelfSlot ? ` · ${p.shelfSlot}` : ''}
+                              </span>
+                            )}
+                            {p.ownerType === 'investor_lot' && (
+                              <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                                Investor{p.shelfSlot ? ` · ${p.shelfSlot}` : ''}
+                              </span>
+                            )}
+                            {p.vipWholesaleBundle && (
+                              <span className="shrink-0 rounded border border-amber-400/70 bg-slate-900 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                                VIP Bundle
+                              </span>
+                            )}
+                            {p.highMargin && (
+                              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                High-Margin
+                              </span>
+                            )}
+                            {p.isDaily250Deal && (
+                              <span className="shrink-0 rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                250 IQD Deal
+                              </span>
+                            )}
                           </div>
                           <p className="truncate text-xs text-[#6B756D]">
                             {p.nameEn} · <span className="font-mono">{p.id}</span>
+                            {typeof p.qtyOnShelf === 'number' && p.ownerType && p.ownerType !== 'suppermart' && (
+                              <span className="ms-1.5 font-semibold text-[#15803D] tabular-nums">
+                                · Shelf: {p.qtyOnShelf}
+                                {typeof p.qtyInitial === 'number' && p.qtyInitial > 0
+                                  ? `/${p.qtyInitial}`
+                                  : ''}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1518,6 +1602,28 @@ export function ProductsTab({
 
               <div>
                 <label className="block text-xs font-semibold text-[#3F4841]">
+                  Other Shop Price (IQD) — optional strikethrough
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={250}
+                  data-testid="admin-product-other-shop-price"
+                  value={editingProduct.otherShopPrice ?? ''}
+                  placeholder="e.g. 2500"
+                  onChange={(e) => {
+                    const val = e.target.value.trim();
+                    setEditingProduct({
+                      ...editingProduct,
+                      otherShopPrice: val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                    });
+                  }}
+                  className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#3F4841]">
                   Verified Date (required if Reference &gt; Our Price)
                 </label>
                 <input
@@ -1598,6 +1704,415 @@ export function ProductsTab({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Ownership & Shelf Tracking (FBA Merchant / Managed Investor Lot) */}
+              <div className="space-y-3 rounded-xl border border-[#CBE7D5] bg-[#F8FAFC] p-4 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#15803D]">
+                      {language === 'ku'
+                        ? 'خاوەندارێتی کاڵا و ڕەفە (FBA / وەبەرهێنەر)'
+                        : language === 'ar'
+                          ? 'ملكية المنتج وتتبع الرف (FBA / مستثمر)'
+                          : 'Inventory Ownership & Shelf Tracking (FBA / Investor)'}
+                    </p>
+                    <p className="text-[11px] text-[#566058]">
+                      {language === 'ku'
+                        ? 'دیاریکردنی خاوەندارێتی ڕەفە، تێچووی کۆمەڵ و بەشی قازانج.'
+                        : language === 'ar'
+                          ? 'تحديد ملكية الرف وتكلفة الجملة والعمولة أو حصة الأرباح.'
+                          : 'Tag partner-owned inventory for isolated portal tracking & automated shelf decrements.'}
+                    </p>
+                  </div>
+                  <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#D4DAD2] bg-white px-3 text-xs font-semibold text-[#141A15]">
+                    <input
+                      type="checkbox"
+                      data-testid="product-perishable-checkbox"
+                      checked={Boolean(editingProduct.isPerishable)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setEditingProduct({
+                          ...editingProduct,
+                          isPerishable: checked,
+                          ...(checked
+                            ? { ownerType: 'suppermart', partnerId: null }
+                            : {}),
+                        });
+                      }}
+                      className="h-4 w-4 accent-[#15803D]"
+                    />
+                    <span>
+                      {language === 'ku'
+                        ? 'خۆراکی تازە / خێرا تێکدەچێت'
+                        : language === 'ar'
+                          ? 'منتج طازج / سريع التلف'
+                          : 'Fresh Perishable'}
+                    </span>
+                  </label>
+                </div>
+
+                {editingProduct.isPerishable && (
+                  <div
+                    data-testid="perishable-ownership-lock-note"
+                    className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+                  >
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
+                    <span>
+                      {language === 'ku'
+                        ? 'خۆراکە تازەکان هەمیشە موڵکی SupperMart دەمێننەوە'
+                        : language === 'ar'
+                          ? 'المنتجات الطازجة تبقى مملوكة لـ SupperMart فقط'
+                          : 'Fresh perishables remain SupperMart-owned'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="product-owner-type-select"
+                      className="block text-xs font-semibold text-[#3F4841]"
+                    >
+                      {language === 'ku'
+                        ? 'جۆری خاوەندارێتی'
+                        : language === 'ar'
+                          ? 'نوع الملكية'
+                          : 'Owner Type'}
+                    </label>
+                    <select
+                      id="product-owner-type-select"
+                      data-testid="product-owner-type-select"
+                      value={
+                        editingProduct.isPerishable
+                          ? 'suppermart'
+                          : editingProduct.ownerType ?? 'suppermart'
+                      }
+                      onChange={(e) => {
+                        const nextType = e.target.value as ProductOwnerType;
+                        if (editingProduct.isPerishable && nextType !== 'suppermart') {
+                          return;
+                        }
+                        setEditingProduct({
+                          ...editingProduct,
+                          ownerType: nextType,
+                          partnerId:
+                            nextType === 'suppermart' ? null : editingProduct.partnerId ?? null,
+                          shelfRentMonthlyUsd:
+                            nextType === 'fba_merchant'
+                              ? editingProduct.shelfRentMonthlyUsd ?? 45
+                              : nextType === 'investor_lot'
+                                ? editingProduct.shelfRentMonthlyUsd ?? 0
+                                : editingProduct.shelfRentMonthlyUsd,
+                          commissionPct:
+                            nextType === 'fba_merchant'
+                              ? editingProduct.commissionPct ?? 15
+                              : editingProduct.commissionPct,
+                          profitSharePct:
+                            nextType === 'investor_lot'
+                              ? editingProduct.profitSharePct ?? 50
+                              : editingProduct.profitSharePct,
+                          sellingPrice: editingProduct.sellingPrice ?? editingProduct.ourPrice,
+                          receivedDate:
+                            editingProduct.receivedDate ||
+                            new Date().toISOString().slice(0, 10),
+                        });
+                      }}
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-semibold text-[#141A15]"
+                    >
+                      <option value="suppermart">
+                        {language === 'ku'
+                          ? 'خاوەندارێتی SupperMart'
+                          : language === 'ar'
+                            ? 'مملوك لـ SupperMart'
+                            : 'SupperMart Owned'}
+                      </option>
+                      <option
+                        value="fba_merchant"
+                        disabled={Boolean(editingProduct.isPerishable)}
+                      >
+                        {language === 'ku'
+                          ? 'بازرگانی FBA'
+                          : language === 'ar'
+                            ? 'تاجر FBA'
+                            : 'FBA Merchant'}
+                      </option>
+                      <option
+                        value="investor_lot"
+                        disabled={Boolean(editingProduct.isPerishable)}
+                      >
+                        {language === 'ku'
+                          ? 'وەبەرهێنەر (بەشی قازانج)'
+                          : language === 'ar'
+                            ? 'دفعة مستثمر (شراكة أرباح)'
+                            : 'Managed Investor Lot'}
+                      </option>
+                    </select>
+                  </div>
+
+                  {!editingProduct.isPerishable &&
+                    editingProduct.ownerType &&
+                    editingProduct.ownerType !== 'suppermart' && (
+                      <div>
+                        <label
+                          htmlFor="product-partner-select"
+                          className="block text-xs font-semibold text-[#3F4841]"
+                        >
+                          {language === 'ku'
+                            ? 'هاوبەش / وەبەرهێنەر'
+                            : language === 'ar'
+                              ? 'الشريك / المستثمر'
+                              : 'Assigned Partner'}
+                        </label>
+                        <select
+                          id="product-partner-select"
+                          data-testid="product-partner-select"
+                          value={editingProduct.partnerId ?? ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              partnerId: e.target.value || null,
+                            })
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-semibold text-[#141A15]"
+                        >
+                          <option value="">
+                            {language === 'ku'
+                              ? 'هاوبەش هەڵبژێرە...'
+                              : language === 'ar'
+                                ? 'اختر الشريك...'
+                                : 'Select partner...'}
+                          </option>
+                          {partners.map((partner) => (
+                            <option key={partner.id} value={partner.id}>
+                              {partner.name} ({partner.partnerType === 'fba_merchant' ? 'FBA' : 'Investor'})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                </div>
+
+                {!editingProduct.isPerishable &&
+                  editingProduct.ownerType &&
+                  editingProduct.ownerType !== 'suppermart' && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Shelf Slot (e.g. A2-S3)
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={editingProduct.shelfSlot ?? ''}
+                          placeholder="A2-S3"
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              shelfSlot: e.target.value.toUpperCase().slice(0, 40),
+                            })
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Qty on Shelf
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={editingProduct.qtyOnShelf ?? ''}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            const n = val === '' ? undefined : Math.max(0, Math.floor(Number(val)));
+                            setEditingProduct({
+                              ...editingProduct,
+                              qtyOnShelf: n,
+                              qtyInitial:
+                                editingProduct.qtyInitial === undefined && n !== undefined
+                                  ? n
+                                  : editingProduct.qtyInitial,
+                              inStock: n === undefined ? editingProduct.inStock : n > 0,
+                            });
+                          }}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Initial Qty
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={editingProduct.qtyInitial ?? ''}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            setEditingProduct({
+                              ...editingProduct,
+                              qtyInitial:
+                                val === '' ? undefined : Math.max(0, Math.floor(Number(val))),
+                            });
+                          }}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Wholesale Cost (IQD)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={50}
+                          value={editingProduct.wholesaleCost ?? ''}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            setEditingProduct({
+                              ...editingProduct,
+                              wholesaleCost:
+                                val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                            });
+                          }}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Selling Price (IQD)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={50}
+                          value={editingProduct.sellingPrice ?? editingProduct.ourPrice}
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            setEditingProduct({
+                              ...editingProduct,
+                              sellingPrice:
+                                val === '' ? undefined : Math.max(0, Math.round(Number(val))),
+                            });
+                          }}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Shelf Rent (USD / mo)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5}
+                          value={editingProduct.shelfRentMonthlyUsd ?? ''}
+                          placeholder={editingProduct.ownerType === 'fba_merchant' ? '45' : '0'}
+                          onChange={(e) => {
+                            const val = e.target.value.trim();
+                            setEditingProduct({
+                              ...editingProduct,
+                              shelfRentMonthlyUsd:
+                                val === '' ? undefined : Math.max(0, Number(val)),
+                            });
+                          }}
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                        />
+                      </div>
+
+                      {editingProduct.ownerType === 'fba_merchant' ? (
+                        <div>
+                          <label className="block text-xs font-semibold text-[#3F4841]">
+                            Commission (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={editingProduct.commissionPct ?? 15}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                commissionPct: Math.max(
+                                  0,
+                                  Math.min(100, Number(e.target.value) || 0)
+                                ),
+                              })
+                            }
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-semibold text-[#3F4841]">
+                            Investor Profit Share (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={editingProduct.profitSharePct ?? 50}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                profitSharePct: Math.max(
+                                  0,
+                                  Math.min(100, Number(e.target.value) || 0)
+                                ),
+                              })
+                            }
+                            className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs tabular-nums"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Received Date
+                        </label>
+                        <input
+                          type="date"
+                          value={(editingProduct.receivedDate || '').slice(0, 10)}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              receivedDate: e.target.value || undefined,
+                            })
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#3F4841]">
+                          Expiry Date (optional)
+                        </label>
+                        <input
+                          type="date"
+                          value={(editingProduct.expiryDate || '').slice(0, 10)}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              expiryDate: e.target.value ? e.target.value : null,
+                            })
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
               </div>
 
               {/* Live Quality Guardrail Feedback */}
@@ -1721,6 +2236,148 @@ export function ProductsTab({
                       <span>{label}</span>
                     </label>
                   ))}
+                </div>
+
+                {/* SupperMart Flex 70/30 BNPL Eligibility Toggle */}
+                <div className="mt-2 border-t border-[#E5E7E4] pt-3">
+                  <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 text-xs font-bold text-[#141A15]">
+                    <input
+                      type="checkbox"
+                      data-testid="product-bnpl-eligible-toggle"
+                      checked={editingProduct.bnplEligible !== false}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          bnplEligible: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#15803D]"
+                    />
+                    <span>
+                      {language === 'ku'
+                        ? 'شیاوە بۆ سوپەرمارت فلێکس 70/30 (ئێستا بیکڕە، دواتر بیدە)'
+                        : language === 'ar'
+                          ? 'مؤهل لـ سوبرمارت فليكس 70/30 (اشتر الآن وادفع لاحقاً)'
+                          : 'Eligible for SupperMart Flex 70/30 (BNPL)'}
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#566058]">
+                        {language === 'ku'
+                          ? 'بۆ کارتی مۆبایل، جگەرە، و شیری منداڵ بە کۆمەڵ نیشانەکە لاببە تا ١٠٠٪ بە نەقد حساب بکرێت.'
+                          : language === 'ar'
+                            ? 'أزل التحديد لبطاقات الشحن والسجائر وحليب الأطفال بالجملة ليتم تحصيلها 100% مقدماً.'
+                            : 'Uncheck for phone top-up cards, cigarettes, or wholesale baby formula to require 100% upfront cash.'}
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                {/* SupperMart Club VIP Wholesale Bundle & High-Margin Overrides */}
+                <div className="mt-2 space-y-2.5 border-t border-[#E5E7E4] pt-3">
+                  <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 text-xs font-bold text-[#141A15]">
+                    <input
+                      type="checkbox"
+                      data-testid="product-vip-wholesale-toggle"
+                      checked={Boolean(editingProduct.vipWholesaleBundle)}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          vipWholesaleBundle: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#064E3B]"
+                    />
+                    <span>
+                      {language === 'ku'
+                        ? 'پاکێجی کۆمەڵی تایبەتی Platinum VIP'
+                        : language === 'ar'
+                          ? 'باقة جملة حصرية لأعضاء Platinum VIP'
+                          : 'Platinum VIP Wholesale Bundle'}
+                      <span className="mt-0.5 block text-[11px] font-medium text-[#566058]">
+                        {language === 'ku'
+                          ? 'تەنها ئەندامانی Platinum دەتوانن ئەم کاڵایە زیادبکەنە سەبەتە.'
+                          : language === 'ar'
+                            ? 'يظهر بشارة Platinum VIP ويُتاح للشراء لأعضاء بلاتينيوم فقط.'
+                            : 'Displays a Platinum VIP badge and restricts wholesale bundle access to Platinum members.'}
+                      </span>
+                    </span>
+                  </label>
+
+                  {/* Daily 250 IQD Loss-Leader Deal (Max 3 Active Staples) */}
+                  {(() => {
+                    const otherActive250Count = products.filter(
+                      (item) => item.id !== editingProduct.id && item.isDaily250Deal === true
+                    ).length;
+                    const capReached =
+                      otherActive250Count >= 3 && !editingProduct.isDaily250Deal;
+                    return (
+                      <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5 text-xs font-bold text-[#141A15]">
+                        <input
+                          type="checkbox"
+                          data-testid="product-daily-250-deal-toggle"
+                          disabled={capReached}
+                          checked={Boolean(editingProduct.isDaily250Deal)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setEditingProduct({
+                              ...editingProduct,
+                              isDaily250Deal: checked,
+                              ...(checked
+                                ? {
+                                    marketPrice:
+                                      editingProduct.marketPrice > 250
+                                        ? editingProduct.marketPrice
+                                        : Math.max(editingProduct.ourPrice, 1000),
+                                    ourPrice: 250,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-[#F59E0B]"
+                        />
+                        <span>
+                          {language === 'ku'
+                            ? `ئۆفەری ڕۆژانەی ٢٥٠ دینار (${otherActive250Count + (editingProduct.isDaily250Deal ? 1 : 0)}/٣ چالاک)`
+                            : language === 'ar'
+                              ? `عرض السلة اليومي 250 د.ع (${otherActive250Count + (editingProduct.isDaily250Deal ? 1 : 0)}/3 نشط)`
+                              : `Pin as Today's 250 IQD Basket Deal (${otherActive250Count + (editingProduct.isDaily250Deal ? 1 : 0)}/3 active)`}
+                          <span className="mt-0.5 block text-[11px] font-medium text-[#566058]">
+                            {capReached
+                              ? language === 'ku'
+                                ? 'زۆرترین سنووری ٣ بەرهەمی ٢٥٠ دیناری پڕبووەتەوە — سەرەتا یەکێک لاببە.'
+                                : language === 'ar'
+                                  ? 'تم بلوغ الحد الأقصى (3 منتجات بـ 250 د.ع) — قم بإزالة أحدها أولاً.'
+                                  : 'Maximum of 3 active 250 IQD deals reached — unpin an existing staple first.'
+                              : language === 'ku'
+                                ? 'نرخ بەخۆکار دەبێتە ٢٥٠ د.ع و تەنها کاتێک سەبەتە دەگاتە ١٥٬٠٠٠ د.ع دەکرێتەوە (١ دانە/داواکاری).'
+                                : language === 'ar'
+                                  ? 'يضبط السعر تلقائياً إلى 250 د.ع ويُفتح عند سلة 15,000 د.ع (حد 1 لكل طلب).'
+                                  : 'Sets price to 250 IQD and unlocks only when non-deal cart items reach 15,000 IQD (limit 1/order).'}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })()}
+
+                  <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 text-xs font-bold text-[#141A15]">
+                    <input
+                      type="checkbox"
+                      data-testid="product-high-margin-toggle"
+                      checked={Boolean(editingProduct.highMargin)}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          highMargin: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#F59E0B]"
+                    />
+                    <span>
+                      {language === 'ku'
+                        ? 'داشکاندنی قازانجی بەرزی یانە (5% Gold / 8% Platinum)'
+                        : language === 'ar'
+                          ? 'خصم النادي عالي الهامش (5% Gold / 8% Platinum)'
+                          : 'High-Margin Club Discount Override (Gold 5% / Platinum 8%)'}
+                    </span>
+                  </label>
                 </div>
               </div>
             </div>

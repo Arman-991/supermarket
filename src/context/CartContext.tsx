@@ -16,6 +16,7 @@ import {
   saveCachedCart,
   syncCartToUserDoc,
 } from '../services/firestoreService';
+import { trackFunnelEvent } from '../services/funnelService';
 import type {
   CartItem,
   LiveCartSummary,
@@ -35,6 +36,11 @@ import {
   setCartItemOptions,
   updateCartItems,
 } from '../utils/supermarketLogic';
+import {
+  evaluateDaily250DealsCart,
+  isDaily250DealProduct,
+  type Daily250DealsEvaluation,
+} from '../utils/viralGrowthEngine';
 
 export interface AddWithOptionsInput {
   selectedSize?: string;
@@ -57,6 +63,7 @@ export interface CartContextValue {
   cartMap: Record<string, number>;
   lines: ResolvedCartLine[];
   summary: LiveCartSummary;
+  dailyDealEval: Daily250DealsEvaluation;
   itemCount: number;
   cartCount: number;
   getLiveLines: () => ResolvedCartLine[];
@@ -190,6 +197,11 @@ export function CartProvider({
     [lines, settings]
   );
 
+  const dailyDealEval = useMemo(
+    () => evaluateDaily250DealsCart(lines),
+    [lines]
+  );
+
   // Badge count and Cart screen count derive identically from normalized cartItems
   const cartCount = useMemo(
     () => cartItems.reduce((sum, entry) => sum + entry.quantity, 0),
@@ -210,20 +222,56 @@ export function CartProvider({
   const increment = useCallback(
     (product: Product) => {
       if (!isProductOrderable(product)) return;
+      void trackFunnelEvent('add_to_cart', {
+        uid,
+        productId: product.id,
+        valueIqd: product.ourPrice,
+      });
       const currentItems = itemsRef.current;
+      if (isDaily250DealProduct(product)) {
+        // Strictly limit 1 daily 250 IQD deal product (qty 1) per order; swap if another deal SKU is already in cart
+        const withoutOtherDeals = currentItems.filter((entry) => {
+          if (entry.productId === product.id) return true;
+          const p = productsById.get(entry.productId) ?? entry.productSnapshot;
+          return !isDaily250DealProduct(p);
+        });
+        commitCart(updateCartItems(withoutOtherDeals, product.id, 1, product));
+        return;
+      }
       const current =
         currentItems.find((e) => e.productId === product.id)?.quantity ?? 0;
       commitCart(updateCartItems(currentItems, product.id, current + 1, product));
     },
-    [commitCart]
+    [commitCart, productsById, uid]
   );
 
   const addWithOptions = useCallback(
     (product: Product, options: AddWithOptionsInput) => {
       if (!isProductOrderable(product)) return;
+      void trackFunnelEvent('add_to_cart', {
+        uid,
+        productId: product.id,
+        valueIqd: product.ourPrice,
+      });
+      if (isDaily250DealProduct(product)) {
+        const withoutOtherDeals = itemsRef.current.filter((entry) => {
+          if (entry.productId === product.id) return true;
+          const p = productsById.get(entry.productId) ?? entry.productSnapshot;
+          return !isDaily250DealProduct(p);
+        });
+        commitCart(
+          setCartItemOptions(
+            withoutOtherDeals,
+            product.id,
+            { ...options, quantityDelta: 1 },
+            product
+          )
+        );
+        return;
+      }
       commitCart(setCartItemOptions(itemsRef.current, product.id, options, product));
     },
-    [commitCart]
+    [commitCart, productsById, uid]
   );
 
   const decrement = useCallback(
@@ -269,6 +317,7 @@ export function CartProvider({
       cartMap,
       lines,
       summary,
+      dailyDealEval,
       itemCount,
       cartCount,
       getLiveLines,
@@ -287,6 +336,7 @@ export function CartProvider({
       cartItems,
       cartMap,
       clearCart,
+      dailyDealEval,
       decrement,
       getLiveLines,
       getQuantity,

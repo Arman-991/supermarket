@@ -33,10 +33,11 @@ const makeProduct = (overrides: Partial<Product>): Product => ({
 });
 
 describe('ALL_19_CATEGORIES & category alias matching', () => {
-  it('defines exactly 19 canonical categories with local PNG icons and pastel colors', () => {
-    assert.equal(ALL_19_CATEGORIES.length, 19);
+  it('defines canonical Grocery categories including merged Water & Gas with local PNG icons', () => {
+    assert.equal(ALL_19_CATEGORIES.length, 20);
     const ids = new Set(ALL_19_CATEGORIES.map((c) => c.id));
-    assert.equal(ids.size, 19);
+    assert.equal(ids.size, 20);
+    assert.equal(ids.has('water-gas'), true);
     for (const cat of ALL_19_CATEGORIES) {
       assert.ok(cat.icon.startsWith('/categories/'), `icon missing for ${cat.id}`);
       assert.ok(cat.icon.endsWith('.png'), `icon should be .png for ${cat.id}`);
@@ -56,6 +57,7 @@ describe('ALL_19_CATEGORIES & category alias matching', () => {
   });
 
   it('merges live Firestore category overrides while hiding deactivated categories', () => {
+    const tobaccoCat = ALL_19_CATEGORIES.find((c) => c.id === 'tobacco')!;
     const liveOverrides: Category[] = [
       {
         ...ALL_19_CATEGORIES[0],
@@ -64,12 +66,12 @@ describe('ALL_19_CATEGORIES & category alias matching', () => {
         isActive: true,
       },
       {
-        ...ALL_19_CATEGORIES[18], // tobacco
+        ...tobaccoCat,
         isActive: false,
       },
     ];
     const resolved = resolveStorefront19Categories(liveOverrides);
-    assert.equal(resolved.length, 18);
+    assert.equal(resolved.length, 19);
     assert.equal(resolved[0].nameEn, 'Erbil Farm Produce');
     assert.equal(resolved[0].imageUrl, 'data:image/webp;base64,AAA');
     assert.equal(resolved.some((c) => c.id === 'tobacco'), false);
@@ -77,7 +79,19 @@ describe('ALL_19_CATEGORIES & category alias matching', () => {
 });
 
 describe('computeCardDiscount & sortCategoryProducts', () => {
-  it('computes honest discount percent only when referencePrice or marketPrice exceeds ourPrice', () => {
+  it('prioritizes otherShopPrice, then referencePrice, then marketPrice when exceeding ourPrice', () => {
+    const withOtherShop = computeCardDiscount(
+      makeProduct({
+        ourPrice: 1500,
+        otherShopPrice: 3000,
+        referencePrice: 2000,
+        marketPrice: 1800,
+      })
+    );
+    assert.equal(withOtherShop.showDiscount, true);
+    assert.equal(withOtherShop.discountPercent, 50);
+    assert.equal(withOtherShop.referencePrice, 3000);
+
     const withRef = computeCardDiscount(
       makeProduct({ ourPrice: 1500, referencePrice: 2000, marketPrice: 1800 })
     );

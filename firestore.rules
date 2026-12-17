@@ -151,6 +151,14 @@ service cloud.firestore {
       return hasPortalRole('driver');
     }
 
+    function isPartner() {
+      return hasPortalRole('partner');
+    }
+
+    function getPartnerActorId() {
+      return get(/databases/$(database)/documents/portalSessions/$(request.auth.uid)).data.actorId;
+    }
+
     function isValidTrilingualMap(m, maxLen) {
       return m is map &&
         m.keys().hasOnly(['ku', 'ar', 'en']) &&
@@ -160,7 +168,10 @@ service cloud.firestore {
     }
 
     function isValidDepartmentId(deptId) {
-      return deptId in ['grocery', 'food-restaurants', 'clothes', 'cosmetics', 'home', 'electronics'];
+      return deptId in [
+        'grocery', 'pharmacy', 'flowers-gifts', 'cosmetics', 'home', 'food-restaurants',
+        'sweets-nuts', 'clothes', 'baby-toys', 'pet-shop', 'electronics', 'mobile-cards'
+      ];
     }
 
     function isValidOrderDepartmentId(deptId) {
@@ -179,14 +190,21 @@ service cloud.firestore {
         data.keys().hasOnly(['departments', 'updatedAt']) &&
         data.departments is map &&
         data.departments.keys().hasOnly([
-          'grocery', 'food-restaurants', 'clothes', 'cosmetics', 'home', 'electronics'
+          'grocery', 'pharmacy', 'flowers-gifts', 'cosmetics', 'home', 'food-restaurants',
+          'sweets-nuts', 'clothes', 'baby-toys', 'pet-shop', 'electronics', 'mobile-cards'
         ]) &&
         (!('grocery' in data.departments) || isValidDepartmentOverride(data.departments['grocery'])) &&
-        (!('food-restaurants' in data.departments) || isValidDepartmentOverride(data.departments['food-restaurants'])) &&
-        (!('clothes' in data.departments) || isValidDepartmentOverride(data.departments['clothes'])) &&
+        (!('pharmacy' in data.departments) || isValidDepartmentOverride(data.departments['pharmacy'])) &&
+        (!('flowers-gifts' in data.departments) || isValidDepartmentOverride(data.departments['flowers-gifts'])) &&
         (!('cosmetics' in data.departments) || isValidDepartmentOverride(data.departments['cosmetics'])) &&
         (!('home' in data.departments) || isValidDepartmentOverride(data.departments['home'])) &&
+        (!('food-restaurants' in data.departments) || isValidDepartmentOverride(data.departments['food-restaurants'])) &&
+        (!('sweets-nuts' in data.departments) || isValidDepartmentOverride(data.departments['sweets-nuts'])) &&
+        (!('clothes' in data.departments) || isValidDepartmentOverride(data.departments['clothes'])) &&
+        (!('baby-toys' in data.departments) || isValidDepartmentOverride(data.departments['baby-toys'])) &&
+        (!('pet-shop' in data.departments) || isValidDepartmentOverride(data.departments['pet-shop'])) &&
         (!('electronics' in data.departments) || isValidDepartmentOverride(data.departments['electronics'])) &&
+        (!('mobile-cards' in data.departments) || isValidDepartmentOverride(data.departments['mobile-cards'])) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -214,6 +232,79 @@ service cloud.firestore {
         (!('surpriseMinOrderIqd' in data) || (data.surpriseMinOrderIqd is number && data.surpriseMinOrderIqd >= 0 && data.surpriseMinOrderIqd <= 500000)) &&
         (!('surpriseExpiryDays' in data) || (data.surpriseExpiryDays is number && data.surpriseExpiryDays >= 1 && data.surpriseExpiryDays <= 60)) &&
         (!('maxRewardShareOfMargin' in data) || (data.maxRewardShareOfMargin is number && data.maxRewardShareOfMargin >= 0.05 && data.maxRewardShareOfMargin <= 0.6)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidFlexConfig(data) {
+      return data.keys().hasOnly([
+          'enabled', 'starterLimitIqd', 'upgradedLimitIqd', 'repaymentsForUpgrade',
+          'minVerifiedOrders', 'repaymentBonusIqd', 'dueDays',
+          'fibAccount', 'fastPayAccount', 'nassWalletAccount', 'whatsappVerifyPhone',
+          'excludedCategoryIds', 'updatedAt'
+        ]) &&
+        (!('enabled' in data) || data.enabled is bool) &&
+        (!('starterLimitIqd' in data) || (data.starterLimitIqd is number && data.starterLimitIqd >= 0 && data.starterLimitIqd <= 500000)) &&
+        (!('upgradedLimitIqd' in data) || (data.upgradedLimitIqd is number && data.upgradedLimitIqd >= 0 && data.upgradedLimitIqd <= 1000000)) &&
+        (!('repaymentsForUpgrade' in data) || (data.repaymentsForUpgrade is number && data.repaymentsForUpgrade >= 1 && data.repaymentsForUpgrade <= 20)) &&
+        (!('minVerifiedOrders' in data) || (data.minVerifiedOrders is number && data.minVerifiedOrders >= 0 && data.minVerifiedOrders <= 50)) &&
+        (!('repaymentBonusIqd' in data) || (data.repaymentBonusIqd is number && data.repaymentBonusIqd >= 0 && data.repaymentBonusIqd <= 25000)) &&
+        (!('dueDays' in data) || (data.dueDays is number && data.dueDays >= 7 && data.dueDays <= 90)) &&
+        (!('fibAccount' in data) || (data.fibAccount is string && data.fibAccount.size() <= 160)) &&
+        (!('fastPayAccount' in data) || (data.fastPayAccount is string && data.fastPayAccount.size() <= 160)) &&
+        (!('nassWalletAccount' in data) || (data.nassWalletAccount is string && data.nassWalletAccount.size() <= 160)) &&
+        (!('whatsappVerifyPhone' in data) || (data.whatsappVerifyPhone is string && data.whatsappVerifyPhone.size() <= 32)) &&
+        (!('excludedCategoryIds' in data) || (
+          data.excludedCategoryIds is list &&
+          data.excludedCategoryIds.size() <= 40 &&
+          (data.excludedCategoryIds.size() == 0 || (data.excludedCategoryIds[0] is string && data.excludedCategoryIds[0].size() <= 64))
+        )) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidClubConfig(data) {
+      return data.keys().hasOnly([
+          'enabled', 'silverIntroFreeDeliveryDays', 'silverIntroMinOrderIqd', 'silverRegularMinOrderIqd',
+          'silverCashbackPct', 'goldPriceMonthlyIqd', 'goldDurationDays', 'goldAutoUnlockMonthlySpendIqd',
+          'goldMinOrderFreeDeliveryIqd', 'goldCashbackPct', 'goldHighMarginDiscountPct',
+          'platinumPriceYearlyIqd', 'platinumDurationDays', 'platinumAutoUnlockCumulativeSpendIqd',
+          'platinumCashbackPct', 'platinumHighMarginDiscountPct', 'highMarginCategoryKeys',
+          'promoCreditExpiryDays', 'cashbackExpiryDays', 'founding500Enabled', 'founding500TotalSpots',
+          'founding500ClaimedCount', 'founding500BonusIqd', 'founding500GoldDays',
+          'salaryWeekEnabled', 'salaryWeekStartDay', 'salaryWeekEndDay',
+          'salaryWeekMinOrderIqd', 'salaryWeekBonusIqd', 'salaryWeekGoldDays',
+          'conciergeWhatsappPhone', 'updatedAt'
+        ]) &&
+        (!('enabled' in data) || data.enabled is bool) &&
+        (!('silverIntroFreeDeliveryDays' in data) || (data.silverIntroFreeDeliveryDays is number && data.silverIntroFreeDeliveryDays >= 0 && data.silverIntroFreeDeliveryDays <= 90)) &&
+        (!('silverIntroMinOrderIqd' in data) || (data.silverIntroMinOrderIqd is number && data.silverIntroMinOrderIqd >= 0 && data.silverIntroMinOrderIqd <= 500000)) &&
+        (!('silverRegularMinOrderIqd' in data) || (data.silverRegularMinOrderIqd is number && data.silverRegularMinOrderIqd >= 0 && data.silverRegularMinOrderIqd <= 500000)) &&
+        (!('silverCashbackPct' in data) || (data.silverCashbackPct is number && data.silverCashbackPct >= 0 && data.silverCashbackPct <= 25)) &&
+        (!('goldPriceMonthlyIqd' in data) || (data.goldPriceMonthlyIqd is number && data.goldPriceMonthlyIqd >= 0 && data.goldPriceMonthlyIqd <= 250000)) &&
+        (!('goldDurationDays' in data) || (data.goldDurationDays is number && data.goldDurationDays >= 1 && data.goldDurationDays <= 365)) &&
+        (!('goldAutoUnlockMonthlySpendIqd' in data) || (data.goldAutoUnlockMonthlySpendIqd is number && data.goldAutoUnlockMonthlySpendIqd >= 0 && data.goldAutoUnlockMonthlySpendIqd <= 5000000)) &&
+        (!('goldMinOrderFreeDeliveryIqd' in data) || (data.goldMinOrderFreeDeliveryIqd is number && data.goldMinOrderFreeDeliveryIqd >= 0 && data.goldMinOrderFreeDeliveryIqd <= 500000)) &&
+        (!('goldCashbackPct' in data) || (data.goldCashbackPct is number && data.goldCashbackPct >= 0 && data.goldCashbackPct <= 25)) &&
+        (!('goldHighMarginDiscountPct' in data) || (data.goldHighMarginDiscountPct is number && data.goldHighMarginDiscountPct >= 0 && data.goldHighMarginDiscountPct <= 40)) &&
+        (!('platinumPriceYearlyIqd' in data) || (data.platinumPriceYearlyIqd is number && data.platinumPriceYearlyIqd >= 0 && data.platinumPriceYearlyIqd <= 500000)) &&
+        (!('platinumDurationDays' in data) || (data.platinumDurationDays is number && data.platinumDurationDays >= 1 && data.platinumDurationDays <= 730)) &&
+        (!('platinumAutoUnlockCumulativeSpendIqd' in data) || (data.platinumAutoUnlockCumulativeSpendIqd is number && data.platinumAutoUnlockCumulativeSpendIqd >= 0 && data.platinumAutoUnlockCumulativeSpendIqd <= 20000000)) &&
+        (!('platinumCashbackPct' in data) || (data.platinumCashbackPct is number && data.platinumCashbackPct >= 0 && data.platinumCashbackPct <= 25)) &&
+        (!('platinumHighMarginDiscountPct' in data) || (data.platinumHighMarginDiscountPct is number && data.platinumHighMarginDiscountPct >= 0 && data.platinumHighMarginDiscountPct <= 40)) &&
+        (!('highMarginCategoryKeys' in data) || (data.highMarginCategoryKeys is list && data.highMarginCategoryKeys.size() <= 40)) &&
+        (!('promoCreditExpiryDays' in data) || (data.promoCreditExpiryDays is number && data.promoCreditExpiryDays >= 7 && data.promoCreditExpiryDays <= 180)) &&
+        (!('cashbackExpiryDays' in data) || (data.cashbackExpiryDays is number && data.cashbackExpiryDays >= 30 && data.cashbackExpiryDays <= 730)) &&
+        (!('founding500Enabled' in data) || data.founding500Enabled is bool) &&
+        (!('founding500TotalSpots' in data) || (data.founding500TotalSpots is number && data.founding500TotalSpots >= 1 && data.founding500TotalSpots <= 10000)) &&
+        (!('founding500ClaimedCount' in data) || (data.founding500ClaimedCount is number && data.founding500ClaimedCount >= 0 && data.founding500ClaimedCount <= 10000)) &&
+        (!('founding500BonusIqd' in data) || (data.founding500BonusIqd is number && data.founding500BonusIqd >= 0 && data.founding500BonusIqd <= 50000)) &&
+        (!('founding500GoldDays' in data) || (data.founding500GoldDays is number && data.founding500GoldDays >= 1 && data.founding500GoldDays <= 365)) &&
+        (!('salaryWeekEnabled' in data) || data.salaryWeekEnabled is bool) &&
+        (!('salaryWeekStartDay' in data) || (data.salaryWeekStartDay is number && data.salaryWeekStartDay >= 1 && data.salaryWeekStartDay <= 31)) &&
+        (!('salaryWeekEndDay' in data) || (data.salaryWeekEndDay is number && data.salaryWeekEndDay >= 1 && data.salaryWeekEndDay <= 31)) &&
+        (!('salaryWeekMinOrderIqd' in data) || (data.salaryWeekMinOrderIqd is number && data.salaryWeekMinOrderIqd >= 0 && data.salaryWeekMinOrderIqd <= 5000000)) &&
+        (!('salaryWeekBonusIqd' in data) || (data.salaryWeekBonusIqd is number && data.salaryWeekBonusIqd >= 0 && data.salaryWeekBonusIqd <= 50000)) &&
+        (!('salaryWeekGoldDays' in data) || (data.salaryWeekGoldDays is number && data.salaryWeekGoldDays >= 1 && data.salaryWeekGoldDays <= 365)) &&
+        (!('conciergeWhatsappPhone' in data) || (data.conciergeWhatsappPhone is string && data.conciergeWhatsappPhone.size() <= 32)) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -281,7 +372,7 @@ service cloud.firestore {
           'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'subcategories', 'sortOrder', 'isActive'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'imageUrl', 'bgColor', 'subcategories', 'sortOrder', 'isActive', 'departmentId'
+          'id', 'nameKu', 'nameAr', 'nameEn', 'icon', 'imageUrl', 'bgColor', 'subcategories', 'sortOrder', 'isActive', 'departmentId', 'highMargin'
         ]) &&
         data.id == categoryId &&
         data.nameKu is string && data.nameKu.size() >= 1 && data.nameKu.size() <= 80 &&
@@ -294,7 +385,8 @@ service cloud.firestore {
         (data.subcategories.size() == 0 || data.subcategories[0] is map) &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.isActive is bool &&
-        (!('departmentId' in data) || isValidDepartmentId(data.departmentId));
+        (!('departmentId' in data) || isValidDepartmentId(data.departmentId)) &&
+        (!('highMargin' in data) || data.highMargin is bool);
     }
 
     function isValidProduct(data, productId) {
@@ -306,8 +398,12 @@ service cloud.firestore {
           'descriptionKu', 'descriptionAr', 'descriptionEn', 'addons',
           'brand', 'warranty', 'sizes', 'colors', 'variants',
           'material', 'dimensions', 'isFragile', 'colorSwatches',
-          'stock', 'costPrice', 'referencePrice', 'verifiedAt',
+          'stock', 'costPrice', 'referencePrice', 'otherShopPrice', 'verifiedAt',
           'cashbackBoostIqd', 'cityId', 'zoneId',
+          'ownerType', 'partnerId', 'isPerishable', 'shelfSlot', 'qtyOnShelf', 'qtyInitial',
+          'wholesaleCost', 'sellingPrice', 'shelfRentMonthlyUsd', 'commissionPct',
+          'profitSharePct', 'receivedDate', 'expiryDate', 'bnplEligible',
+          'highMargin', 'vipWholesaleBundle', 'isDaily250Deal',
           'createdAt', 'updatedAt'
         ]) &&
         data.id == productId &&
@@ -369,10 +465,29 @@ service cloud.firestore {
         (!('stock' in data) || (data.stock is number && data.stock >= 0 && data.stock <= 100000)) &&
         (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 10000000)) &&
         (!('referencePrice' in data) || (data.referencePrice is number && data.referencePrice >= 0 && data.referencePrice <= 10000000)) &&
+        (!('otherShopPrice' in data) || (data.otherShopPrice is number && data.otherShopPrice >= 0 && data.otherShopPrice <= 10000000)) &&
         (!('verifiedAt' in data) || (data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 40))) &&
         (!('cashbackBoostIqd' in data) || (data.cashbackBoostIqd is number && data.cashbackBoostIqd >= 0 && data.cashbackBoostIqd <= 50000)) &&
         (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 40)) &&
         (!('zoneId' in data) || (data.zoneId is string && data.zoneId.size() <= 40)) &&
+        (!('ownerType' in data) || data.ownerType in ['suppermart', 'fba_merchant', 'investor_lot']) &&
+        (!('partnerId' in data) || data.partnerId == null || (data.partnerId is string && data.partnerId.size() <= 64)) &&
+        (!('isPerishable' in data) || data.isPerishable is bool) &&
+        (!('isPerishable' in data) || data.isPerishable != true || !('ownerType' in data) || data.ownerType == 'suppermart') &&
+        (!('shelfSlot' in data) || (data.shelfSlot is string && data.shelfSlot.size() <= 32)) &&
+        (!('qtyOnShelf' in data) || (data.qtyOnShelf is number && data.qtyOnShelf >= 0 && data.qtyOnShelf <= 100000)) &&
+        (!('qtyInitial' in data) || (data.qtyInitial is number && data.qtyInitial >= 0 && data.qtyInitial <= 100000)) &&
+        (!('wholesaleCost' in data) || (data.wholesaleCost is number && data.wholesaleCost >= 0 && data.wholesaleCost <= 10000000)) &&
+        (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000)) &&
+        (!('shelfRentMonthlyUsd' in data) || (data.shelfRentMonthlyUsd is number && data.shelfRentMonthlyUsd >= 0 && data.shelfRentMonthlyUsd <= 10000)) &&
+        (!('commissionPct' in data) || (data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 100)) &&
+        (!('profitSharePct' in data) || (data.profitSharePct is number && data.profitSharePct >= 0 && data.profitSharePct <= 100)) &&
+        (!('receivedDate' in data) || data.receivedDate == null || (data.receivedDate is string && data.receivedDate.size() <= 40)) &&
+        (!('expiryDate' in data) || data.expiryDate == null || (data.expiryDate is string && data.expiryDate.size() <= 40)) &&
+        (!('bnplEligible' in data) || data.bnplEligible is bool) &&
+        (!('highMargin' in data) || data.highMargin is bool) &&
+        (!('vipWholesaleBundle' in data) || data.vipWholesaleBundle is bool) &&
+        (!('isDaily250Deal' in data) || data.isDaily250Deal is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -406,6 +521,11 @@ service cloud.firestore {
           'totalOrders', 'totalSpentIqd', 'totalSavingsIqd', 'onboardingCompleted',
           'cityId', 'zoneId', 'salaryDay', 'whatsappOptIn',
           'referralCode', 'referredBy', 'savedLists',
+          'isVerified', 'completedPaidOrders', 'membershipTier',
+          'membershipExpiry', 'monthlySpendIqd', 'monthlySpendKey', 'cumulativeSpendIqd',
+          'isFoundingMember', 'platinumMysteryGiftMonth', 'walletEntries',
+          'flexEligible', 'flexCreditLimit', 'flexBalanceOwed', 'flexDueDate',
+          'flexOnTimeRepayments', 'flexLateRepayments', 'flexOverdue',
           'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -466,6 +586,23 @@ service cloud.firestore {
         (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 32)) &&
         (!('referredBy' in data) || (data.referredBy == null || (data.referredBy is string && data.referredBy.size() <= 40))) &&
         (!('savedLists' in data) || (data.savedLists is list && data.savedLists.size() <= 12)) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
+        (!('completedPaidOrders' in data) || (data.completedPaidOrders is number && data.completedPaidOrders >= 0 && data.completedPaidOrders <= 100000)) &&
+        (!('membershipTier' in data) || data.membershipTier in ['standard', 'silver', 'gold', 'platinum']) &&
+        (!('membershipExpiry' in data) || data.membershipExpiry == null || (data.membershipExpiry is string && data.membershipExpiry.size() <= 40)) &&
+        (!('monthlySpendIqd' in data) || (data.monthlySpendIqd is number && data.monthlySpendIqd >= 0 && data.monthlySpendIqd <= 500000000)) &&
+        (!('monthlySpendKey' in data) || (data.monthlySpendKey is string && data.monthlySpendKey.size() <= 12)) &&
+        (!('cumulativeSpendIqd' in data) || (data.cumulativeSpendIqd is number && data.cumulativeSpendIqd >= 0 && data.cumulativeSpendIqd <= 5000000000)) &&
+        (!('isFoundingMember' in data) || data.isFoundingMember is bool) &&
+        (!('platinumMysteryGiftMonth' in data) || data.platinumMysteryGiftMonth == null || (data.platinumMysteryGiftMonth is string && data.platinumMysteryGiftMonth.size() <= 12)) &&
+        (!('walletEntries' in data) || (data.walletEntries is list && data.walletEntries.size() <= 40)) &&
+        (!('flexEligible' in data) || data.flexEligible is bool) &&
+        (!('flexCreditLimit' in data) || (data.flexCreditLimit is number && data.flexCreditLimit >= 0 && data.flexCreditLimit <= 1000000)) &&
+        (!('flexBalanceOwed' in data) || (data.flexBalanceOwed is number && data.flexBalanceOwed >= 0 && data.flexBalanceOwed <= 5000000)) &&
+        (!('flexDueDate' in data) || data.flexDueDate == null || (data.flexDueDate is string && data.flexDueDate.size() <= 40)) &&
+        (!('flexOnTimeRepayments' in data) || (data.flexOnTimeRepayments is number && data.flexOnTimeRepayments >= 0 && data.flexOnTimeRepayments <= 10000)) &&
+        (!('flexLateRepayments' in data) || (data.flexLateRepayments is number && data.flexLateRepayments >= 0 && data.flexLateRepayments <= 10000)) &&
+        (!('flexOverdue' in data) || data.flexOverdue is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -545,6 +682,41 @@ service cloud.firestore {
         (!('selectedAddons' in item) || item.selectedAddons == null || (item.selectedAddons is list && item.selectedAddons.size() <= 20));
     }
 
+    function isValidOrderFlexFields(data) {
+      return (!('paymentMethod' in data) || data.paymentMethod in ['cod', 'flex_70_30']) &&
+        (!('flexEligibleSubtotalIqd' in data) || (data.flexEligibleSubtotalIqd is number && data.flexEligibleSubtotalIqd >= 0 && data.flexEligibleSubtotalIqd <= 50000000)) &&
+        (!('flexExcludedSubtotalIqd' in data) || (data.flexExcludedSubtotalIqd is number && data.flexExcludedSubtotalIqd >= 0 && data.flexExcludedSubtotalIqd <= 50000000)) &&
+        (!('flexUpfront70Iqd' in data) || (data.flexUpfront70Iqd is number && data.flexUpfront70Iqd >= 0 && data.flexUpfront70Iqd <= 50000000)) &&
+        (!('flexDeferred30Iqd' in data) || (data.flexDeferred30Iqd is number && data.flexDeferred30Iqd >= 0 && data.flexDeferred30Iqd <= 5000000)) &&
+        (!('flexSettlePreviousAmountIqd' in data) || (data.flexSettlePreviousAmountIqd is number && data.flexSettlePreviousAmountIqd >= 0 && data.flexSettlePreviousAmountIqd <= 5000000)) &&
+        (!('flexCollectNowIqd' in data) || (data.flexCollectNowIqd is number && data.flexCollectNowIqd >= 0 && data.flexCollectNowIqd <= 55000000)) &&
+        (!('flexLedgerSynced' in data) || data.flexLedgerSynced == null || data.flexLedgerSynced is bool) &&
+        (!('flexUpfrontCollectedIqd' in data) || data.flexUpfrontCollectedIqd == null || (data.flexUpfrontCollectedIqd is number && data.flexUpfrontCollectedIqd >= 0 && data.flexUpfrontCollectedIqd <= 55000000));
+    }
+
+    function isValidOrderClubFields(data) {
+      return (!('membershipTierAtOrder' in data) || data.membershipTierAtOrder == null || data.membershipTierAtOrder in ['silver', 'gold', 'platinum']) &&
+        (!('membershipFeeUpgradeTier' in data) || data.membershipFeeUpgradeTier == null || data.membershipFeeUpgradeTier in ['gold', 'platinum']) &&
+        (!('membershipFeeIqd' in data) || (data.membershipFeeIqd is number && data.membershipFeeIqd >= 0 && data.membershipFeeIqd <= 250000)) &&
+        (!('clubDiscountIqd' in data) || (data.clubDiscountIqd is number && data.clubDiscountIqd >= 0 && data.clubDiscountIqd <= 5000000)) &&
+        (!('clubDeliveryFeeSavedIqd' in data) || (data.clubDeliveryFeeSavedIqd is number && data.clubDeliveryFeeSavedIqd >= 0 && data.clubDeliveryFeeSavedIqd <= 50000)) &&
+        (!('clubTotalSavingsIqd' in data) || (data.clubTotalSavingsIqd is number && data.clubTotalSavingsIqd >= 0 && data.clubTotalSavingsIqd <= 5000000)) &&
+        (!('warehousePriorityPick' in data) || data.warehousePriorityPick == null || data.warehousePriorityPick is bool) &&
+        (!('warehouseMysteryGift' in data) || data.warehouseMysteryGift == null || data.warehouseMysteryGift is bool) &&
+        (!('salaryWeekBonusEligible' in data) || data.salaryWeekBonusEligible == null || data.salaryWeekBonusEligible is bool) &&
+        (!('clubRewardsSettled' in data) || data.clubRewardsSettled == null || data.clubRewardsSettled is bool);
+    }
+
+    function isValidOrderViralFields(data) {
+      return (!('promoCode' in data) || data.promoCode == null || (data.promoCode is string && data.promoCode.size() <= 32)) &&
+        (!('promoCodeType' in data) || data.promoCodeType == null || data.promoCodeType in ['referral', 'campaign']) &&
+        (!('promoDiscountIqd' in data) || (data.promoDiscountIqd is number && data.promoDiscountIqd >= 0 && data.promoDiscountIqd <= 5000000)) &&
+        (!('referrerUid' in data) || data.referrerUid == null || (data.referrerUid is string && data.referrerUid.size() <= 128)) &&
+        (!('referralRewardSettled' in data) || data.referralRewardSettled == null || data.referralRewardSettled is bool) &&
+        (!('hasDaily250Deal' in data) || data.hasDaily250Deal == null || data.hasDaily250Deal is bool) &&
+        (!('daily250DealProductId' in data) || data.daily250DealProductId == null || (data.daily250DealProductId is string && data.daily250DealProductId.size() <= 80));
+    }
+
     function isValidOrderCreate(data) {
       let walletUsed = data.get('walletUsed', 0);
       let cashbackEarned = data.get('cashbackEarned', 0);
@@ -560,6 +732,15 @@ service cloud.firestore {
           'cityId', 'zoneId', 'deliverySlot', 'landmarkNote', 'whatsappOptIn',
           'walletUsed', 'cashbackEarned', 'codTotal', 'grossMarginIqd',
           'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
+          'paymentMethod', 'flexEligibleSubtotalIqd', 'flexExcludedSubtotalIqd',
+          'flexUpfront70Iqd', 'flexDeferred30Iqd', 'flexSettlePreviousAmountIqd',
+          'flexCollectNowIqd', 'flexLedgerSynced',
+          'membershipTierAtOrder', 'membershipFeeUpgradeTier', 'membershipFeeIqd',
+          'clubDiscountIqd', 'clubDeliveryFeeSavedIqd', 'clubTotalSavingsIqd',
+          'warehousePriorityPick', 'warehouseMysteryGift', 'salaryWeekBonusEligible',
+          'clubRewardsSettled',
+          'promoCode', 'promoCodeType', 'promoDiscountIqd', 'referrerUid',
+          'referralRewardSettled', 'hasDaily250Deal', 'daily250DealProductId',
           'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
@@ -578,7 +759,7 @@ service cloud.firestore {
         data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000000 &&
         data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
         data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
-        data.grandTotal is number && data.grandTotal == data.subtotal + data.deliveryFee &&
+        data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= data.subtotal + data.deliveryFee + data.get('membershipFeeIqd', 0) + 250 &&
         data.status in ['New', 'Pending'] &&
         isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
         data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
@@ -598,7 +779,13 @@ service cloud.firestore {
         grossMarginIqd is number && grossMarginIqd >= 0 && grossMarginIqd <= 50000000 &&
         data.get('cashbackCredited', false) == false &&
         data.get('walletRefunded', false) == false &&
-        data.get('customerStatsSynced', false) == false;
+        data.get('customerStatsSynced', false) == false &&
+        data.get('flexLedgerSynced', false) == false &&
+        data.get('clubRewardsSettled', false) == false &&
+        data.get('referralRewardSettled', false) == false &&
+        isValidOrderFlexFields(data) &&
+        isValidOrderClubFields(data) &&
+        isValidOrderViralFields(data);
     }
 
     function isValidOrderPackingTelemetry(data) {
@@ -624,6 +811,11 @@ service cloud.firestore {
         (!('cashbackCredited' in data) || data.cashbackCredited == null || data.cashbackCredited is bool) &&
         (!('walletRefunded' in data) || data.walletRefunded == null || data.walletRefunded is bool) &&
         (!('customerStatsSynced' in data) || data.customerStatsSynced == null || data.customerStatsSynced is bool) &&
+        (!('partnerInventorySynced' in data) || data.partnerInventorySynced == null || data.partnerInventorySynced is bool) &&
+        (!('partnerInventoryRestored' in data) || data.partnerInventoryRestored == null || data.partnerInventoryRestored is bool) &&
+        isValidOrderFlexFields(data) &&
+        isValidOrderClubFields(data) &&
+        isValidOrderViralFields(data) &&
         isValidOrderPackingTelemetry(data) &&
         isValidOrderDriverTelemetry(data) &&
         (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp) &&
@@ -705,6 +897,37 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidFunnelEvent(data) {
+      return data.keys().hasAll(['eventName', 'sessionId', 'createdAtMs', 'createdAt']) &&
+        data.keys().hasOnly([
+          'eventName', 'sessionId', 'uid', 'orderId', 'productId',
+          'code', 'valueIqd', 'language', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.eventName in [
+          'app_open',
+          'onboarding_completed',
+          'product_viewed',
+          'deal_250_unlocked',
+          'add_to_cart',
+          'checkout_started',
+          'bnpl_selected',
+          'referral_applied',
+          'order_placed',
+          'order_delivered_paid',
+          'order_cancelled',
+          'story_claim_submitted'
+        ] &&
+        data.sessionId is string && data.sessionId.size() >= 4 && data.sessionId.size() <= 80 &&
+        (!('uid' in data) || data.uid == null || (data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin() || isDriver()))) &&
+        (!('orderId' in data) || data.orderId == null || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('productId' in data) || data.productId == null || (data.productId is string && data.productId.size() <= 128)) &&
+        (!('code' in data) || data.code == null || (data.code is string && data.code.size() <= 32)) &&
+        (!('valueIqd' in data) || (data.valueIqd is number && data.valueIqd >= 0 && data.valueIqd <= 100000000)) &&
+        (!('language' in data) || data.language in ['ku', 'ar', 'en']) &&
+        data.createdAtMs is number && data.createdAtMs >= 1700000000000 && data.createdAtMs <= 4102444800000 &&
+        data.createdAt is timestamp;
+    }
+
     function isValidOneSignalConfig(data) {
       return data.keys().hasAll(['appId', 'restApiKey', 'enabled', 'updatedAt']) &&
         data.keys().hasOnly(['appId', 'restApiKey', 'enabled', 'updatedAt']) &&
@@ -756,7 +979,7 @@ service cloud.firestore {
         isValidId(data.userId) &&
         (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
         (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 32)) &&
-        data.type in ['earn', 'redeem', 'refund', 'streak_bonus', 'scratch_card', 'referral_bonus', 'expire'] &&
+        data.type in ['earn', 'redeem', 'refund', 'streak_bonus', 'scratch_card', 'referral_bonus', 'story_bonus', 'flex_repayment_bonus', 'salary_bonus', 'founding_bonus', 'expire'] &&
         data.amountIqd is number && data.amountIqd >= -500000 && data.amountIqd <= 500000 &&
         data.balanceAfterIqd is number && data.balanceAfterIqd >= 0 && data.balanceAfterIqd <= 5000000 &&
         (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
@@ -813,12 +1036,20 @@ service cloud.firestore {
 
     function isValidReferral(data) {
       return data.keys().hasAll(['referrerCode', 'refereeUid', 'status', 'createdAt']) &&
-        data.keys().hasOnly(['referrerCode', 'referrerUid', 'refereeUid', 'status', 'bonusIqd', 'creditedOrderId', 'createdAt', 'updatedAt']) &&
-        data.referrerCode is string && data.referrerCode.size() >= 4 && data.referrerCode.size() <= 32 &&
+        data.keys().hasOnly([
+          'referrerCode', 'referrerUid', 'refereeUid', 'refereeName', 'status',
+          'bonusIqd', 'rewardIqd', 'orderId', 'orderNumber', 'creditedOrderId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.referrerCode is string && data.referrerCode.size() >= 3 && data.referrerCode.size() <= 32 &&
         (!('referrerUid' in data) || (data.referrerUid is string && data.referrerUid.size() <= 128)) &&
         isValidId(data.refereeUid) &&
-        data.status in ['pending', 'credited'] &&
+        (!('refereeName' in data) || (data.refereeName is string && data.refereeName.size() <= 100)) &&
+        data.status in ['pending', 'credited', 'cancelled', 'released'] &&
         (!('bonusIqd' in data) || (data.bonusIqd is number && data.bonusIqd >= 0 && data.bonusIqd <= 25000)) &&
+        (!('rewardIqd' in data) || (data.rewardIqd is number && data.rewardIqd >= 0 && data.rewardIqd <= 25000)) &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128)) &&
+        (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 32)) &&
         (!('creditedOrderId' in data) || (data.creditedOrderId is string && data.creditedOrderId.size() <= 128)) &&
         data.createdAt is timestamp &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
@@ -906,11 +1137,67 @@ service cloud.firestore {
 
     function isValidReferralCodeDoc(data, codeId) {
       return data.keys().hasAll(['code', 'uid', 'createdAt']) &&
-        data.keys().hasOnly(['code', 'uid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'uid', 'firstName', 'phoneHash', 'createdAt', 'updatedAt']) &&
         data.code == codeId &&
-        data.code is string && data.code.size() >= 4 && data.code.size() <= 32 &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 32 &&
         isValidId(data.uid) &&
+        (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 40)) &&
+        (!('phoneHash' in data) || (data.phoneHash is string && data.phoneHash.size() <= 64)) &&
         data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidStoryClaim(data, claimId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'customerName', 'phoneDisplay', 'phoneNormalized',
+          'orderId', 'orderNumber', 'platform', 'socialHandle', 'bonusIqd', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'customerName', 'phoneDisplay', 'phoneNormalized',
+          'orderId', 'orderNumber', 'platform', 'socialHandle', 'screenshotDataUrl',
+          'bonusIqd', 'status', 'reviewedBy', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == claimId &&
+        isValidId(data.uid) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.phoneDisplay is string && data.phoneDisplay.size() <= 24 &&
+        data.phoneNormalized is string && data.phoneNormalized.size() <= 24 &&
+        data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128 &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 32 &&
+        data.platform in ['instagram', 'snapchat', 'tiktok'] &&
+        data.socialHandle is string && data.socialHandle.size() >= 1 && data.socialHandle.size() <= 64 &&
+        (!('screenshotDataUrl' in data) || data.screenshotDataUrl == null || (data.screenshotDataUrl is string && data.screenshotDataUrl.size() <= 90000)) &&
+        data.bonusIqd is number && data.bonusIqd >= 0 && data.bonusIqd <= 10000 &&
+        data.status in ['pending_review', 'approved', 'rejected'] &&
+        (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 160)) &&
+        (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromoCode(data, codeId) {
+      return data.keys().hasAll([
+          'id', 'code', 'ownerName', 'discountType', 'discountValue',
+          'minOrderIqd', 'firstOrderOnly', 'active'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'code', 'ownerName', 'discountType', 'discountValue',
+          'minOrderIqd', 'firstOrderOnly', 'expiryDate', 'maxUses',
+          'active', 'usesCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == codeId &&
+        data.code == codeId &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 24 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
+        data.discountType in ['fixed_iqd', 'percent'] &&
+        data.discountValue is number && data.discountValue > 0 && data.discountValue <= 500000 &&
+        data.minOrderIqd is number && data.minOrderIqd >= 0 && data.minOrderIqd <= 5000000 &&
+        data.firstOrderOnly is bool &&
+        (!('expiryDate' in data) || data.expiryDate == null || (data.expiryDate is string && data.expiryDate.size() <= 40)) &&
+        (!('maxUses' in data) || data.maxUses == null || (data.maxUses is number && data.maxUses >= 0 && data.maxUses <= 1000000)) &&
+        data.active is bool &&
+        (!('usesCount' in data) || (data.usesCount is number && data.usesCount >= 0 && data.usesCount <= 1000000)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -971,7 +1258,7 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'role', 'actorId', 'expiresAtMs', 'createdAt']) &&
         data.keys().hasOnly(['uid', 'role', 'actorId', 'proofHash', 'pin', 'expiresAtMs', 'createdAt']) &&
         data.uid == uid &&
-        data.role in ['owner', 'warehouse', 'driver'] &&
+        data.role in ['owner', 'warehouse', 'driver', 'partner'] &&
         data.actorId is string && isValidId(data.actorId) &&
         data.expiresAtMs is number &&
         data.expiresAtMs > request.time.toMillis() &&
@@ -1017,15 +1304,153 @@ service cloud.firestore {
           );
     }
 
+    function verifyPortalPartnerProof(data) {
+      return exists(/databases/$(database)/documents/partners/$(data.actorId)) &&
+        exists(/databases/$(database)/documents/partnerSecrets/$(data.actorId)) &&
+        get(/databases/$(database)/documents/partners/$(data.actorId)).data.active == true &&
+        get(/databases/$(database)/documents/partnerSecrets/$(data.actorId)).data.passwordHash == data.get('proofHash', '');
+    }
+
     function verifyPortalSessionProof(data) {
       return (data.role == 'owner' && verifyPortalOwnerProof(data)) ||
         (data.role == 'warehouse' && verifyPortalWarehouseProof(data)) ||
-        (data.role == 'driver' && verifyPortalDriverProof(data));
+        (data.role == 'driver' && verifyPortalDriverProof(data)) ||
+        (data.role == 'partner' && verifyPortalPartnerProof(data));
+    }
+
+    function isValidPartner(data, partnerId) {
+      return data.keys().hasAll([
+          'id', 'name', 'phone', 'hasWhatsApp', 'preferredLang',
+          'displayCurrency', 'partnerType', 'dailyAlertMode', 'usdToIqdRate', 'active'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'phone', 'hasWhatsApp', 'preferredLang',
+          'displayCurrency', 'partnerType', 'dailyAlertMode', 'usdToIqdRate',
+          'bankOrWalletNote', 'active', 'loginEmail', 'lastAlertSentDate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == partnerId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24 &&
+        data.hasWhatsApp is bool &&
+        data.preferredLang in ['en', 'ckb', 'ar'] &&
+        data.displayCurrency in ['IQD', 'USD'] &&
+        data.partnerType in ['fba_merchant', 'investor_lot'] &&
+        data.dailyAlertMode in ['always', 'only_if_sold'] &&
+        data.usdToIqdRate is number && data.usdToIqdRate >= 500 && data.usdToIqdRate <= 10000 &&
+        (!('bankOrWalletNote' in data) || (data.bankOrWalletNote is string && data.bankOrWalletNote.size() <= 240)) &&
+        data.active is bool &&
+        (!('loginEmail' in data) || data.loginEmail == null || (data.loginEmail is string && data.loginEmail.size() <= 160)) &&
+        (!('lastAlertSentDate' in data) || data.lastAlertSentDate == null || (data.lastAlertSentDate is string && data.lastAlertSentDate.size() <= 16)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPartnerSecret(data, partnerId) {
+      return data.keys().hasAll(['partnerId', 'passwordHash', 'updatedAt']) &&
+        data.keys().hasOnly(['partnerId', 'passwordHash', 'updatedAt']) &&
+        data.partnerId == partnerId &&
+        data.passwordHash is string && data.passwordHash.size() == 64 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerSale(data, saleId) {
+      return data.keys().hasAll([
+          'id', 'partnerId', 'orderId', 'productId', 'ownerType', 'quantity',
+          'grossRevenueIqd', 'platformFeeIqd', 'partnerNetEarnedIqd', 'status', 'soldDate', 'soldAtMs'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'partnerId', 'orderId', 'orderRef', 'productId',
+          'productNameEn', 'productNameKu', 'productNameAr', 'shelfSlot',
+          'ownerType', 'quantity', 'unitSellingPrice', 'unitWholesaleCost',
+          'grossRevenueIqd', 'commissionPct', 'profitSharePct',
+          'platformFeeIqd', 'partnerNetEarnedIqd', 'status', 'soldDate', 'soldAtMs',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == saleId &&
+        isValidId(data.partnerId) &&
+        data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 80 &&
+        (!('orderRef' in data) || (data.orderRef is string && data.orderRef.size() <= 32)) &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 80 &&
+        (!('productNameEn' in data) || (data.productNameEn is string && data.productNameEn.size() <= 120)) &&
+        (!('productNameKu' in data) || (data.productNameKu is string && data.productNameKu.size() <= 120)) &&
+        (!('productNameAr' in data) || (data.productNameAr is string && data.productNameAr.size() <= 120)) &&
+        (!('shelfSlot' in data) || (data.shelfSlot is string && data.shelfSlot.size() <= 32)) &&
+        data.ownerType in ['fba_merchant', 'investor_lot'] &&
+        data.quantity is number && data.quantity >= 1 && data.quantity <= 1000 &&
+        (!('unitSellingPrice' in data) || (data.unitSellingPrice is number && data.unitSellingPrice >= 0)) &&
+        (!('unitWholesaleCost' in data) || (data.unitWholesaleCost is number && data.unitWholesaleCost >= 0)) &&
+        data.grossRevenueIqd is number && data.grossRevenueIqd >= 0 && data.grossRevenueIqd <= 500000000 &&
+        (!('commissionPct' in data) || (data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 100)) &&
+        (!('profitSharePct' in data) || (data.profitSharePct is number && data.profitSharePct >= 0 && data.profitSharePct <= 100)) &&
+        data.platformFeeIqd is number && data.platformFeeIqd >= 0 &&
+        data.partnerNetEarnedIqd is number && data.partnerNetEarnedIqd >= 0 &&
+        data.status in ['active', 'cancelled'] &&
+        data.soldDate is string && data.soldDate.size() >= 8 && data.soldDate.size() <= 16 &&
+        data.soldAtMs is number && data.soldAtMs > 0 &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPartnerPayout(data, payoutId) {
+      return data.keys().hasAll([
+          'id', 'partnerId', 'periodMonth', 'grossSalesIqd', 'netPayoutIqd', 'status'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'partnerId', 'periodMonth', 'unitsSold', 'grossSalesIqd',
+          'commissionOrShareIqd', 'shelfRentUsd', 'shelfRentIqd', 'usdToIqdRate',
+          'netPayoutIqd', 'status', 'paidAt', 'paidAtMs', 'paidNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == payoutId &&
+        isValidId(data.partnerId) &&
+        data.periodMonth is string && data.periodMonth.size() >= 7 && data.periodMonth.size() <= 10 &&
+        (!('unitsSold' in data) || (data.unitsSold is number && data.unitsSold >= 0)) &&
+        data.grossSalesIqd is number && data.grossSalesIqd >= 0 &&
+        (!('commissionOrShareIqd' in data) || (data.commissionOrShareIqd is number && data.commissionOrShareIqd >= 0)) &&
+        (!('shelfRentUsd' in data) || (data.shelfRentUsd is number && data.shelfRentUsd >= 0 && data.shelfRentUsd <= 100000)) &&
+        (!('shelfRentIqd' in data) || (data.shelfRentIqd is number && data.shelfRentIqd >= 0)) &&
+        (!('usdToIqdRate' in data) || (data.usdToIqdRate is number && data.usdToIqdRate >= 500 && data.usdToIqdRate <= 10000)) &&
+        data.netPayoutIqd is number && data.netPayoutIqd >= 0 &&
+        data.status in ['pending', 'paid'] &&
+        (!('paidAt' in data) || data.paidAt == null || data.paidAt is timestamp) &&
+        (!('paidAtMs' in data) || data.paidAtMs == null || data.paidAtMs is number) &&
+        (!('paidNote' in data) || (data.paidNote is string && data.paidNote.size() <= 240)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPartnerRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'partnerId', 'productId', 'requestType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'partnerId', 'partnerName', 'productId',
+          'productNameEn', 'productNameKu', 'productNameAr', 'shelfSlot',
+          'requestType', 'requestedQty', 'suggestedDiscountPct', 'note',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == requestId &&
+        isValidId(data.partnerId) &&
+        (!('partnerName' in data) || (data.partnerName is string && data.partnerName.size() <= 100)) &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 80 &&
+        (!('productNameEn' in data) || (data.productNameEn is string && data.productNameEn.size() <= 120)) &&
+        (!('productNameKu' in data) || (data.productNameKu is string && data.productNameKu.size() <= 120)) &&
+        (!('productNameAr' in data) || (data.productNameAr is string && data.productNameAr.size() <= 120)) &&
+        (!('shelfSlot' in data) || (data.shelfSlot is string && data.shelfSlot.size() <= 32)) &&
+        data.requestType in ['restock', 'flash_discount'] &&
+        (!('requestedQty' in data) || data.requestedQty == null || (data.requestedQty is number && data.requestedQty >= 1 && data.requestedQty <= 10000)) &&
+        (!('suggestedDiscountPct' in data) || data.suggestedDiscountPct == null || (data.suggestedDiscountPct is number && data.suggestedDiscountPct >= 10 && data.suggestedDiscountPct <= 25)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // --- Collection Rules ---
 
-    // portalSessions: cryptographically verified Owner / Warehouse / Driver sessions enforced server-side
+    // portalSessions: cryptographically verified Owner / Warehouse / Driver / Partner sessions enforced server-side
     match /portalSessions/{uid} {
       allow get: if isValidId(uid) && (isUserSelf(uid) || isOwner());
       allow list: if false;
@@ -1034,6 +1459,86 @@ service cloud.firestore {
         isValidPortalSession(incoming(), uid) &&
         verifyPortalSessionProof(incoming());
       allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
+    }
+
+    // partners: owner manages FBA merchants & investor partners; logged-in partner reads ONLY own profile & updates own lang/currency preferences
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && (
+        isOwner() || (isPartner() && getPartnerActorId() == partnerId)
+      );
+      allow list: if isOwner();
+      allow create: if isValidId(partnerId) &&
+        isOwner() &&
+        isValidPartner(incoming(), partnerId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isValidId(partnerId) &&
+        isValidPartner(incoming(), partnerId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) && (
+          isOwner() || (
+            isPartner() &&
+            getPartnerActorId() == partnerId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['preferredLang', 'displayCurrency', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(partnerId) && isOwner();
+    }
+
+    // partnerSecrets: server-only SHA-256 partner login hashes — NEVER client-readable
+    match /partnerSecrets/{partnerId} {
+      allow get, list: if false;
+      allow create, update: if isValidId(partnerId) &&
+        isOwner() &&
+        isValidPartnerSecret(incoming(), partnerId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(partnerId) && isOwner();
+    }
+
+    // partnerSales: anonymized, zero-PII partner SKU sales ledger strictly isolated per partnerId
+    match /partnerSales/{saleId} {
+      allow get: if isValidId(saleId) && (
+        isOwner() || (isPartner() && existing().partnerId == getPartnerActorId())
+      );
+      allow list: if isOwner() || (isPartner() && existing().partnerId == getPartnerActorId());
+      allow create, update: if isValidId(saleId) &&
+        isValidPartnerSale(incoming(), saleId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+        (isAdmin() || isWarehouse());
+      allow delete: if isValidId(saleId) && isOwner();
+    }
+
+    // partnerPayouts: monthly settlement history strictly isolated per partnerId
+    match /partnerPayouts/{payoutId} {
+      allow get: if isValidId(payoutId) && (
+        isOwner() || (isPartner() && existing().partnerId == getPartnerActorId())
+      );
+      allow list: if isOwner() || (isPartner() && existing().partnerId == getPartnerActorId());
+      allow create, update: if isValidId(payoutId) &&
+        isValidPartnerPayout(incoming(), payoutId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+        isOwner();
+      allow delete: if isValidId(payoutId) && isOwner();
+    }
+
+    // partnerRequests: restock & flash-discount requests submitted by partners for Admin review
+    match /partnerRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isOwner() || (isPartner() && existing().partnerId == getPartnerActorId())
+      );
+      allow list: if isOwner() || (isPartner() && existing().partnerId == getPartnerActorId());
+      allow create: if isValidId(requestId) &&
+        isValidPartnerRequest(incoming(), requestId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isOwner() || (isPartner() && incoming().partnerId == getPartnerActorId())
+        );
+      allow update: if isValidId(requestId) &&
+        isValidPartnerRequest(incoming(), requestId) &&
+        incoming().partnerId == existing().partnerId &&
+        incoming().productId == existing().productId &&
+        incoming().updatedAt == request.time &&
+        isOwner();
+      allow delete: if isValidId(requestId) && isOwner();
     }
 
     // warehouseStaff: owner manages accounts; active warehouse staff can read own record & update own packing speed stats
@@ -1086,6 +1591,8 @@ service cloud.firestore {
         settingId == 'store' ||
         settingId == 'departments' ||
         settingId == 'rewardRules' ||
+        settingId == 'flexConfig' ||
+        settingId == 'clubConfig' ||
         settingId == 'app' ||
         settingId == 'branding' ||
         settingId == 'catalogMeta' ||
@@ -1102,6 +1609,12 @@ service cloud.firestore {
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'rewardRules' &&
             isValidRewardRules(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'flexConfig' &&
+            isValidFlexConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'clubConfig' &&
+            isValidClubConfig(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'app' &&
             isValidAppSettings(incoming()) &&
@@ -1162,6 +1675,12 @@ service cloud.firestore {
           (settingId == 'rewardRules' &&
             isValidRewardRules(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'flexConfig' &&
+            isValidFlexConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'clubConfig' &&
+            isValidClubConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'app' &&
             isValidAppSettings(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
@@ -1211,6 +1730,15 @@ service cloud.firestore {
           isSignedIn() &&
           isValidOrderCounter(incoming()) &&
           incoming().lastNumber == existing().lastNumber + 1 &&
+          incoming().updatedAt == request.time
+        ) || (
+          settingId == 'clubConfig' &&
+          isSignedIn() &&
+          isValidClubConfig(incoming()) &&
+          existing().get('founding500Enabled', false) == true &&
+          existing().get('founding500ClaimedCount', 0) < existing().get('founding500TotalSpots', 500) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['founding500ClaimedCount', 'updatedAt']) &&
+          incoming().founding500ClaimedCount == existing().get('founding500ClaimedCount', 0) + 1 &&
           incoming().updatedAt == request.time
         )
       );
@@ -1275,8 +1803,12 @@ service cloud.firestore {
       allow update: if isValidId(productId) &&
         isValidProduct(request.resource.data, productId) &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time &&
-        isAdmin();
+        request.resource.data.updatedAt == request.time && (
+          isAdmin() || (
+            isWarehouse() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qtyOnShelf', 'inStock', 'updatedAt'])
+          )
+        );
       allow delete: if isValidId(productId) && isAdmin();
     }
 
@@ -1291,7 +1823,7 @@ service cloud.firestore {
 
     // users: private PII + Cash Bank balance; self updates own profile/lists/preferences & can reserve/claim bounded wallet; admin settles/refunds wallet, syncs delivered stats, or clears cart
     match /users/{uid} {
-      allow get: if isValidId(uid) && (isUserSelf(uid) || isAdmin());
+      allow get: if isValidId(uid) && (isUserSelf(uid) || isAdmin() || isDriver());
       allow list: if isOwner();
       allow create: if isValidId(uid) &&
         isUserSelf(uid) &&
@@ -1301,6 +1833,8 @@ service cloud.firestore {
         (!('totalOrders' in request.resource.data) || request.resource.data.totalOrders == 0) &&
         (!('totalSpentIqd' in request.resource.data) || request.resource.data.totalSpentIqd == 0) &&
         (!('totalSavingsIqd' in request.resource.data) || request.resource.data.totalSavingsIqd == 0) &&
+        (!('flexBalanceOwed' in request.resource.data) || request.resource.data.flexBalanceOwed == 0) &&
+        (!('flexOnTimeRepayments' in request.resource.data) || request.resource.data.flexOnTimeRepayments == 0) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
       allow update: if isValidId(uid) &&
@@ -1317,7 +1851,7 @@ service cloud.firestore {
               'buildingNotes', 'gps', 'location', 'language', 'cart', 'favoriteIds',
               'onesignalExternalId', 'onesignalSubscriptionId', 'oneSignalSubscriptionId', 'pushEnabled',
               'fcmToken', 'webPushToken', 'pushPlatform',
-              'walletBalance', 'pendingCashback', 'cityId', 'zoneId',
+              'walletBalance', 'walletEntries', 'pendingCashback', 'cityId', 'zoneId',
               'salaryDay', 'whatsappOptIn', 'referralCode', 'referredBy', 'savedLists',
               'onboardingCompleted', 'updatedAt'
             ]) &&
@@ -1325,11 +1859,38 @@ service cloud.firestore {
               !('walletBalance' in resource.data) ||
               request.resource.data.walletBalance <= resource.data.walletBalance + 1500)
           ) || (
+            isUserSelf(uid) &&
+            resource.data.get('isFoundingMember', false) == false &&
+            request.resource.data.isFoundingMember == true &&
+            request.resource.data.membershipTier in ['gold', 'platinum'] &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'isFoundingMember', 'membershipTier', 'membershipExpiry',
+              'walletEntries', 'walletBalance', 'updatedAt'
+            ]) &&
+            request.resource.data.walletBalance <= resource.data.get('walletBalance', 0) + 10000
+          ) || (
             isAdmin() &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'cart', 'walletBalance', 'pendingCashback', 'walletExpiresAtMs',
-              'totalOrders', 'totalSpentIqd', 'totalSavingsIqd', 'updatedAt'
+              'cart', 'walletBalance', 'walletEntries', 'pendingCashback', 'walletExpiresAtMs',
+              'totalOrders', 'totalSpentIqd', 'totalSavingsIqd',
+              'isVerified', 'completedPaidOrders', 'membershipTier', 'membershipExpiry',
+              'monthlySpendIqd', 'monthlySpendKey', 'cumulativeSpendIqd',
+              'isFoundingMember', 'platinumMysteryGiftMonth',
+              'flexEligible', 'flexCreditLimit', 'flexBalanceOwed', 'flexDueDate',
+              'flexOnTimeRepayments', 'flexLateRepayments', 'flexOverdue', 'updatedAt'
             ])
+          ) || (
+            isDriver() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'flexBalanceOwed', 'flexDueDate', 'flexOnTimeRepayments',
+              'flexLateRepayments', 'flexCreditLimit', 'flexOverdue',
+              'flexEligible', 'walletBalance', 'walletEntries',
+              'membershipTier', 'membershipExpiry', 'monthlySpendIqd',
+              'monthlySpendKey', 'cumulativeSpendIqd', 'platinumMysteryGiftMonth',
+              'updatedAt'
+            ]) &&
+            (!('walletBalance' in request.resource.data) ||
+              request.resource.data.walletBalance <= resource.data.get('walletBalance', 0) + 50000)
           )
         );
       allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
@@ -1405,14 +1966,17 @@ service cloud.firestore {
               'actualDurationMinutes', 'targetDurationMinutes', 'timeVarianceMinutes',
               'earlyMinutes', 'delayMinutes', 'timingStatus', 'distanceKm', 'feePerOrderIqd',
               'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'liveDistanceKm', 'liveEtaMinutes', 'driverLocation',
-              'cashbackCredited', 'walletRefunded', 'customerStatsSynced', 'updatedAt'
+              'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
+              'partnerInventorySynced', 'partnerInventoryRestored',
+              'flexLedgerSynced', 'flexUpfrontCollectedIqd', 'clubRewardsSettled', 'referralRewardSettled', 'updatedAt'
             ])
           ) || (
             isWarehouse() &&
             request.resource.data.status in ['Pending', 'New', 'Called', 'Confirmed', 'Packing', 'Ready for Pickup'] &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'packingStartedAt', 'packingCompletedAt', 'packingDurationSeconds',
-              'packingDurationMinutes', 'packedById', 'packedByName', 'collectedProductIds', 'updatedAt'
+              'packingDurationMinutes', 'packedById', 'packedByName', 'collectedProductIds',
+              'partnerInventorySynced', 'updatedAt'
             ])
           ) || (
             isDriver() &&
@@ -1422,7 +1986,8 @@ service cloud.firestore {
               'acceptedAt', 'pickedUpAt', 'deliveredAt',
               'actualDurationMinutes', 'targetDurationMinutes', 'timeVarianceMinutes',
               'earlyMinutes', 'delayMinutes', 'timingStatus', 'distanceKm', 'feePerOrderIqd',
-              'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'liveDistanceKm', 'liveEtaMinutes', 'driverLocation', 'updatedAt'
+              'estimatedDeliveryMinutes', 'estimatedArrivalAt', 'liveDistanceKm', 'liveEtaMinutes', 'driverLocation',
+              'flexLedgerSynced', 'flexUpfrontCollectedIqd', 'clubRewardsSettled', 'referralRewardSettled', 'cashbackCredited', 'updatedAt'
             ])
           ) || (
             isSignedIn() &&
@@ -1468,6 +2033,11 @@ service cloud.firestore {
         isValidCashBankLedger(incoming()) &&
         incoming().createdAt == request.time && (
           isAdmin() || (
+            isDriver() &&
+            incoming().type in ['flex_repayment_bonus', 'earn', 'salary_bonus', 'referral_bonus'] &&
+            incoming().amountIqd >= 0 &&
+            incoming().amountIqd <= 50000
+          ) || (
             isSignedIn() &&
             incoming().userId == request.auth.uid &&
             incoming().type == 'scratch_card' &&
@@ -1531,12 +2101,13 @@ service cloud.firestore {
       allow delete: if isValidId(cardId) && isOwner();
     }
 
-    // referrals: pending referral created by new customer; credited by admin upon first delivered order
+    // referrals: pending referral created by new customer; credited by admin or driver upon first delivered order
     match /referrals/{refId} {
       allow get: if isValidId(refId) && isSignedIn() && (
         existing().refereeUid == request.auth.uid ||
         existing().referrerUid == request.auth.uid ||
-        isAdmin()
+        isAdmin() ||
+        isDriver()
       );
       allow list: if isSignedIn() && (
         existing().refereeUid == request.auth.uid ||
@@ -1552,14 +2123,20 @@ service cloud.firestore {
       allow update: if isValidId(refId) &&
         isValidReferral(incoming()) &&
         incoming().refereeUid == existing().refereeUid &&
-        incoming().createdAt == existing().createdAt &&
-        isAdmin();
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() || (
+            isDriver() &&
+            existing().status == 'pending' &&
+            incoming().status in ['credited', 'cancelled'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'creditedOrderId', 'updatedAt'])
+          )
+        );
       allow delete: if isValidId(refId) && isOwner();
     }
 
-    // referralCodes: public-safe code -> referrer UID lookup without PII; signed-in customer may claim own code
+    // referralCodes: public-safe code -> referrer UID + display firstName + phoneHash lookup without raw PII
     match /referralCodes/{codeId} {
-      allow get: if isValidId(codeId) && isSignedIn();
+      allow get: if isValidId(codeId);
       allow list: if isAdmin();
       allow create: if isValidId(codeId) &&
         isSignedIn() &&
@@ -1572,6 +2149,54 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         (isOwner() || (isSignedIn() && existing().uid == request.auth.uid));
       allow delete: if isValidId(codeId) && isOwner();
+    }
+
+    // storyClaims: "Snap & Earn" IG/Snapchat/TikTok Story repost claims (1 per delivered order); customer creates/reads own, Admin reviews
+    match /storyClaims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (
+        existing().uid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().uid == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(claimId) &&
+        isSignedIn() &&
+        isValidStoryClaim(incoming(), claimId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'pending_review' &&
+        incoming().bonusIqd == 2000 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(claimId) &&
+        isAdmin() &&
+        isValidStoryClaim(incoming(), claimId) &&
+        incoming().uid == existing().uid &&
+        incoming().orderId == existing().orderId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(claimId) && isOwner();
+    }
+
+    // promoCodes: influencer & custom campaign promo codes; single-code get at checkout, Admin CRUD, bounded usesCount increment on order
+    match /promoCodes/{codeId} {
+      allow get: if isValidId(codeId);
+      allow list: if isAdmin();
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidPromoCode(incoming(), codeId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isValidId(codeId) &&
+        isValidPromoCode(incoming(), codeId) &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) && (
+          isAdmin() || (
+            isSignedIn() &&
+            existing().active == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usesCount', 'updatedAt']) &&
+            incoming().usesCount == existing().get('usesCount', 0) + 1
+          )
+        );
+      allow delete: if isValidId(codeId) && isAdmin();
     }
 
     // whatsappOptins: explicit transactional WhatsApp opt-in consent per customer
@@ -1639,6 +2264,16 @@ service cloud.firestore {
         isValidAuditLog(incoming()) &&
         incoming().createdAt == request.time &&
         isAdmin();
+      allow update, delete: if false;
+    }
+
+    // funnelEvents: privacy-safe telemetry append-only create for signed-in sessions; read ONLY for Owner; immutable
+    match /funnelEvents/{eventId} {
+      allow get, list: if isOwner();
+      allow create: if isValidId(eventId) &&
+        isSignedIn() &&
+        isValidFunnelEvent(incoming()) &&
+        incoming().createdAt == request.time;
       allow update, delete: if false;
     }
   }

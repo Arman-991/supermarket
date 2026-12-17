@@ -192,7 +192,7 @@ export function DepartmentStorefrontPage({
     setOptionsTarget(null);
   };
 
-  const renderProductCard = (product: Product) => (
+  const renderProductCard = (product: Product, idx: number) => (
     <ProductCard
       key={product.id}
       product={product}
@@ -200,6 +200,8 @@ export function DepartmentStorefrontPage({
       quantity={getQuantity(product.id)}
       language={language}
       t={t}
+      layout="masonry"
+      masonryIndex={idx}
       isFavorite={isFavorite(product.id)}
       orderedCount={orderedStatsMap.get(product.id)?.orderCount ?? 0}
       allowDealBadge={cappedDealIds.has(product.id)}
@@ -264,9 +266,9 @@ export function DepartmentStorefrontPage({
                       {t.categoriesPage.forYouSectionHeader}
                     </h2>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
-                    {forYouFeed.personalItems.map(({ product }) =>
-                      renderProductCard(product)
+                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                    {forYouFeed.personalItems.map(({ product }, idx) =>
+                      renderProductCard(product, idx)
                     )}
                   </div>
                 </section>
@@ -297,8 +299,10 @@ export function DepartmentStorefrontPage({
                       {products.length} {t.storefront.itemsCount}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
-                    {forYouFeed.discoveryItems.map(renderProductCard)}
+                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                    {forYouFeed.discoveryItems.map((prod, idx) =>
+                      renderProductCard(prod, idx)
+                    )}
                   </div>
                 </section>
               )}
@@ -327,8 +331,10 @@ export function DepartmentStorefrontPage({
               </div>
 
               {filteredProducts.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 xl:grid-cols-5">
-                  {filteredProducts.map(renderProductCard)}
+                <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                  {filteredProducts.map((prod, idx) =>
+                    renderProductCard(prod, idx)
+                  )}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center">

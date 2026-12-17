@@ -2,10 +2,14 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
+  Clock,
+  Crown,
   Download,
   ExternalLink,
   MapPin,
+  MessageCircle,
   Search,
+  Sparkles,
   Users,
   Wallet,
   X,
@@ -17,6 +21,11 @@ import type {
   OrderRecord,
   UserProfile,
 } from '../../types/grocery';
+import {
+  buildExpiringCashBankWhatsAppNudge,
+  evaluateUserClubStatus,
+  getActiveWalletSummary,
+} from '../../utils/clubEngine';
 import {
   buildCustomersExcelWorkbook,
   computeCustomerDisplayStats,
@@ -61,6 +70,16 @@ const CUSTOMER_TAB_COPY = {
     activeBadge: 'چالاک',
     joinedLabel: 'تۆمارکراوە لە',
     whatsappLabel: 'واتساپ',
+    filterAll: 'هەموو کڕیاران',
+    filterExpiring7d: 'کرێدیتە بەسەرچووەکان لە ٧ ڕۆژدا',
+    filterVip: 'Gold / Platinum VIP',
+    filterFounding500: 'دامەزرێنەرانی 500',
+    expiryQueueTitle: 'ئاگادارکەرەوەی ڕۆژی ٢٣ — بانکی کاشی نزیک لە بەسەرچوون (≤ ٧ ڕۆژ)',
+    expiryQueueSubtitle: 'بە یەک کرتە یادخستنەوەی واتساپ بە کوردی، عەرەبی یان ئینگلیزی بنێرە بۆ گەڕاندنەوەی کڕیاران پێش بەسەرچوونی کرێدیتەکانیان.',
+    sendWhatsappNudge: 'ناردنی واتساپ',
+    expiresInDays: '{days} ڕۆژی ماوە',
+    expiringAmount: 'نزیکە لە بەسەرچوون',
+    nudgeLangLabel: 'زمانی نامە:',
   },
   ar: {
     downloadExcel: 'تحميل بيانات العملاء (Excel .xlsx)',
@@ -81,6 +100,16 @@ const CUSTOMER_TAB_COPY = {
     activeBadge: 'نشط',
     joinedLabel: 'تاريخ الانضمام',
     whatsappLabel: 'واتساب',
+    filterAll: 'كل العملاء',
+    filterExpiring7d: 'أرصدة تنتهي خلال 7 أيام',
+    filterVip: 'Gold / Platinum VIP',
+    filterFounding500: 'المؤسسون 500',
+    expiryQueueTitle: 'قائمة تذكير اليوم 23 — أرصدة كاش بنك تنتهي خلال 7 أيام',
+    expiryQueueSubtitle: 'أرسل تذكيرات واتساب جاهزة بضغطة واحدة لتشجيع العملاء على استخدام أرصدتهم قبل انتهاء الصلاحية.',
+    sendWhatsappNudge: 'إرسال تذكير واتساب',
+    expiresInDays: 'ينتهي خلال {days} أيام',
+    expiringAmount: 'ينتهي قريباً',
+    nudgeLangLabel: 'لغة الرسالة:',
   },
   en: {
     downloadExcel: 'Download Customers Excel (.xlsx)',
@@ -101,6 +130,16 @@ const CUSTOMER_TAB_COPY = {
     activeBadge: 'Active',
     joinedLabel: 'Joined',
     whatsappLabel: 'WhatsApp',
+    filterAll: 'All Customers',
+    filterExpiring7d: 'Credits Expiring in 7 Days',
+    filterVip: 'Gold / Platinum VIP',
+    filterFounding500: 'Founding 500',
+    expiryQueueTitle: 'Day 23 Expiry Reminder Queue — Credits Expiring in 7 Days',
+    expiryQueueSubtitle: 'Send 1-click pre-filled WhatsApp nudges in EN, KU, or AR so members spend expiring Cash Bank before Day 30.',
+    sendWhatsappNudge: 'Send WhatsApp Nudge',
+    expiresInDays: '{days}d left',
+    expiringAmount: 'Expiring soon',
+    nudgeLangLabel: 'Nudge language:',
   },
 } as const;
 
@@ -115,6 +154,8 @@ export function CustomersTab({
   onRefresh,
 }: CustomersTabProps) {
   const [search, setSearch] = useState('');
+  const [segmentFilter, setSegmentFilter] = useState<'all' | 'expiring_7d' | 'vip' | 'founding500'>('all');
+  const [nudgeLang, setNudgeLang] = useState<Language>(language);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [blockReason, setBlockReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -136,6 +177,52 @@ export function CustomersTab({
     return map;
   }, [orders, users]);
 
+  const clubByUid = useMemo(() => {
+    const nowMs = Date.now();
+    const map = new Map<
+      string,
+      {
+        status: ReturnType<typeof evaluateUserClubStatus>;
+        wallet: ReturnType<typeof getActiveWalletSummary>;
+      }
+    >();
+    for (const user of users) {
+      map.set(user.uid, {
+        status: evaluateUserClubStatus(user, undefined, nowMs),
+        wallet: getActiveWalletSummary(user, nowMs),
+      });
+    }
+    return map;
+  }, [users]);
+
+  const segmentCounts = useMemo(() => {
+    let expiring7d = 0;
+    let vip = 0;
+    let founding500 = 0;
+    for (const user of users) {
+      const c = clubByUid.get(user.uid);
+      if (!c) continue;
+      if (c.wallet.expiringWithin7DaysIqd > 0) expiring7d += 1;
+      if (c.status.tier === 'gold' || c.status.tier === 'platinum') vip += 1;
+      if (c.status.isFoundingMember) founding500 += 1;
+    }
+    return { expiring7d, vip, founding500 };
+  }, [clubByUid, users]);
+
+  const expiringUsersQueue = useMemo(() => {
+    return users
+      .map((user) => ({
+        user,
+        club: clubByUid.get(user.uid),
+      }))
+      .filter((entry) => (entry.club?.wallet.expiringWithin7DaysIqd ?? 0) > 0)
+      .sort(
+        (a, b) =>
+          (a.club?.wallet.soonest7DayExpiryDays ?? 99) -
+          (b.club?.wallet.soonest7DayExpiryDays ?? 99)
+      );
+  }, [clubByUid, users]);
+
   const kpis = useMemo(() => {
     let totalSpendIqd = 0;
     let totalSavingsIqd = 0;
@@ -155,13 +242,26 @@ export function CustomersTab({
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter((u) =>
-      `${u.fullName} ${u.name ?? ''} ${u.phoneDisplay} ${u.phoneNormalized} ${u.whatsappNumber ?? ''} ${u.neighborhoodNote ?? ''} ${u.addressText}`
+    return users.filter((u) => {
+      const club = clubByUid.get(u.uid);
+      if (segmentFilter === 'expiring_7d' && !(club && club.wallet.expiringWithin7DaysIqd > 0)) {
+        return false;
+      }
+      if (
+        segmentFilter === 'vip' &&
+        !(club && (club.status.tier === 'gold' || club.status.tier === 'platinum'))
+      ) {
+        return false;
+      }
+      if (segmentFilter === 'founding500' && !(club && club.status.isFoundingMember)) {
+        return false;
+      }
+      if (!q) return true;
+      return `${u.fullName} ${u.name ?? ''} ${u.phoneDisplay} ${u.phoneNormalized} ${u.whatsappNumber ?? ''} ${u.neighborhoodNote ?? ''} ${u.addressText}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [search, users]);
+        .includes(q);
+    });
+  }, [clubByUid, search, segmentFilter, users]);
 
   const selectedBlock = selectedUser
     ? blockedMap.get(selectedUser.phoneNormalized) ?? null
@@ -169,6 +269,7 @@ export function CustomersTab({
   const selectedStats = selectedUser
     ? statsByUid.get(selectedUser.uid) ?? computeCustomerDisplayStats(selectedUser, orders)
     : null;
+  const selectedClub = selectedUser ? clubByUid.get(selectedUser.uid) ?? null : null;
 
   const handleDownloadCustomersExcel = () => {
     const { filename, bytes, rowCount } = buildCustomersExcelWorkbook(users, orders);
@@ -283,21 +384,168 @@ export function CustomersTab({
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative max-w-md">
-        <Search
-          className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B756D]"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          data-testid="customers-search-input"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t.customers.searchPlaceholder}
-          className="min-h-[48px] w-full rounded-xl border border-[#D4DAD2] bg-white ps-10 pe-4 text-sm"
-        />
+      {/* Club Segment Filters + Search Bar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2" data-testid="customers-club-filters">
+          {(
+            [
+              { id: 'all', label: copy.filterAll, count: users.length },
+              {
+                id: 'expiring_7d',
+                label: copy.filterExpiring7d,
+                count: segmentCounts.expiring7d,
+                accent: 'amber',
+              },
+              { id: 'vip', label: copy.filterVip, count: segmentCounts.vip },
+              {
+                id: 'founding500',
+                label: copy.filterFounding500,
+                count: segmentCounts.founding500,
+              },
+            ] as const
+          ).map((tab) => {
+            const active = segmentFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`customers-filter-${tab.id}`}
+                onClick={() => setSegmentFilter(tab.id)}
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                  active
+                    ? tab.id === 'expiring_7d'
+                      ? 'border-amber-500 bg-amber-500 text-slate-950'
+                      : 'border-[#15803D] bg-[#15803D] text-white'
+                    : tab.id === 'expiring_7d' && tab.count > 0
+                      ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : 'border-[#D4DAD2] bg-white text-[#3F4841] hover:bg-[#F3F5F2]'
+                }`}
+              >
+                {tab.id === 'expiring_7d' && <Clock className="h-3.5 w-3.5" aria-hidden="true" />}
+                {tab.id === 'vip' && <Crown className="h-3.5 w-3.5" aria-hidden="true" />}
+                {tab.id === 'founding500' && <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
+                    active
+                      ? tab.id === 'expiring_7d'
+                        ? 'bg-slate-950/15 text-slate-950'
+                        : 'bg-white/20 text-white'
+                      : 'bg-black/5 text-current'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full lg:max-w-xs">
+          <Search
+            className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B756D]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            data-testid="customers-search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t.customers.searchPlaceholder}
+            className="min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white ps-10 pe-4 text-sm"
+          />
+        </div>
       </div>
+
+      {/* Day 23 Expiry Reminder Queue (WhatsApp Nudges) */}
+      {(segmentFilter === 'expiring_7d' || expiringUsersQueue.length > 0) && (
+        <section
+          data-testid="day23-expiry-reminder-queue"
+          className="space-y-3 rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50/85 to-white p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 font-display text-sm font-extrabold text-amber-950">
+                <Clock className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>
+                  {copy.expiryQueueTitle} ({expiringUsersQueue.length})
+                </span>
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-900/80">{copy.expiryQueueSubtitle}</p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-amber-900">{copy.nudgeLangLabel}</span>
+              {(['ku', 'ar', 'en'] as const).map((lng) => (
+                <button
+                  key={lng}
+                  type="button"
+                  onClick={() => setNudgeLang(lng)}
+                  className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-extrabold uppercase ${
+                    nudgeLang === lng
+                      ? 'bg-[#15803D] text-white'
+                      : 'border border-amber-300 bg-white text-amber-900'
+                  }`}
+                >
+                  {lng}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {expiringUsersQueue.length === 0 ? (
+            <p className="rounded-xl border border-amber-200/70 bg-white px-3.5 py-3 text-xs font-medium text-[#566058]">
+              {t.common.empty}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {expiringUsersQueue
+                .slice(0, segmentFilter === 'expiring_7d' ? 30 : 6)
+                .map(({ user, club }) => {
+                  const expiringIqd = club?.wallet.expiringWithin7DaysIqd ?? 0;
+                  const daysLeft = club?.wallet.soonest7DayExpiryDays ?? 7;
+                  const { whatsappUrl } = buildExpiringCashBankWhatsAppNudge({
+                    user,
+                    expiringIqd,
+                    daysLeft,
+                    lang: nudgeLang,
+                  });
+                  return (
+                    <div
+                      key={`exp-${user.uid}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 shadow-2xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-extrabold text-[#141A15]">
+                          {user.fullName || user.name || user.phoneDisplay}
+                        </p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#566058]">
+                          <span className="font-bold text-amber-800 tabular-nums">
+                            {formatIqd(expiringIqd, language)}
+                          </span>
+                          <span>·</span>
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-900 tabular-nums">
+                            {copy.expiresInDays.replace('{days}', String(daysLeft))}
+                          </span>
+                        </p>
+                      </div>
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid={`whatsapp-expiry-nudge-${user.uid}`}
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white transition-colors hover:bg-[#116430]"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{copy.sendWhatsappNudge}</span>
+                      </a>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Customers Table */}
       <div className="overflow-x-auto rounded-xl border border-[#E5E7E4] bg-white">
@@ -327,6 +575,7 @@ export function CustomersTab({
             <tbody className="divide-y divide-[#ECEFEA]">
               {filteredUsers.map((u) => {
                 const st = statsByUid.get(u.uid);
+                const club = clubByUid.get(u.uid);
                 const isBlocked = blockedMap.has(u.phoneNormalized);
                 const coords = u.location ?? u.gps ?? null;
                 const displayName = u.fullName || u.name || '—';
@@ -335,6 +584,9 @@ export function CustomersTab({
                   ? u.whatsappNumber
                   : null;
                 const neighborhood = (u.neighborhoodNote || u.addressText || '').trim() || '—';
+                const activeCashBank = club?.wallet.availableBalanceIqd ?? st?.walletBalanceIqd ?? 0;
+                const expiringIqd = club?.wallet.expiringWithin7DaysIqd ?? 0;
+                const tier = club?.status.tier ?? 'silver';
 
                 return (
                   <tr
@@ -343,7 +595,25 @@ export function CustomersTab({
                     className="cursor-pointer hover:bg-[#F7FAF8]"
                   >
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-[#141A15]">{displayName}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-[#141A15]">{displayName}</p>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                            tier === 'platinum'
+                              ? 'border border-amber-400/70 bg-slate-900 text-amber-300'
+                              : tier === 'gold'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {tier}
+                        </span>
+                        {club?.status.isFoundingMember && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                            F500
+                          </span>
+                        )}
+                      </div>
                       {u.createdAt && (
                         <p className="text-[11px] text-[#616B63]">
                           {formatJoinedDateIso(u.createdAt)}
@@ -370,7 +640,15 @@ export function CustomersTab({
                       {formatIqd(st?.totalSavingsIqd ?? 0, language)}
                     </td>
                     <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#15663C]">
-                      {formatIqd(st?.walletBalanceIqd ?? 0, language)}
+                      <div>{formatIqd(activeCashBank, language)}</div>
+                      {expiringIqd > 0 && (
+                        <div className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                          {copy.expiresInDays.replace(
+                            '{days}',
+                            String(club?.wallet.soonest7DayExpiryDays ?? 7)
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="max-w-[200px] truncate px-4 py-3 text-xs text-[#4E5750]">
                       {neighborhood}
@@ -464,10 +742,58 @@ export function CustomersTab({
                 <div className="rounded-xl border border-[#E5E7E4] bg-[#FAFBF9] p-3">
                   <p className="text-[11px] text-[#616B63]">{copy.colCashBank}</p>
                   <p className="mt-1 font-display text-sm font-bold text-[#15663C] tabular-nums">
-                    {formatIqd(selectedStats.walletBalanceIqd, language)}
+                    {formatIqd(
+                      selectedClub?.wallet.availableBalanceIqd ?? selectedStats.walletBalanceIqd,
+                      language
+                    )}
                   </p>
                 </div>
               </div>
+
+              {/* SupperMart Club Status & Expiring Credit Nudge inside Drawer */}
+              {selectedClub && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE5DE] bg-[#F8FAFC] p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold uppercase ${
+                        selectedClub.status.tier === 'platinum'
+                          ? 'border border-amber-400/70 bg-slate-900 text-amber-300'
+                          : selectedClub.status.tier === 'gold'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-200 text-slate-800'
+                      }`}
+                    >
+                      {selectedClub.status.tier} · {selectedClub.status.memberId}
+                    </span>
+                    {selectedClub.status.isFoundingMember && (
+                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+                        Founding 500
+                      </span>
+                    )}
+                  </div>
+                  {selectedClub.wallet.expiringWithin7DaysIqd > 0 && (
+                    <a
+                      href={
+                        buildExpiringCashBankWhatsAppNudge({
+                          user: selectedUser,
+                          expiringIqd: selectedClub.wallet.expiringWithin7DaysIqd,
+                          daysLeft: selectedClub.wallet.soonest7DayExpiryDays ?? 7,
+                          lang: nudgeLang,
+                        }).whatsappUrl
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#15803D] px-3 text-[11px] font-bold text-white hover:bg-[#116430]"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {copy.sendWhatsappNudge} (
+                        {formatIqd(selectedClub.wallet.expiringWithin7DaysIqd, language)})
+                      </span>
+                    </a>
+                  )}
+                </div>
+              )}
 
               {/* Contact & Location Details */}
               <div className="space-y-2 rounded-xl border border-[#E5E7E4] bg-[#FAFBF9] p-4 text-xs">

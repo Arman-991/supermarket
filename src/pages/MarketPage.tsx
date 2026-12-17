@@ -4,6 +4,7 @@ import type {
   AsyncStatus,
   Banner,
   Category,
+  ClubSettingsConfig,
   Language,
   OrderRecord,
   Product,
@@ -29,6 +30,12 @@ interface MarketPageProps {
   favoriteIds: string[];
   profile?: UserProfile | null;
   rewardRules?: RewardRulesConfig;
+  clubConfig?: ClubSettingsConfig;
+  cartSubtotalIqd?: number;
+  pendingUpgradeTier?: 'gold' | 'platinum' | null;
+  onAttachUpgradeToCart?: (tier: 'gold' | 'platinum') => void;
+  onClearPendingUpgrade?: () => void;
+  onStartOnboarding?: () => void;
   streak?: StreakRecord | null;
   activeZone?: ZoneConfig | null;
   selectedCategory: Category | null;
@@ -75,6 +82,12 @@ export function MarketPage({
   orders,
   profile,
   rewardRules,
+  clubConfig,
+  cartSubtotalIqd,
+  pendingUpgradeTier,
+  onAttachUpgradeToCart,
+  onClearPendingUpgrade,
+  onStartOnboarding,
   streak,
   activeZone,
   selectedCategory,
@@ -130,6 +143,12 @@ export function MarketPage({
       orders={orders}
       profile={profile}
       rewardRules={rewardRules}
+      clubConfig={clubConfig}
+      cartSubtotalIqd={cartSubtotalIqd}
+      pendingUpgradeTier={pendingUpgradeTier}
+      onAttachUpgradeToCart={onAttachUpgradeToCart}
+      onClearPendingUpgrade={onClearPendingUpgrade}
+      onStartOnboarding={onStartOnboarding}
       streak={streak}
       activeZone={activeZone}
       selectedSection={selectedSection}

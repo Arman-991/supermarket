@@ -1,7 +1,9 @@
+import { Briefcase } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import { getDeliveryHoursByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { Language, StoreSettings } from '../types/grocery';
+import { navigateAppRoute } from '../utils/secretAdminUnlock';
 import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -26,6 +28,12 @@ export function Footer({ t, language, settings }: FooterProps) {
   const rawLogo = settings.logoUrl?.trim();
   const brandLogo =
     rawLogo && !rawLogo.includes('snap-logo') ? rawLogo : APP_CONFIG.logoUrl;
+  const partnerPortalLabel =
+    language === 'ku'
+      ? 'پۆرتاڵی هاوبەشەکان'
+      : language === 'ar'
+        ? 'بوابة الشركاء'
+        : 'Partner Portal';
 
   return (
     <footer className="mt-10 w-full border-t border-gray-200/80 bg-white py-6 sm:py-8">
@@ -52,7 +60,16 @@ export function Footer({ t, language, settings }: FooterProps) {
             </p>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              data-testid="footer-partner-portal-link"
+              onClick={() => navigateAppRoute('/investor')}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gray-200 bg-[#F8FAFC] px-3.5 text-xs font-bold text-[#15803D] transition hover:border-[#15803D]/40 hover:bg-[#F0FDF4]"
+            >
+              <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{partnerPortalLabel}</span>
+            </button>
             <PWAInstallButton t={t} />
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   clearPortalSession,
   establishPortalSession,
 } from '../services/firestoreService';
+import { loginPartnerWithPasscode } from '../services/partnerFirestoreService';
 import { normalizeDriverPin } from './driverMetrics';
 import {
   DEFAULT_OWNER_USERNAME,
@@ -44,7 +45,7 @@ export {
   type StoredWarehouseSessionPayload,
 };
 
-export type UnifiedRole = 'owner' | 'warehouse' | 'driver';
+export type UnifiedRole = 'owner' | 'warehouse' | 'driver' | 'partner';
 
 export type UnifiedLoginResult =
   | {
@@ -265,6 +266,26 @@ export async function loginUnifiedUser(
         } catch {
           // Try next normalized candidate
         }
+      }
+    } catch {
+      // Fall through to invalid credentials
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. INVESTOR / FBA MERCHANT PARTNER CHECK (`partners/{id}` + `partnerSecrets/{id}`)
+  // -------------------------------------------------------------------------
+  if (rawUser.length >= 2 && rawSecret.length >= 4) {
+    try {
+      const partnerRes = await loginPartnerWithPasscode(rawUser, rawSecret);
+      if (partnerRes.ok) {
+        clearOwnerAuthSessionStorage();
+        return {
+          ok: true,
+          role: 'partner',
+          redirectPath: '/investor',
+          displayName: partnerRes.partner.name,
+        };
       }
     } catch {
       // Fall through to invalid credentials

@@ -87,6 +87,14 @@ import {
 } from '../../utils/supermarketLogic';
 import { mergeBrandingSettings } from '../../utils/storefrontCatalogLogic';
 import { saveCachedBrandingSettings } from '../../services/firestoreService';
+import { syncOrderPartnerInventory } from '../../services/partnerFirestoreService';
+import { normalizeMembershipTier } from '../../utils/clubEngine';
+import {
+  sanitizeWalletEntriesFromFirestore,
+  settleOrderClubRewardsOnDelivery,
+} from '../../services/clubFirestoreService';
+import { settleReferralRewardOnOrderStatusChange } from '../../services/viralFirestoreService';
+import { trackFunnelEvent } from '../../services/funnelService';
 
 function tsToMs(val: unknown): number {
   if (!val) return Date.now();
@@ -262,10 +270,76 @@ function mapOrder(snap: QueryDocumentSnapshot<DocumentData>): OrderRecord {
     ...(typeof d.walletUsed === 'number' ? { walletUsed: Math.max(0, Math.round(d.walletUsed)) } : {}),
     ...(typeof d.cashbackEarned === 'number' ? { cashbackEarned: Math.max(0, Math.round(d.cashbackEarned)) } : {}),
     ...(typeof d.codTotal === 'number' ? { codTotal: Math.max(0, Math.round(d.codTotal)) } : {}),
+    ...(d.paymentMethod === 'flex_70_30' || d.paymentMethod === 'cod'
+      ? { paymentMethod: d.paymentMethod }
+      : {}),
+    ...(typeof d.flexEligibleSubtotalIqd === 'number'
+      ? { flexEligibleSubtotalIqd: Math.max(0, Math.round(d.flexEligibleSubtotalIqd)) }
+      : {}),
+    ...(typeof d.flexExcludedSubtotalIqd === 'number'
+      ? { flexExcludedSubtotalIqd: Math.max(0, Math.round(d.flexExcludedSubtotalIqd)) }
+      : {}),
+    ...(typeof d.flexUpfront70Iqd === 'number'
+      ? { flexUpfront70Iqd: Math.max(0, Math.round(d.flexUpfront70Iqd)) }
+      : {}),
+    ...(typeof d.flexDeferred30Iqd === 'number'
+      ? { flexDeferred30Iqd: Math.max(0, Math.round(d.flexDeferred30Iqd)) }
+      : {}),
+    ...(typeof d.flexSettlePreviousAmountIqd === 'number'
+      ? { flexSettlePreviousAmountIqd: Math.max(0, Math.round(d.flexSettlePreviousAmountIqd)) }
+      : {}),
+    ...(typeof d.flexCollectNowIqd === 'number'
+      ? { flexCollectNowIqd: Math.max(0, Math.round(d.flexCollectNowIqd)) }
+      : {}),
+    ...(typeof d.flexLedgerSynced === 'boolean' ? { flexLedgerSynced: d.flexLedgerSynced } : {}),
+    ...(typeof d.flexUpfrontCollectedIqd === 'number'
+      ? { flexUpfrontCollectedIqd: Math.max(0, Math.round(d.flexUpfrontCollectedIqd)) }
+      : {}),
     ...(typeof d.grossMarginIqd === 'number' ? { grossMarginIqd: Math.max(0, Math.round(d.grossMarginIqd)) } : {}),
+    ...(d.membershipTierAtOrder === 'silver' ||
+    d.membershipTierAtOrder === 'gold' ||
+    d.membershipTierAtOrder === 'platinum'
+      ? { membershipTierAtOrder: d.membershipTierAtOrder }
+      : {}),
+    ...(d.membershipFeeUpgradeTier === 'gold' || d.membershipFeeUpgradeTier === 'platinum'
+      ? { membershipFeeUpgradeTier: d.membershipFeeUpgradeTier }
+      : {}),
+    ...(typeof d.membershipFeeIqd === 'number' ? { membershipFeeIqd: Math.max(0, Math.round(d.membershipFeeIqd)) } : {}),
+    ...(typeof d.clubDiscountIqd === 'number' ? { clubDiscountIqd: Math.max(0, Math.round(d.clubDiscountIqd)) } : {}),
+    ...(typeof d.clubDeliveryFeeSavedIqd === 'number'
+      ? { clubDeliveryFeeSavedIqd: Math.max(0, Math.round(d.clubDeliveryFeeSavedIqd)) }
+      : {}),
+    ...(typeof d.clubTotalSavingsIqd === 'number'
+      ? { clubTotalSavingsIqd: Math.max(0, Math.round(d.clubTotalSavingsIqd)) }
+      : {}),
+    ...(typeof d.warehousePriorityPick === 'boolean' ? { warehousePriorityPick: d.warehousePriorityPick } : {}),
+    ...(typeof d.warehouseMysteryGift === 'boolean' ? { warehouseMysteryGift: d.warehouseMysteryGift } : {}),
+    ...(typeof d.salaryWeekBonusEligible === 'boolean'
+      ? { salaryWeekBonusEligible: d.salaryWeekBonusEligible }
+      : {}),
+    ...(typeof d.clubRewardsSettled === 'boolean' ? { clubRewardsSettled: d.clubRewardsSettled } : {}),
+    ...(typeof d.promoCode === 'string' && d.promoCode.trim() ? { promoCode: d.promoCode.trim() } : {}),
+    ...(d.promoCodeType === 'referral' || d.promoCodeType === 'campaign'
+      ? { promoCodeType: d.promoCodeType }
+      : {}),
+    ...(typeof d.promoDiscountIqd === 'number'
+      ? { promoDiscountIqd: Math.max(0, Math.round(d.promoDiscountIqd)) }
+      : {}),
+    ...(typeof d.referrerUid === 'string' && d.referrerUid.trim()
+      ? { referrerUid: d.referrerUid.trim() }
+      : {}),
+    ...(typeof d.referralRewardSettled === 'boolean'
+      ? { referralRewardSettled: d.referralRewardSettled }
+      : {}),
+    ...(typeof d.hasDaily250Deal === 'boolean' ? { hasDaily250Deal: d.hasDaily250Deal } : {}),
+    ...(typeof d.daily250DealProductId === 'string' && d.daily250DealProductId.trim()
+      ? { daily250DealProductId: d.daily250DealProductId.trim() }
+      : {}),
     ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
     ...(typeof d.customerStatsSynced === 'boolean' ? { customerStatsSynced: d.customerStatsSynced } : {}),
+    ...(typeof d.partnerInventorySynced === 'boolean' ? { partnerInventorySynced: d.partnerInventorySynced } : {}),
+    ...(typeof d.partnerInventoryRestored === 'boolean' ? { partnerInventoryRestored: d.partnerInventoryRestored } : {}),
     ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
     ...(typeof d.driverPhone === 'string' && d.driverPhone.trim() ? { driverPhone: d.driverPhone } : {}),
     ...(d.location && typeof d.location.lat === 'number' && typeof d.location.lng === 'number'
@@ -473,10 +547,56 @@ function mapProduct(snap: QueryDocumentSnapshot<DocumentData>): Product {
     ...(typeof d.stock === 'number' && Number.isFinite(d.stock) ? { stock: Math.max(0, Math.floor(d.stock)) } : {}),
     ...(typeof d.costPrice === 'number' && Number.isFinite(d.costPrice) ? { costPrice: Math.max(0, d.costPrice) } : {}),
     ...(typeof d.referencePrice === 'number' && Number.isFinite(d.referencePrice) ? { referencePrice: Math.max(0, d.referencePrice) } : {}),
+    ...(typeof d.otherShopPrice === 'number' && Number.isFinite(d.otherShopPrice) ? { otherShopPrice: Math.max(0, d.otherShopPrice) } : {}),
     ...(typeof d.verifiedAt === 'string' && d.verifiedAt.trim() ? { verifiedAt: d.verifiedAt.trim().slice(0, 40) } : {}),
     ...(typeof d.cashbackBoostIqd === 'number' && Number.isFinite(d.cashbackBoostIqd) ? { cashbackBoostIqd: Math.max(0, Math.round(d.cashbackBoostIqd)) } : {}),
     ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId.trim().slice(0, 40) } : {}),
     ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId.trim().slice(0, 40) } : {}),
+    ...(d.ownerType === 'suppermart' || d.ownerType === 'fba_merchant' || d.ownerType === 'investor_lot'
+      ? { ownerType: d.ownerType }
+      : {}),
+    ...(typeof d.partnerId === 'string' && d.partnerId.trim()
+      ? { partnerId: d.partnerId.trim().slice(0, 80) }
+      : d.partnerId === null
+        ? { partnerId: null }
+        : {}),
+    ...(typeof d.isPerishable === 'boolean' ? { isPerishable: d.isPerishable } : {}),
+    ...(typeof d.shelfSlot === 'string' && d.shelfSlot.trim()
+      ? { shelfSlot: d.shelfSlot.trim().slice(0, 40) }
+      : {}),
+    ...(typeof d.qtyOnShelf === 'number' && Number.isFinite(d.qtyOnShelf)
+      ? { qtyOnShelf: Math.max(0, Math.floor(d.qtyOnShelf)) }
+      : {}),
+    ...(typeof d.qtyInitial === 'number' && Number.isFinite(d.qtyInitial)
+      ? { qtyInitial: Math.max(0, Math.floor(d.qtyInitial)) }
+      : {}),
+    ...(typeof d.wholesaleCost === 'number' && Number.isFinite(d.wholesaleCost)
+      ? { wholesaleCost: Math.max(0, Math.round(d.wholesaleCost)) }
+      : {}),
+    ...(typeof d.sellingPrice === 'number' && Number.isFinite(d.sellingPrice)
+      ? { sellingPrice: Math.max(0, Math.round(d.sellingPrice)) }
+      : {}),
+    ...(typeof d.shelfRentMonthlyUsd === 'number' && Number.isFinite(d.shelfRentMonthlyUsd)
+      ? { shelfRentMonthlyUsd: Math.max(0, Number(d.shelfRentMonthlyUsd)) }
+      : {}),
+    ...(typeof d.commissionPct === 'number' && Number.isFinite(d.commissionPct)
+      ? { commissionPct: Math.max(0, Math.min(100, Number(d.commissionPct))) }
+      : {}),
+    ...(typeof d.profitSharePct === 'number' && Number.isFinite(d.profitSharePct)
+      ? { profitSharePct: Math.max(0, Math.min(100, Number(d.profitSharePct))) }
+      : {}),
+    ...(typeof d.receivedDate === 'string' && d.receivedDate.trim()
+      ? { receivedDate: d.receivedDate.trim().slice(0, 40) }
+      : {}),
+    ...(typeof d.expiryDate === 'string' && d.expiryDate.trim()
+      ? { expiryDate: d.expiryDate.trim().slice(0, 40) }
+      : d.expiryDate === null
+        ? { expiryDate: null }
+        : {}),
+    bnplEligible: d.bnplEligible !== false,
+    ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
+    ...(typeof d.vipWholesaleBundle === 'boolean' ? { vipWholesaleBundle: d.vipWholesaleBundle } : {}),
+    ...(typeof d.isDaily250Deal === 'boolean' ? { isDaily250Deal: d.isDaily250Deal } : {}),
     createdAt: d.createdAt ? tsToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? tsToMs(d.updatedAt) : null,
   };
@@ -530,9 +650,51 @@ export async function updateOrderStatusAdmin(
       await clearCustomerCartOnOrderProgress(actor, order);
     }
 
-    // Automatically sync customer lifetime totals once when order becomes Delivered
+    // Automatically sync customer lifetime totals & SupperMart Club rewards once when order becomes Delivered
     if (nextStatus === 'Delivered' && order.userId) {
       await syncCustomerDeliveredStatsAdmin(actor, order);
+      await settleOrderClubRewardsOnDelivery({ order }).catch((err) => {
+        console.warn('Club rewards delivery sync deferred:', err);
+      });
+    }
+
+    // Atomic partner shelf inventory decrement on confirmation/ready; restore on cancel/fake
+    if (nextStatus === 'Confirmed' || nextStatus === 'Ready for Pickup') {
+      await syncOrderPartnerInventory(order, 'decrement').catch((err) => {
+        console.warn('Partner shelf decrement deferred:', err);
+      });
+    } else if (nextStatus === 'Cancelled' || nextStatus === 'Fake') {
+      await syncOrderPartnerInventory(order, 'restore').catch((err) => {
+        console.warn('Partner shelf restore deferred:', err);
+      });
+    }
+
+    // Settle or cancel two-sided referral 3,000 IQD reward strictly on Delivered / Cancelled / Fake
+    if (
+      nextStatus === 'Delivered' ||
+      nextStatus === 'Cancelled' ||
+      nextStatus === 'Fake'
+    ) {
+      await settleReferralRewardOnOrderStatusChange({
+        order,
+        nextStatus,
+      }).catch((err) => {
+        console.warn('Referral reward settlement deferred:', err);
+      });
+    }
+
+    if (nextStatus === 'Delivered') {
+      void trackFunnelEvent('order_delivered_paid', {
+        uid: order.userId || null,
+        orderId: order.id,
+        valueIqd: order.grandTotal,
+      });
+    } else if (nextStatus === 'Cancelled' || nextStatus === 'Fake') {
+      void trackFunnelEvent('order_cancelled', {
+        uid: order.userId || null,
+        orderId: order.id,
+        valueIqd: order.grandTotal,
+      });
     }
 
     await logAdminAction(
@@ -794,6 +956,9 @@ function buildProductWritePayload(product: Product, includeCreatedAt: boolean) {
   if (typeof product.referencePrice === 'number' && Number.isFinite(product.referencePrice)) {
     base.referencePrice = Math.max(0, Math.round(product.referencePrice));
   }
+  if (typeof product.otherShopPrice === 'number' && Number.isFinite(product.otherShopPrice)) {
+    base.otherShopPrice = Math.max(0, Math.round(product.otherShopPrice));
+  }
   if (typeof product.verifiedAt === 'string' && product.verifiedAt.trim()) {
     base.verifiedAt = product.verifiedAt.trim().slice(0, 40);
   }
@@ -806,6 +971,66 @@ function buildProductWritePayload(product: Product, includeCreatedAt: boolean) {
   if (typeof product.zoneId === 'string' && product.zoneId.trim()) {
     base.zoneId = product.zoneId.trim().slice(0, 40);
   }
+  const isPerishable = Boolean(product.isPerishable);
+  const rawOwnerType =
+    product.ownerType === 'fba_merchant' || product.ownerType === 'investor_lot'
+      ? product.ownerType
+      : 'suppermart';
+  const safeOwnerType = isPerishable ? 'suppermart' : rawOwnerType;
+  base.isPerishable = isPerishable;
+  base.ownerType = safeOwnerType;
+  base.partnerId =
+    safeOwnerType === 'suppermart'
+      ? null
+      : typeof product.partnerId === 'string' && product.partnerId.trim()
+        ? product.partnerId.trim().slice(0, 80)
+        : null;
+  if (typeof product.shelfSlot === 'string' && product.shelfSlot.trim()) {
+    base.shelfSlot = product.shelfSlot.trim().slice(0, 40);
+  }
+  if (typeof product.qtyOnShelf === 'number' && Number.isFinite(product.qtyOnShelf)) {
+    base.qtyOnShelf = Math.max(0, Math.floor(product.qtyOnShelf));
+  }
+  if (typeof product.qtyInitial === 'number' && Number.isFinite(product.qtyInitial)) {
+    base.qtyInitial = Math.max(0, Math.floor(product.qtyInitial));
+  }
+  if (typeof product.wholesaleCost === 'number' && Number.isFinite(product.wholesaleCost)) {
+    base.wholesaleCost = Math.max(0, Math.round(product.wholesaleCost));
+  }
+  if (typeof product.sellingPrice === 'number' && Number.isFinite(product.sellingPrice)) {
+    base.sellingPrice = Math.max(0, Math.round(product.sellingPrice));
+  }
+  if (
+    typeof product.shelfRentMonthlyUsd === 'number' &&
+    Number.isFinite(product.shelfRentMonthlyUsd)
+  ) {
+    base.shelfRentMonthlyUsd = Math.max(0, Number(product.shelfRentMonthlyUsd));
+  }
+  if (typeof product.commissionPct === 'number' && Number.isFinite(product.commissionPct)) {
+    base.commissionPct = Math.max(0, Math.min(100, Number(product.commissionPct)));
+  }
+  if (typeof product.profitSharePct === 'number' && Number.isFinite(product.profitSharePct)) {
+    base.profitSharePct = Math.max(0, Math.min(100, Number(product.profitSharePct)));
+  }
+  if (typeof product.receivedDate === 'string' && product.receivedDate.trim()) {
+    base.receivedDate = product.receivedDate.trim().slice(0, 40);
+  }
+  if (typeof product.expiryDate === 'string' && product.expiryDate.trim()) {
+    base.expiryDate = product.expiryDate.trim().slice(0, 40);
+  } else if (product.expiryDate === null) {
+    base.expiryDate = null;
+  }
+  base.bnplEligible = product.bnplEligible !== false;
+  if (typeof product.highMargin === 'boolean') {
+    base.highMargin = product.highMargin;
+  }
+  if (typeof product.vipWholesaleBundle === 'boolean') {
+    base.vipWholesaleBundle = product.vipWholesaleBundle;
+  }
+  if (typeof product.isDaily250Deal === 'boolean') {
+    base.isDaily250Deal = product.isDaily250Deal;
+  }
+
   const resolvedCode = resolveProductItemCode(product).slice(0, 40);
   base.itemCode = resolvedCode;
 
@@ -1009,6 +1234,7 @@ export async function fetchAllCategoriesAdmin(): Promise<Category[]> {
           sortOrder: Number(d.sortOrder || 0),
           isActive: Boolean(d.isActive),
           departmentId: resolveDepartmentId(d.departmentId),
+          ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
         };
       })
       .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -1032,6 +1258,9 @@ function buildCategoryPayload(category: Category, sortOrderOverride?: number) {
     isActive: Boolean(category.isActive),
     departmentId: resolveDepartmentId(category.departmentId),
   };
+  if (typeof category.highMargin === 'boolean') {
+    payload.highMargin = category.highMargin;
+  }
   if (typeof category.imageUrl === 'string') {
     payload.imageUrl = category.imageUrl.trim().slice(0, 90000);
   }
@@ -1486,6 +1715,57 @@ export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
             : null,
         pushPlatform:
           typeof d.pushPlatform === 'string' ? d.pushPlatform : undefined,
+        whatsappVerified: Boolean(d.whatsappVerified),
+        isVerified: Boolean(d.isVerified ?? d.whatsappVerified),
+        completedPaidOrders:
+          typeof d.completedPaidOrders === 'number' && Number.isFinite(d.completedPaidOrders)
+            ? Math.max(0, Math.round(d.completedPaidOrders))
+            : typeof d.totalOrders === 'number' && Number.isFinite(d.totalOrders)
+              ? Math.max(0, Math.round(d.totalOrders))
+              : 0,
+        membershipTier: normalizeMembershipTier(d.membershipTier),
+        membershipExpiry:
+          typeof d.membershipExpiry === 'string' && d.membershipExpiry.trim()
+            ? d.membershipExpiry.trim()
+            : null,
+        monthlySpendIqd:
+          typeof d.monthlySpendIqd === 'number' && Number.isFinite(d.monthlySpendIqd)
+            ? Math.max(0, Math.round(d.monthlySpendIqd))
+            : 0,
+        ...(typeof d.monthlySpendKey === 'string' && d.monthlySpendKey.trim()
+          ? { monthlySpendKey: d.monthlySpendKey.trim() }
+          : {}),
+        cumulativeSpendIqd:
+          typeof d.cumulativeSpendIqd === 'number' && Number.isFinite(d.cumulativeSpendIqd)
+            ? Math.max(0, Math.round(d.cumulativeSpendIqd))
+            : typeof d.totalSpentIqd === 'number' && Number.isFinite(d.totalSpentIqd)
+              ? Math.max(0, Math.round(d.totalSpentIqd))
+              : 0,
+        isFoundingMember: Boolean(d.isFoundingMember),
+        platinumMysteryGiftMonth:
+          typeof d.platinumMysteryGiftMonth === 'string' && d.platinumMysteryGiftMonth.trim()
+            ? d.platinumMysteryGiftMonth.trim()
+            : null,
+        walletEntries: sanitizeWalletEntriesFromFirestore(d.walletEntries),
+        ...(typeof d.flexEligible === 'boolean' ? { flexEligible: d.flexEligible } : {}),
+        ...(typeof d.flexCreditLimit === 'number' && Number.isFinite(d.flexCreditLimit)
+          ? { flexCreditLimit: Math.max(0, Math.round(d.flexCreditLimit)) }
+          : {}),
+        flexBalanceOwed:
+          typeof d.flexBalanceOwed === 'number' && Number.isFinite(d.flexBalanceOwed)
+            ? Math.max(0, Math.round(d.flexBalanceOwed))
+            : 0,
+        flexDueDate:
+          typeof d.flexDueDate === 'string' && d.flexDueDate.trim() ? d.flexDueDate.trim() : null,
+        flexOnTimeRepayments:
+          typeof d.flexOnTimeRepayments === 'number' && Number.isFinite(d.flexOnTimeRepayments)
+            ? Math.max(0, Math.floor(d.flexOnTimeRepayments))
+            : 0,
+        flexLateRepayments:
+          typeof d.flexLateRepayments === 'number' && Number.isFinite(d.flexLateRepayments)
+            ? Math.max(0, Math.floor(d.flexLateRepayments))
+            : 0,
+        flexOverdue: Boolean(d.flexOverdue),
         createdAt: d.createdAt ? tsToMs(d.createdAt) : null,
         updatedAt: d.updatedAt ? tsToMs(d.updatedAt) : null,
       };

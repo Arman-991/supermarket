@@ -66,11 +66,17 @@ const LEGACY_SUBSCRIPTION_ID_STORAGE_KEY = 'snap_market_onesignal_sub_id_v1';
 
 const ALLOWED_DEPARTMENTS = new Set<OrderDepartmentId>([
   'grocery',
-  'food-restaurants',
-  'clothes',
+  'pharmacy',
+  'flowers-gifts',
   'cosmetics',
   'home',
+  'food-restaurants',
+  'sweets-nuts',
+  'clothes',
+  'baby-toys',
+  'pet-shop',
   'electronics',
+  'mobile-cards',
   'mixed',
 ]);
 

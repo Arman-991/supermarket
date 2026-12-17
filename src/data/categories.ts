@@ -105,6 +105,23 @@ export const ALL_19_CATEGORIES: StorefrontCategoryDef[] = [
     ],
   },
   {
+    id: 'water-gas',
+    nameKu: 'ئاو و غاز',
+    nameAr: 'المياه والغاز',
+    nameEn: 'Water & Gas',
+    icon: '/categories/beverages.png',
+    imageUrl: '/categories/beverages.png',
+    bgColor: 'bg-[#E0F2FE]',
+    legacyCategoryIds: ['water_gas', 'water', 'gas'],
+    sortOrder: 5.5,
+    isActive: true,
+    departmentId: 'grocery',
+    subcategories: [
+      { id: 'drinking_water', nameKu: 'ئاوی خواردنەوە و گاڵۆن', nameAr: 'مياه الشرب والغالون', nameEn: 'Drinking Water & Gallons' },
+      { id: 'cooking_gas', nameKu: 'بۆتڵی غازی ماڵان', nameAr: 'أسطوانات الغاز المنزلي', nameEn: 'Cooking Gas Cylinders' },
+    ],
+  },
+  {
     id: 'snacks',
     nameKu: 'سووکە ژەم و تنقلات',
     nameAr: 'التسالي والوجبات الخفيفة',

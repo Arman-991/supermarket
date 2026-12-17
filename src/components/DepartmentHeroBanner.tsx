@@ -69,6 +69,42 @@ const HERO_THEME: Record<
     overlayGradient: 'from-[#020617]/92 via-[#0F172A]/78 to-[#1E3A8A]/65',
     accentRing: 'focus-within:ring-blue-500/30 focus-within:border-blue-500',
   },
+  pharmacy: {
+    bgImage: '/backgrounds/bg-grocery.webp',
+    fallbackGradient: 'from-[#0D9488] via-[#0F766E] to-[#115E59]',
+    overlayGradient: 'from-[#115E59]/90 via-[#0D9488]/75 to-[#0F766E]/60',
+    accentRing: 'focus-within:ring-teal-500/30 focus-within:border-teal-500',
+  },
+  'flowers-gifts': {
+    bgImage: '/backgrounds/bg-cosmetics.webp',
+    fallbackGradient: 'from-[#BE123C] via-[#9F1239] to-[#881337]',
+    overlayGradient: 'from-[#881337]/90 via-[#BE123C]/75 to-[#9F1239]/60',
+    accentRing: 'focus-within:ring-rose-500/30 focus-within:border-rose-500',
+  },
+  'sweets-nuts': {
+    bgImage: '/backgrounds/bg-food.webp',
+    fallbackGradient: 'from-[#B45309] via-[#92400E] to-[#78350F]',
+    overlayGradient: 'from-[#78350F]/90 via-[#B45309]/75 to-[#92400E]/60',
+    accentRing: 'focus-within:ring-amber-500/30 focus-within:border-amber-500',
+  },
+  'baby-toys': {
+    bgImage: '/backgrounds/bg-grocery.webp',
+    fallbackGradient: 'from-[#0284C7] via-[#0369A1] to-[#075985]',
+    overlayGradient: 'from-[#075985]/90 via-[#0284C7]/75 to-[#0369A1]/60',
+    accentRing: 'focus-within:ring-sky-500/30 focus-within:border-sky-500',
+  },
+  'pet-shop': {
+    bgImage: '/backgrounds/bg-grocery.webp',
+    fallbackGradient: 'from-[#15803D] via-[#166534] to-[#14532D]',
+    overlayGradient: 'from-[#14532D]/90 via-[#15803D]/75 to-[#166534]/60',
+    accentRing: 'focus-within:ring-emerald-500/30 focus-within:border-emerald-500',
+  },
+  'mobile-cards': {
+    bgImage: '/backgrounds/bg-electronics.webp',
+    fallbackGradient: 'from-[#1D4ED8] via-[#1E40AF] to-[#1E3A8A]',
+    overlayGradient: 'from-[#1E3A8A]/90 via-[#1D4ED8]/75 to-[#1E40AF]/60',
+    accentRing: 'focus-within:ring-blue-500/30 focus-within:border-blue-500',
+  },
 };
 
 const PASTEL_TILE_PALETTE = [

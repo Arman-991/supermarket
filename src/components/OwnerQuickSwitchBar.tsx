@@ -1,4 +1,4 @@
-import { Bike, LogOut, Package, ShieldCheck, Store } from 'lucide-react';
+import { Bike, Briefcase, LogOut, Package, ShieldCheck, Store } from 'lucide-react';
 import { useLanguage } from '../hooks/useLanguage';
 import {
   navigateAppRoute,
@@ -16,6 +16,7 @@ const BAR_COPY = {
     admin: 'ئادمین',
     warehouse: 'کۆگا',
     driver: 'شۆفێر',
+    investor: 'هاوبەشەکان',
     shop: 'فرۆشگا',
     signOutAria: 'دەرچوونی خاوەن کار',
   },
@@ -23,6 +24,7 @@ const BAR_COPY = {
     admin: 'الإدارة',
     warehouse: 'المخزن',
     driver: 'السائق',
+    investor: 'الشركاء',
     shop: 'المتجر',
     signOutAria: 'تسجيل خروج المالك',
   },
@@ -30,6 +32,7 @@ const BAR_COPY = {
     admin: 'Admin',
     warehouse: 'Warehouse',
     driver: 'Driver',
+    investor: 'Partners',
     shop: 'Shop',
     signOutAria: 'Sign out Owner Quick-Switch',
   },
@@ -52,6 +55,7 @@ export function OwnerQuickSwitchBar({
     { path: '/admin', label: copy.admin, Icon: ShieldCheck, testId: 'owner-switch-admin' },
     { path: '/warehouse', label: copy.warehouse, Icon: Package, testId: 'owner-switch-warehouse' },
     { path: '/driver', label: copy.driver, Icon: Bike, testId: 'owner-switch-driver' },
+    { path: '/investor', label: copy.investor, Icon: Briefcase, testId: 'owner-switch-investor' },
     { path: '/', label: copy.shop, Icon: Store, testId: 'owner-switch-shop' },
   ];
 

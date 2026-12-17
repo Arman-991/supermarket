@@ -1,6 +1,15 @@
-import { ArrowUpRight, Clock, ShieldCheck, Wallet } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
 import { formatIqd } from '../i18n/format';
-import type { Language } from '../types/grocery';
+import type { CashBankEntrySource, Language, WalletLedgerEntry } from '../types/grocery';
+import { getActiveWalletSummary } from '../utils/clubEngine';
 
 interface SavingsWalletCardProps {
   language: Language;
@@ -8,9 +17,40 @@ interface SavingsWalletCardProps {
   walletBalanceIqd: number;
   pendingCashbackIqd: number;
   walletExpiresAtMs?: number | null;
+  walletEntries?: WalletLedgerEntry[];
   onUseOnNextOrder?: () => void;
   compact?: boolean;
 }
+
+const SOURCE_LABELS: Record<Language, Record<CashBankEntrySource, string>> = {
+  en: {
+    cashback: 'Order Cashback (180d)',
+    signup: 'Founding / Signup Bonus (30d)',
+    referral: 'Referral Bonus (30d)',
+    story: 'Story Promo (30d)',
+    bnpl_bonus: 'Flex On-Time Bonus (30d)',
+    salary_bonus: 'Salary-Week Bonus (30d)',
+    admin: 'SupperMart Credit',
+  },
+  ku: {
+    cashback: 'کاشباکی داواکاری (١٨٠ ڕۆژ)',
+    signup: 'بۆنەسی بەشداربوون (٣٠ ڕۆژ)',
+    referral: 'بۆنەسی بانگهێشت (٣٠ ڕۆژ)',
+    story: 'بۆنەسی ستۆری (٣٠ ڕۆژ)',
+    bnpl_bonus: 'بۆنەسی فلێکس (٣٠ ڕۆژ)',
+    salary_bonus: 'بۆنەسی حەفتەی مووچە (٣٠ ڕۆژ)',
+    admin: 'باڵانسی سۆپەرمارت',
+  },
+  ar: {
+    cashback: 'كاش باك الطلبات (180 يوماً)',
+    signup: 'مكافأة التسجيل (30 يوماً)',
+    referral: 'مكافأة الإحالة (30 يوماً)',
+    story: 'مكافأة الستوري (30 يوماً)',
+    bnpl_bonus: 'مكافأة فليكس بالموعد (30 يوماً)',
+    salary_bonus: 'مكافأة أسبوع الراتب (30 يوماً)',
+    admin: 'رصيد سوبـرمارت',
+  },
+};
 
 const COPY = {
   ku: {
@@ -18,30 +58,36 @@ const COPY = {
     savedMonth: 'پاشەکەوتی ئەم مانگە',
     available: 'بانکی کاش ئامادەیە',
     pending: 'لە چاوەڕوانی گەیشتن',
-    expiresIn: 'ماوەی بەسەرچوون:',
+    expiresIn: 'کۆنترین بۆنەس:',
     days: 'ڕۆژ',
     cta: 'بەکارهێنان لە داواکاری داهاتوو',
-    hint: 'تا ٢٠٪ لە کۆی داواکارییەکەت بە بانکی کاش بدە (کەمترین ١٠٬٠٠٠ د.ع)',
+    hint: 'کۆنترین بۆنەس یەکەم جار بەکاردەهێنرێت (FIFO)',
+    ledgerToggle: 'وردەکاری FIFO ({count})',
+    leftShort: '{days} ڕۆژ ماوە',
   },
   ar: {
     title: 'كاش بنك والتوفير الشهري',
     savedMonth: 'وفّرت هذا الشهر',
     available: 'رصيد كاش بنك المتاح',
     pending: 'قيد التوصيل',
-    expiresIn: 'ينتهي خلال:',
+    expiresIn: 'أقرب انتهاء:',
     days: 'يوم',
     cta: 'استخدمه في طلبك القادم',
-    hint: 'ادفع حتى 20% من طلبك برصيد كاش بنك (الحد الأدنى 10,000 د.ع)',
+    hint: 'يُخصم الأقدم انتهاءً أولاً تلقائياً (FIFO)',
+    ledgerToggle: 'سجل الصلاحية ({count})',
+    leftShort: 'متبقي {days} يوم',
   },
   en: {
     title: 'Cash Bank & Savings',
     savedMonth: 'Saved this month',
     available: 'Cash Bank Available',
     pending: 'Pending delivery',
-    expiresIn: 'Expires in:',
+    expiresIn: 'Oldest expires in:',
     days: 'days',
     cta: 'Use on Next Order',
-    hint: 'Redeem up to 20% on orders ≥ 10,000 IQD',
+    hint: 'Soonest-expiring credits are spent first automatically (FIFO)',
+    ledgerToggle: 'FIFO Breakdown ({count})',
+    leftShort: '{days}d left',
   },
 } as const;
 
@@ -51,14 +97,35 @@ export function SavingsWalletCard({
   walletBalanceIqd,
   pendingCashbackIqd,
   walletExpiresAtMs,
+  walletEntries,
   onUseOnNextOrder,
   compact = false,
 }: SavingsWalletCardProps) {
   const c = COPY[language] ?? COPY.ku;
+  const sourceLabels = SOURCE_LABELS[language] ?? SOURCE_LABELS.en;
+  const [showLedger, setShowLedger] = useState(false);
+
+  const fifoSummary = useMemo(() => {
+    if (Array.isArray(walletEntries) && walletEntries.length > 0) {
+      return getActiveWalletSummary({
+        walletEntries,
+        walletBalance: walletBalanceIqd,
+        walletExpiresAtMs,
+      });
+    }
+    return null;
+  }, [walletEntries, walletBalanceIqd, walletExpiresAtMs]);
+
+  const displayedBalance =
+    fifoSummary !== null ? fifoSummary.availableBalanceIqd : walletBalanceIqd;
+
   const daysLeft =
-    walletExpiresAtMs && walletBalanceIqd > 0
+    fifoSummary?.oldestExpiresInDays ??
+    (walletExpiresAtMs && displayedBalance > 0
       ? Math.max(1, Math.ceil((walletExpiresAtMs - Date.now()) / (24 * 60 * 60 * 1000)))
-      : null;
+      : null);
+
+  const isExpiringSoon = daysLeft !== null && daysLeft <= 7;
 
   return (
     <section
@@ -77,8 +144,14 @@ export function SavingsWalletCard({
           </h2>
         </div>
 
-        {daysLeft !== null && (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-emerald-100 tabular-nums">
+        {daysLeft !== null && displayedBalance > 0 && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums ${
+              isExpiringSoon
+                ? 'border border-amber-300/60 bg-amber-400/25 text-amber-100'
+                : 'bg-white/10 text-emerald-100'
+            }`}
+          >
             <Clock className="h-3 w-3" aria-hidden="true" />
             {c.expiresIn} {daysLeft} {c.days}
           </span>
@@ -94,7 +167,7 @@ export function SavingsWalletCard({
             data-testid="wallet-available-amount"
             className="mt-1 font-display text-sm font-extrabold text-white tabular-nums sm:text-lg"
           >
-            {formatIqd(walletBalanceIqd, language)}
+            {formatIqd(displayedBalance, language)}
           </p>
         </div>
 
@@ -119,6 +192,66 @@ export function SavingsWalletCard({
           </p>
         </div>
       </div>
+
+      {/* Collapsible FIFO Expiry Ledger */}
+      {fifoSummary && fifoSummary.activeEntries.length > 0 && (
+        <div className="mt-2.5">
+          <button
+            type="button"
+            onClick={() => setShowLedger((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-emerald-100 transition hover:bg-white/15"
+          >
+            <span>
+              {c.ledgerToggle.replace('{count}', String(fifoSummary.activeEntries.length))}
+            </span>
+            {showLedger ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          {showLedger && (
+            <div className="mt-2 space-y-1.5 rounded-xl bg-black/20 p-2.5">
+              {fifoSummary.activeEntries.map((entry) => {
+                const entryDays = Math.max(
+                  1,
+                  Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / (24 * 60 * 60 * 1000))
+                );
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-white">
+                        {sourceLabels[entry.source] || entry.source}
+                      </p>
+                      {entry.description && (
+                        <p className="truncate text-[10px] text-emerald-200/80">
+                          {entry.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-end tabular-nums">
+                      <p className="font-extrabold text-amber-200">
+                        {formatIqd(entry.remaining, language)}
+                      </p>
+                      <p
+                        className={`text-[10px] font-semibold ${
+                          entryDays <= 7 ? 'text-amber-300' : 'text-emerald-200/80'
+                        }`}
+                      >
+                        {c.leftShort.replace('{days}', String(entryDays))}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-2.5">
         <p className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-100/90">

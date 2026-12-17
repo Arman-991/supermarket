@@ -1,5 +1,6 @@
 import type {
   Language,
+  MembershipTier,
   OrderItemSnapshot,
   OrderRecord,
   OrderStatus,
@@ -44,6 +45,9 @@ export interface WarehouseOrderView {
   collectedCount: number;
   collectedProductIds: string[];
   allItemsCollected: boolean;
+  membershipTierAtOrder?: MembershipTier;
+  warehousePriorityPick?: boolean;
+  warehouseMysteryGift?: boolean;
   items: WarehouseOrderItemView[];
 }
 
@@ -194,6 +198,10 @@ export function sortWarehouseDailyOrders(
     const bPacking = b.status === 'Packing' ? 0 : 1;
     if (aPacking !== bPacking) return aPacking - bPacking;
 
+    const aPriority = a.warehousePriorityPick ? 0 : 1;
+    const bPriority = b.warehousePriorityPick ? 0 : 1;
+    if (aPriority !== bPriority) return aPriority - bPriority;
+
     return a.createdAtMs - b.createdAtMs;
   });
 }
@@ -334,6 +342,11 @@ export function projectOrderForWarehouse(
     collectedCount,
     collectedProductIds: persistedCollected,
     allItemsCollected: items.length > 0 && collectedCount === items.length,
+    ...(order.membershipTierAtOrder
+      ? { membershipTierAtOrder: order.membershipTierAtOrder }
+      : {}),
+    ...(order.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
+    ...(order.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
     items,
   };
 }

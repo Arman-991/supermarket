@@ -429,6 +429,24 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
             />
             <span>{copy.securityHint}</span>
           </p>
+
+          <div className="border-t border-slate-100 pt-2 text-center">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onClose();
+                navigateAppRoute('/investor');
+              }}
+              className="text-xs font-bold text-[#15803D] hover:underline"
+            >
+              {language === 'ku'
+                ? 'پۆرتاڵی وەبەرهێنەر و بازرگانانی FBA ←'
+                : language === 'ar'
+                  ? 'بوابة المستثمرين وتجار FBA ←'
+                  : 'Investor & FBA Merchant Portal →'}
+            </button>
+          </div>
         </form>
         </div>
       </div>

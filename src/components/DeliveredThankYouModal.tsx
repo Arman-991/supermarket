@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Heart, ShoppingBag, X } from 'lucide-react';
+import { Camera, CheckCircle2, Heart, MessageCircle, ShoppingBag, X } from 'lucide-react';
+import { APP_CONFIG } from '../config/appConfig';
 import { formatIqd } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { Language, OrderDepartmentId } from '../types/grocery';
 import { buildDepartmentDeliveredMessage } from '../utils/departmentsLogic';
 import { formatDeliveredThankYouTemplate } from '../utils/supermarketLogic';
+import { buildStoryClaimWhatsAppUrl } from '../utils/viralGrowthEngine';
 
 export interface DeliveredThankYouPayload {
   orderId: string;
@@ -22,15 +24,37 @@ interface DeliveredThankYouModalProps {
   hasCustomBodyOverride: boolean;
   t: TranslationDictionary;
   language: Language;
+  storeWhatsappPhone?: string;
+  phoneDisplay?: string;
   onContinueShopping: () => void;
   onClose: () => void;
 }
+
+const SNAP_MODAL_COPY = {
+  ku: {
+    title: 'ستۆری دابنێ و ٢٬٠٠٠ د.ع وەربگرە!',
+    body: 'وێنەی جانتاکەت لە ستۆری ئینستاگرام، سناپچات یان تیکتۆک بڵاوبکەرەوە بە تاگی @SupperMart.iq.',
+    cta: 'ناردنی سکرینشۆت لە واتساپ',
+  },
+  ar: {
+    title: 'انشر ستوري واربح 2,000 د.ع!',
+    body: 'صوّر حقيبة SupperMart على ستوري إنستغرام أو سناب شات أو تيك توك مع تاغ @SupperMart.iq.',
+    cta: 'إرسال اللقطة عبر واتساب',
+  },
+  en: {
+    title: 'Snap a Story, Earn 2,000 IQD!',
+    body: 'Post your SupperMart bag on Instagram, Snapchat, or TikTok Story tagging @SupperMart.iq.',
+    cta: 'Send Screenshot on WhatsApp',
+  },
+} as const;
 
 export function DeliveredThankYouModal({
   payload,
   hasCustomBodyOverride,
   t,
   language,
+  storeWhatsappPhone = APP_CONFIG.supportWhatsappPhone,
+  phoneDisplay = '',
   onContinueShopping,
   onClose,
 }: DeliveredThankYouModalProps) {
@@ -155,6 +179,32 @@ export function DeliveredThankYouModal({
               )}
             </div>
           )}
+
+          {/* Snap & Earn Story Prompt */}
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-start">
+            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
+              <Camera className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>{(SNAP_MODAL_COPY[language] ?? SNAP_MODAL_COPY.ku).title}</span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              {(SNAP_MODAL_COPY[language] ?? SNAP_MODAL_COPY.ku).body}
+            </p>
+            <a
+              href={buildStoryClaimWhatsAppUrl({
+                orderNumber: payload.orderNumber,
+                customerName: payload.customerName || 'Customer',
+                phoneDisplay,
+                storeWhatsappPhone,
+                lang: language,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white transition-transform hover:bg-[#166534] active:scale-[0.98]"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{(SNAP_MODAL_COPY[language] ?? SNAP_MODAL_COPY.ku).cta}</span>
+            </a>
+          </div>
 
           <div className="space-y-2.5 pt-1">
             <button

@@ -30,17 +30,23 @@ export function matchesCategoryOrAlias(
 }
 
 /**
- * Computes the honest `-X%` badge and strikethrough reference price for ProductCard.
- * Displays ONLY when `referencePrice > ourPrice` (or `marketPrice > ourPrice`).
+ * Computes the honest `-X%` badge and strikethrough comparison price for ProductCard.
+ * Displays ONLY when `otherShopPrice > ourPrice` (or `referencePrice > ourPrice` or `marketPrice > ourPrice`).
  */
 export function computeCardDiscount(
-  product: Pick<Product, 'ourPrice' | 'marketPrice' | 'referencePrice'>
+  product: Pick<
+    Product,
+    'ourPrice' | 'marketPrice' | 'referencePrice' | 'otherShopPrice'
+  >
 ): ProductCardDiscountInfo {
   const ourPrice = Number(product.ourPrice) || 0;
   const rawRef =
-    typeof product.referencePrice === 'number' && product.referencePrice > ourPrice
-      ? product.referencePrice
-      : Number(product.marketPrice) || 0;
+    typeof product.otherShopPrice === 'number' && product.otherShopPrice > ourPrice
+      ? product.otherShopPrice
+      : typeof product.referencePrice === 'number' &&
+          product.referencePrice > ourPrice
+        ? product.referencePrice
+        : Number(product.marketPrice) || 0;
 
   if (ourPrice <= 0 || rawRef <= ourPrice) {
     return {

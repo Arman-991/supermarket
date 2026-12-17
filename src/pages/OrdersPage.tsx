@@ -16,7 +16,9 @@ import {
   OrderStatusBanner,
   type ActiveOrderAlert,
 } from '../components/OrderStatusBanner';
+import { SnapAndEarnCard } from '../components/SnapAndEarnCard';
 import { SurpriseRewardCard } from '../components/SurpriseRewardCard';
+import { APP_CONFIG } from '../config/appConfig';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
 import {
   formatIqd,
@@ -27,7 +29,9 @@ import type { TranslationDictionary } from '../i18n/translations';
 import type {
   Language,
   OrderRecord,
+  StoryClaimRecord,
   SurpriseScratchCard,
+  UserProfile,
 } from '../types/grocery';
 import { selectPrimaryActiveOrderForTracker } from '../utils/deliveryTrackingLogic';
 import { mapCustomerVisibleStatus } from '../utils/supermarketLogic';
@@ -54,6 +58,11 @@ interface OrdersPageProps {
   onDismissOrderAlert?: () => void;
   onOrderAgain: (order: OrderRecord) => void;
   onStartShopping: () => void;
+  uid?: string | null;
+  profile?: UserProfile | null;
+  storeWhatsappPhone?: string;
+  storyClaims?: StoryClaimRecord[];
+  onStoryClaimSubmitted?: (claim: StoryClaimRecord) => void;
 }
 
 const FIVE_STEP_TRACKER = {
@@ -122,6 +131,11 @@ export function OrdersPage({
   onDismissOrderAlert,
   onOrderAgain,
   onStartShopping,
+  uid = null,
+  profile = null,
+  storeWhatsappPhone = APP_CONFIG.supportWhatsappPhone,
+  storyClaims = [],
+  onStoryClaimSubmitted,
 }: OrdersPageProps) {
   const stepLabels = FIVE_STEP_TRACKER[language] ?? FIVE_STEP_TRACKER.ku;
   const oc = ORDER_PRO_COPY[language] ?? ORDER_PRO_COPY.ku;
@@ -434,6 +448,25 @@ export function OrdersPage({
                       language={language}
                       card={scratchCard}
                       onClaim={onClaimScratchCard}
+                    />
+                  </div>
+                )}
+
+                {/* Snap & Earn Story Claim Card on Delivered Orders */}
+                {visibleStatus === 'Delivered' && (
+                  <div className="mt-4">
+                    <SnapAndEarnCard
+                      language={language}
+                      uid={uid}
+                      customerName={profile?.fullName || order.customerName}
+                      phoneDisplay={profile?.phoneDisplay || order.phoneDisplay}
+                      phoneNormalized={profile?.phoneNormalized || order.phoneNormalized}
+                      storeWhatsappPhone={storeWhatsappPhone}
+                      deliveredOrders={[order]}
+                      defaultOrder={order}
+                      existingClaims={storyClaims}
+                      onClaimSubmitted={onStoryClaimSubmitted}
+                      compact
                     />
                   </div>
                 )}

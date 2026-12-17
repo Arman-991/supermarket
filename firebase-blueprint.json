@@ -206,7 +206,7 @@
         },
         "departmentId": {
           "type": "string",
-          "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics"]
+          "enum": ["grocery", "pharmacy", "flowers-gifts", "cosmetics", "home", "food-restaurants", "sweets-nuts", "clothes", "baby-toys", "pet-shop", "electronics", "mobile-cards"]
         }
       },
       "required": [
@@ -274,6 +274,10 @@
         "marketPrice": {
           "type": "number"
         },
+        "otherShopPrice": {
+          "type": "number",
+          "description": "Optional competitor/other shop price in IQD shown as a subtle strikethrough comparison."
+        },
         "marketPriceNote": {
           "type": "string",
           "maxLength": 200
@@ -307,7 +311,7 @@
         },
         "departmentId": {
           "type": "string",
-          "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics"]
+          "enum": ["grocery", "pharmacy", "flowers-gifts", "cosmetics", "home", "food-restaurants", "sweets-nuts", "clothes", "baby-toys", "pet-shop", "electronics", "mobile-cards"]
         },
         "restaurantName": {
           "type": "string",
@@ -367,6 +371,10 @@
         "colorSwatches": {
           "type": "array",
           "description": "Optional color swatches in Label|#HEX or #HEX format (max 8 items)."
+        },
+        "bnplEligible": {
+          "type": "boolean",
+          "description": "Whether this product is eligible for SupperMart Flex 70/30 BNPL split (default true)."
         },
         "createdAt": {
           "type": "string",
@@ -563,6 +571,16 @@
           "type": "string",
           "maxLength": 40
         },
+        "isVerified": { "type": "boolean" },
+        "completedPaidOrders": { "type": "number" },
+        "membershipTier": { "type": "string", "enum": ["standard", "gold", "platinum"] },
+        "flexEligible": { "type": "boolean" },
+        "flexCreditLimit": { "type": "number" },
+        "flexBalanceOwed": { "type": "number" },
+        "flexDueDate": { "type": "string", "format": "date-time" },
+        "flexOnTimeRepayments": { "type": "number" },
+        "flexLateRepayments": { "type": "number" },
+        "flexOverdue": { "type": "boolean" },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -651,7 +669,7 @@
         },
         "departmentId": {
           "type": "string",
-          "enum": ["grocery", "food-restaurants", "clothes", "cosmetics", "home", "electronics", "mixed"]
+          "enum": ["grocery", "pharmacy", "flowers-gifts", "cosmetics", "home", "food-restaurants", "sweets-nuts", "clothes", "baby-toys", "pet-shop", "electronics", "mobile-cards", "mixed"]
         },
         "deliverySlot": {
           "type": "string",
@@ -723,6 +741,15 @@
           "type": "object",
           "description": "Live throttled motorcycle driver GPS coordinates ({ lat, lng, heading, updatedAt })."
         },
+        "paymentMethod": { "type": "string", "enum": ["cod", "flex_70_30"] },
+        "flexEligibleSubtotalIqd": { "type": "number" },
+        "flexExcludedSubtotalIqd": { "type": "number" },
+        "flexUpfront70Iqd": { "type": "number" },
+        "flexDeferred30Iqd": { "type": "number" },
+        "flexSettlePreviousAmountIqd": { "type": "number" },
+        "flexCollectNowIqd": { "type": "number" },
+        "flexLedgerSynced": { "type": "boolean" },
+        "flexUpfrontCollectedIqd": { "type": "number" },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -937,6 +964,65 @@
         "surpriseMinOrderIqd": { "type": "number" },
         "surpriseExpiryDays": { "type": "number" },
         "maxRewardShareOfMargin": { "type": "number" }
+      }
+    },
+    "FlexConfig": {
+      "title": "FlexConfig",
+      "description": "Owner-editable SupperMart Flex 70/30 BNPL configuration (limits, upgrade threshold, repayment bonus, due days, FIB/FastPay/NassWallet accounts, and excluded categories stored at settings/flexConfig).",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "starterLimitIqd": { "type": "number" },
+        "upgradedLimitIqd": { "type": "number" },
+        "repaymentsForUpgrade": { "type": "number" },
+        "minVerifiedOrders": { "type": "number" },
+        "repaymentBonusIqd": { "type": "number" },
+        "dueDays": { "type": "number" },
+        "fibAccount": { "type": "string", "maxLength": 160 },
+        "fastPayAccount": { "type": "string", "maxLength": 160 },
+        "nassWalletAccount": { "type": "string", "maxLength": 160 },
+        "whatsappVerifyPhone": { "type": "string", "maxLength": 32 },
+        "excludedCategoryIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ClubConfig": {
+      "title": "ClubConfig",
+      "description": "Owner-editable SupperMart Club 3-tier membership rules, FIFO Cash Bank expiry windows, Founding 500 Club counter, and Salary-Week Bulk Bonus campaign settings stored at settings/clubConfig.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "silverIntroFreeDeliveryDays": { "type": "number" },
+        "silverIntroMinOrderIqd": { "type": "number" },
+        "silverRegularMinOrderIqd": { "type": "number" },
+        "silverCashbackPct": { "type": "number" },
+        "goldPriceMonthlyIqd": { "type": "number" },
+        "goldDurationDays": { "type": "number" },
+        "goldAutoUnlockMonthlySpendIqd": { "type": "number" },
+        "goldMinOrderFreeDeliveryIqd": { "type": "number" },
+        "goldCashbackPct": { "type": "number" },
+        "goldHighMarginDiscountPct": { "type": "number" },
+        "platinumPriceYearlyIqd": { "type": "number" },
+        "platinumDurationDays": { "type": "number" },
+        "platinumAutoUnlockCumulativeSpendIqd": { "type": "number" },
+        "platinumCashbackPct": { "type": "number" },
+        "platinumHighMarginDiscountPct": { "type": "number" },
+        "highMarginCategoryKeys": { "type": "array" },
+        "promoCreditExpiryDays": { "type": "number" },
+        "cashbackExpiryDays": { "type": "number" },
+        "founding500Enabled": { "type": "boolean" },
+        "founding500TotalSpots": { "type": "number" },
+        "founding500ClaimedCount": { "type": "number" },
+        "founding500BonusIqd": { "type": "number" },
+        "founding500GoldDays": { "type": "number" },
+        "salaryWeekEnabled": { "type": "boolean" },
+        "salaryWeekStartDay": { "type": "number" },
+        "salaryWeekEndDay": { "type": "number" },
+        "salaryWeekMinOrderIqd": { "type": "number" },
+        "salaryWeekBonusIqd": { "type": "number" },
+        "salaryWeekGoldDays": { "type": "number" },
+        "conciergeWhatsappPhone": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       }
     },
     "City": {
@@ -1164,12 +1250,235 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["code", "phone", "uid", "expiresAt", "attempts", "createdAt"]
+    },
+    "Partner": {
+      "title": "Partner",
+      "description": "FBA Merchant or Managed Investor Lot partner profile with WhatsApp alert settings and currency preferences.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "hasWhatsApp": { "type": "boolean" },
+        "preferredLang": { "type": "string", "enum": ["en", "ckb", "ar"] },
+        "displayCurrency": { "type": "string", "enum": ["IQD", "USD"] },
+        "partnerType": { "type": "string", "enum": ["fba_merchant", "investor_lot"] },
+        "dailyAlertMode": { "type": "string", "enum": ["always", "only_if_sold"] },
+        "usdToIqdRate": { "type": "number" },
+        "bankOrWalletNote": { "type": "string", "maxLength": 240 },
+        "active": { "type": "boolean" },
+        "loginEmail": { "type": "string", "maxLength": 160 },
+        "lastAlertSentDate": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "phone", "hasWhatsApp", "preferredLang", "displayCurrency",
+        "partnerType", "dailyAlertMode", "usdToIqdRate", "active"
+      ]
+    },
+    "PartnerSecret": {
+      "title": "PartnerSecret",
+      "description": "Server-only SHA-256 credential hash for partner portal sign-in (never client-readable).",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "passwordHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "passwordHash", "updatedAt"]
+    },
+    "PartnerSale": {
+      "title": "PartnerSale",
+      "description": "Anonymized, zero-PII partner SKU sales ledger record strictly isolated per partnerId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "partnerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "orderId": { "type": "string", "maxLength": 80 },
+        "orderRef": { "type": "string", "maxLength": 32 },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productNameEn": { "type": "string", "maxLength": 120 },
+        "productNameKu": { "type": "string", "maxLength": 120 },
+        "productNameAr": { "type": "string", "maxLength": 120 },
+        "shelfSlot": { "type": "string", "maxLength": 32 },
+        "ownerType": { "type": "string", "enum": ["fba_merchant", "investor_lot"] },
+        "quantity": { "type": "number" },
+        "unitSellingPrice": { "type": "number" },
+        "unitWholesaleCost": { "type": "number" },
+        "grossRevenueIqd": { "type": "number" },
+        "commissionPct": { "type": "number" },
+        "profitSharePct": { "type": "number" },
+        "platformFeeIqd": { "type": "number" },
+        "partnerNetEarnedIqd": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "soldDate": { "type": "string", "maxLength": 16 },
+        "soldAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "partnerId", "orderId", "productId", "ownerType", "quantity",
+        "grossRevenueIqd", "platformFeeIqd", "partnerNetEarnedIqd", "status", "soldDate", "soldAtMs"
+      ]
+    },
+    "PartnerPayout": {
+      "title": "PartnerPayout",
+      "description": "Monthly partner settlement ledger recording gross sales, fees, shelf rent, net payout, and paid status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "partnerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "periodMonth": { "type": "string", "maxLength": 10 },
+        "unitsSold": { "type": "number" },
+        "grossSalesIqd": { "type": "number" },
+        "commissionOrShareIqd": { "type": "number" },
+        "shelfRentUsd": { "type": "number" },
+        "shelfRentIqd": { "type": "number" },
+        "usdToIqdRate": { "type": "number" },
+        "netPayoutIqd": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid"] },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "paidNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partnerId", "periodMonth", "grossSalesIqd", "netPayoutIqd", "status"]
+    },
+    "PartnerActionRequest": {
+      "title": "PartnerActionRequest",
+      "description": "Partner-submitted restock or flash-discount review request sent to SupperMart Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "partnerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "partnerName": { "type": "string", "maxLength": 100 },
+        "productId": { "type": "string", "maxLength": 80 },
+        "productNameEn": { "type": "string", "maxLength": 120 },
+        "productNameKu": { "type": "string", "maxLength": 120 },
+        "productNameAr": { "type": "string", "maxLength": 120 },
+        "shelfSlot": { "type": "string", "maxLength": 32 },
+        "requestType": { "type": "string", "enum": ["restock", "flash_discount"] },
+        "requestedQty": { "type": "number" },
+        "suggestedDiscountPct": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partnerId", "productId", "requestType", "status", "createdAt", "updatedAt"]
+    },
+    "StoryClaim": {
+      "title": "StoryClaim",
+      "description": "Snap & Earn social media Story repost reward claim (Instagram, Snapchat, TikTok) earning 2,000 IQD Cash Bank upon Admin approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "phoneDisplay": { "type": "string", "maxLength": 24 },
+        "phoneNormalized": { "type": "string", "maxLength": 24 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "platform": { "type": "string", "enum": ["instagram", "snapchat", "tiktok"] },
+        "socialHandle": { "type": "string", "maxLength": 64 },
+        "screenshotDataUrl": { "type": "string", "maxLength": 90000 },
+        "bonusIqd": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_review", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "uid", "customerName", "phoneDisplay", "phoneNormalized",
+        "orderId", "orderNumber", "platform", "socialHandle", "bonusIqd", "status"
+      ]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Influencer or custom campaign promo code with fixed IQD or percentage discount, minimum order, expiry, usage cap, and active status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 24 },
+        "code": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "discountType": { "type": "string", "enum": ["fixed_iqd", "percent"] },
+        "discountValue": { "type": "number" },
+        "minOrderIqd": { "type": "number" },
+        "firstOrderOnly": { "type": "boolean" },
+        "expiryDate": { "type": "string", "maxLength": 40 },
+        "maxUses": { "type": "number" },
+        "active": { "type": "boolean" },
+        "usesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "code", "ownerName", "discountType", "discountValue",
+        "minOrderIqd", "firstOrderOnly", "active"
+      ]
+    },
+    "FunnelEvent": {
+      "title": "FunnelEvent",
+      "description": "Lightweight privacy-safe conversion funnel telemetry event (app_open through order_delivered_paid and story_claim_submitted).",
+      "type": "object",
+      "properties": {
+        "eventName": {
+          "type": "string",
+          "enum": [
+            "app_open",
+            "onboarding_completed",
+            "product_viewed",
+            "deal_250_unlocked",
+            "add_to_cart",
+            "checkout_started",
+            "bnpl_selected",
+            "referral_applied",
+            "order_placed",
+            "order_delivered_paid",
+            "order_cancelled",
+            "story_claim_submitted"
+          ]
+        },
+        "sessionId": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "valueIqd": { "type": "number" },
+        "language": { "type": "string", "enum": ["ku", "ar", "en"] },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventName", "sessionId", "createdAtMs", "createdAt"]
     }
   },
   "firestore": {
     "/portalSessions/{uid}": {
       "schema": { "$ref": "#/entities/PortalSession" },
-      "description": "Cryptographically verified portal role sessions bound to request.auth.uid."
+      "description": "Cryptographically verified portal role sessions bound to request.auth.uid (owner, warehouse, driver, partner)."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/Partner" },
+      "description": "FBA Merchants and Managed Investor Lot partner profiles."
+    },
+    "/partnerSecrets/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerSecret" },
+      "description": "Non-readable server-side SHA-256 partner portal passcodes."
+    },
+    "/partnerSales/{saleId}": {
+      "schema": { "$ref": "#/entities/PartnerSale" },
+      "description": "Zero-PII anonymized partner SKU sales ledger isolated per partnerId."
+    },
+    "/partnerPayouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/PartnerPayout" },
+      "description": "Monthly partner payout and settlement history isolated per partnerId."
+    },
+    "/partnerRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PartnerActionRequest" },
+      "description": "Partner restock and flash-discount approval requests for Admin review."
     },
     "/warehouseStaff/{staffId}": {
       "schema": { "$ref": "#/entities/WarehouseStaff" },
@@ -1181,7 +1490,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
+      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, flexConfig, clubConfig, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/DriverAccount" },
@@ -1205,7 +1514,7 @@
     },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Active and archived grocery catalog items."
+      "description": "Active and archived grocery catalog items with optional ownership and shelf-tracking fields."
     },
     "/banners/{bannerId}": {
       "schema": { "$ref": "#/entities/Banner" },
@@ -1253,7 +1562,15 @@
     },
     "/referralCodes/{codeId}": {
       "schema": { "$ref": "#/entities/ReferralCode" },
-      "description": "Public-safe referral code lookup mapping code -> referrer UID."
+      "description": "Public-safe referral code lookup mapping code -> referrer UID, display firstName, and hashed phone guard."
+    },
+    "/storyClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/StoryClaim" },
+      "description": "Snap & Earn social Story repost reward claims (1 per delivered order) reviewed by Admin."
+    },
+    "/promoCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Influencer and custom campaign promo codes with live order revenue attribution."
     },
     "/whatsappOptins/{uid}": {
       "schema": { "$ref": "#/entities/WhatsappOptIn" },
@@ -1274,6 +1591,10 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable admin audit log entries."
+    },
+    "/funnelEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/FunnelEvent" },
+      "description": "Append-only conversion funnel events readable strictly by Owner for CEO Command Center analytics."
     }
   }
 }

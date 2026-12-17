@@ -1,7 +1,7 @@
 export const APP_NAVIGATE_EVENT = 'suppermart:navigate';
 export const TEAM_LOGIN_MODAL_EVENT = 'suppermart:open-team-login';
 
-export type AppPortalRoute = '/' | '/admin' | '/warehouse' | '/driver';
+export type AppPortalRoute = '/' | '/admin' | '/warehouse' | '/driver' | '/investor';
 
 export interface SecretTapTracker {
   recordTap: (nowMs?: number) => boolean;

@@ -48,8 +48,10 @@ import { useLanguage } from '../hooks/useLanguage';
 import { formatIqd } from '../i18n/format';
 import { auth, db } from '../lib/firebase';
 import type {
+  ClubSettingsConfig,
   DriverLocation,
   DriverRateConfig,
+  FlexSettingsConfig,
   Language,
   OrderRecord,
   OrderStatus,
@@ -87,13 +89,61 @@ import {
   buildDriverExcelTripRows,
   downloadDriverExcelReport,
 } from '../utils/exportDriverExcel';
+import { DEFAULT_CLUB_CONFIG } from '../utils/clubEngine';
+import { DEFAULT_FLEX_CONFIG } from '../utils/flexBnpl';
 import { sendDriverPickupOneSignalPush } from '../utils/oneSignalPush';
+import {
+  fetchClubConfig,
+  settleOrderClubRewardsOnDelivery,
+} from '../services/clubFirestoreService';
 import {
   clearPortalSession,
   establishPortalSession,
 } from '../services/firestoreService';
+import {
+  fetchFlexConfig,
+  recordDriverFlexDeliverySettlement,
+} from '../services/flexFirestoreService';
+import { settleReferralRewardOnOrderStatusChange } from '../services/viralFirestoreService';
+import { trackFunnelEvent } from '../services/funnelService';
 
 const DRIVER_SESSION_STORAGE_KEY = 'suppermart_driver_session_v2';
+const DRIVER_FLEX_COPY: Record<
+  Language,
+  {
+    flexOrderBadge: string;
+    flexSettlementBadge: string;
+    collectNowLabel: string;
+    deferredToTabLabel: string;
+    includesPreviousDebt: string;
+    doNotDemandFullNote: string;
+  }
+> = {
+  ku: {
+    flexOrderBadge: 'داواکاری فلێکس 70/30',
+    flexSettlementBadge: 'پاکتاوکردنی فلێکس',
+    collectNowLabel: 'ئێستا وەری بگرە',
+    deferredToTabLabel: 'دواخراو بۆ حیسابی فلێکس',
+    includesPreviousDebt: '{amount} باڵانسی پێشووی فلێکسی لەگەڵدایە',
+    doNotDemandFullNote: 'تەنها بڕی سەرەوە وەربگرە — بڕی دواخراو لەسەر حیسابی فلێکسی کڕیار تۆمار دەکرێت.',
+  },
+  ar: {
+    flexOrderBadge: 'طلب فليكس 70/30',
+    flexSettlementBadge: 'تسوية رصيد فليكس',
+    collectNowLabel: 'استلم الآن نقداً',
+    deferredToTabLabel: 'مؤجل على حساب فليكس',
+    includesPreviousDebt: 'يشمل {amount} من رصيد فليكس السابق',
+    doNotDemandFullNote: 'استلم المبلغ المستحق الآن فقط — المبلغ المؤجل مسجل على حساب فليكس للعميل.',
+  },
+  en: {
+    flexOrderBadge: 'FLEX 70/30 ORDER',
+    flexSettlementBadge: 'FLEX BALANCE SETTLEMENT',
+    collectNowLabel: 'COLLECT NOW',
+    deferredToTabLabel: 'DEFERRED TO TAB',
+    includesPreviousDebt: 'Includes {amount} previous Flex balance',
+    doNotDemandFullNote: 'Collect only the upfront amount above — the deferred 30% stays on the customer Flex tab.',
+  },
+};
 const DEMO_ORDERS_STORAGE_KEY = 'suppermart_driver_demo_orders_v2';
 const BOOTSTRAPPED_OWNER_EMAIL = 'arevan.dg@gmail.com';
 
@@ -440,17 +490,24 @@ function createInitialDemoOrders(): OrderRecord[] {
           nameAr: 'حليب المراعي طازج',
           nameEn: 'Almarai Fresh Milk',
           size: '1 L',
-          quantity: 3,
+          quantity: 10,
           ourPrice: 2000,
           marketPrice: 2500,
-          lineTotal: 6000,
+          lineTotal: 20000,
         },
       ],
-      subtotal: 6000,
-      totalSavings: 1500,
+      subtotal: 20000,
+      totalSavings: 5000,
       deliveryFee: 2000,
-      grandTotal: 8000,
-      codTotal: 8000,
+      grandTotal: 22000,
+      codTotal: 16000,
+      paymentMethod: 'flex_70_30',
+      flexEligibleSubtotalIqd: 20000,
+      flexExcludedSubtotalIqd: 0,
+      flexUpfront70Iqd: 14000,
+      flexDeferred30Iqd: 6000,
+      flexSettlePreviousAmountIqd: 0,
+      flexCollectNowIqd: 16000,
       status: 'Confirmed',
       departmentId: 'grocery',
       customerLanguage: 'ku',
@@ -652,6 +709,12 @@ export default function DriverApp() {
   // Driver rates (from Firestore `settings/driverRates`)
   const [driverRates, setDriverRates] = useState<DriverRateConfig>(
     DEFAULT_DRIVER_RATE_CONFIG
+  );
+  const [flexConfig, setFlexConfig] = useState<FlexSettingsConfig>(
+    DEFAULT_FLEX_CONFIG
+  );
+  const [clubConfig, setClubConfig] = useState<ClubSettingsConfig>(
+    DEFAULT_CLUB_CONFIG
   );
 
   // UI tabs & filters
@@ -868,6 +931,16 @@ export default function DriverApp() {
         );
       })
       .catch(() => undefined);
+    void fetchFlexConfig()
+      .then((cfg) => {
+        if (active) setFlexConfig(cfg);
+      })
+      .catch(() => undefined);
+    void fetchClubConfig()
+      .then((cfg) => {
+        if (active) setClubConfig(cfg);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -937,6 +1010,58 @@ export default function DriverApp() {
                 typeof d.codTotal === 'number'
                   ? d.codTotal
                   : Math.max(0, Number(d.grandTotal || 0) - Number(d.walletUsed || 0)),
+              paymentMethod:
+                d.paymentMethod === 'flex_70_30'
+                  ? ('flex_70_30' as const)
+                  : ('cod' as const),
+              flexEligibleSubtotalIqd:
+                typeof d.flexEligibleSubtotalIqd === 'number'
+                  ? d.flexEligibleSubtotalIqd
+                  : undefined,
+              flexExcludedSubtotalIqd:
+                typeof d.flexExcludedSubtotalIqd === 'number'
+                  ? d.flexExcludedSubtotalIqd
+                  : undefined,
+              flexUpfront70Iqd:
+                typeof d.flexUpfront70Iqd === 'number' ? d.flexUpfront70Iqd : undefined,
+              flexDeferred30Iqd:
+                typeof d.flexDeferred30Iqd === 'number' ? d.flexDeferred30Iqd : undefined,
+              flexSettlePreviousAmountIqd:
+                typeof d.flexSettlePreviousAmountIqd === 'number'
+                  ? d.flexSettlePreviousAmountIqd
+                  : undefined,
+              flexCollectNowIqd:
+                typeof d.flexCollectNowIqd === 'number' ? d.flexCollectNowIqd : undefined,
+              flexLedgerSynced: d.flexLedgerSynced === true ? true : undefined,
+              flexUpfrontCollectedIqd:
+                typeof d.flexUpfrontCollectedIqd === 'number'
+                  ? d.flexUpfrontCollectedIqd
+                  : undefined,
+              membershipTierAtOrder:
+                d.membershipTierAtOrder === 'platinum' ||
+                d.membershipTierAtOrder === 'gold' ||
+                d.membershipTierAtOrder === 'silver'
+                  ? d.membershipTierAtOrder
+                  : undefined,
+              membershipFeeUpgradeTier:
+                d.membershipFeeUpgradeTier === 'platinum' ||
+                d.membershipFeeUpgradeTier === 'gold'
+                  ? d.membershipFeeUpgradeTier
+                  : null,
+              membershipFeeIqd:
+                typeof d.membershipFeeIqd === 'number' ? d.membershipFeeIqd : undefined,
+              salaryWeekBonusEligible: d.salaryWeekBonusEligible === true ? true : undefined,
+              warehouseMysteryGift: d.warehouseMysteryGift === true ? true : undefined,
+              clubRewardsSettled: d.clubRewardsSettled === true ? true : undefined,
+              promoCode: typeof d.promoCode === 'string' ? d.promoCode : undefined,
+              promoCodeType:
+                d.promoCodeType === 'referral' || d.promoCodeType === 'campaign'
+                  ? d.promoCodeType
+                  : undefined,
+              promoDiscountIqd:
+                typeof d.promoDiscountIqd === 'number' ? d.promoDiscountIqd : undefined,
+              referrerUid: typeof d.referrerUid === 'string' ? d.referrerUid : undefined,
+              referralRewardSettled: d.referralRewardSettled === true ? true : undefined,
               status: (d.status as OrderStatus) || 'New',
               customerLanguage:
                 d.customerLanguage === 'ku' ||
@@ -1630,6 +1755,11 @@ export default function DriverApp() {
                     timingStatus: telemetry.timingStatus,
                     distanceKm: telemetry.distanceKm,
                     feePerOrderIqd: telemetry.feePerOrderIqd,
+                    flexLedgerSynced: true,
+                    flexUpfrontCollectedIqd:
+                      typeof item.flexCollectNowIqd === 'number'
+                        ? item.flexCollectNowIqd
+                        : item.codTotal,
                     updatedAtMs: deliveredAtMs,
                   }
                 : item
@@ -1645,19 +1775,38 @@ export default function DriverApp() {
           return;
         }
 
-        await updateDoc(doc(db, 'orders', order.id), {
-          status: 'Delivered',
-          orderCode: code,
-          deliveredAt: serverTimestamp(),
-          actualDurationMinutes: telemetry.actualDurationMinutes,
-          targetDurationMinutes: telemetry.targetDurationMinutes,
-          timeVarianceMinutes: telemetry.timeVarianceMinutes,
-          earlyMinutes: telemetry.earlyMinutes,
-          delayMinutes: telemetry.delayMinutes,
-          timingStatus: telemetry.timingStatus,
-          distanceKm: telemetry.distanceKm,
-          feePerOrderIqd: telemetry.feePerOrderIqd,
-          updatedAt: serverTimestamp(),
+        await recordDriverFlexDeliverySettlement({
+          order,
+          orderUpdatePayload: {
+            status: 'Delivered',
+            orderCode: code,
+            deliveredAt: serverTimestamp(),
+            actualDurationMinutes: telemetry.actualDurationMinutes,
+            targetDurationMinutes: telemetry.targetDurationMinutes,
+            timeVarianceMinutes: telemetry.timeVarianceMinutes,
+            earlyMinutes: telemetry.earlyMinutes,
+            delayMinutes: telemetry.delayMinutes,
+            timingStatus: telemetry.timingStatus,
+            distanceKm: telemetry.distanceKm,
+            feePerOrderIqd: telemetry.feePerOrderIqd,
+          },
+          config: flexConfig,
+        });
+
+        await settleOrderClubRewardsOnDelivery({
+          order,
+          clubConfig,
+        }).catch(() => undefined);
+
+        await settleReferralRewardOnOrderStatusChange({
+          order,
+          nextStatus: 'Delivered',
+        }).catch(() => undefined);
+
+        void trackFunnelEvent('order_delivered_paid', {
+          uid: order.userId || null,
+          orderId: order.id,
+          valueIqd: order.grandTotal,
         });
 
         setSelectedOrderId(null);
@@ -1676,7 +1825,9 @@ export default function DriverApp() {
     [
       busyOrderId,
       c.toastDelivered,
+      clubConfig,
       driverRates,
+      flexConfig,
       isLiveFirestoreMode,
       language,
       session,
@@ -2058,6 +2209,12 @@ export default function DriverApp() {
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <span>{formatDisplayOrderCode(ord)}</span>
+                        {(ord.paymentMethod === 'flex_70_30' ||
+                          (ord.flexDeferred30Iqd ?? 0) > 0) && (
+                          <span className="rounded-md bg-amber-500 px-1.5 py-0.5 font-sans text-[10px] font-black text-white">
+                            70/30
+                          </span>
+                        )}
                         {ord.status === 'Ready for Pickup' && (
                           <span className="rounded-md bg-amber-400 px-1.5 py-0.5 font-sans text-[10px] font-black text-[#141A15]">
                             {c.packedReadyBadge}
@@ -2110,6 +2267,22 @@ export default function DriverApp() {
                   typeof order.codTotal === 'number'
                     ? order.codTotal
                     : Math.max(0, order.grandTotal - (order.walletUsed ?? 0));
+                const collectNowIqd =
+                  typeof order.flexCollectNowIqd === 'number'
+                    ? order.flexCollectNowIqd
+                    : codTotal;
+                const deferred30Iqd = Math.max(
+                  0,
+                  Math.round(order.flexDeferred30Iqd ?? 0)
+                );
+                const settlePrevIqd = Math.max(
+                  0,
+                  Math.round(order.flexSettlePreviousAmountIqd ?? 0)
+                );
+                const isFlexSplit =
+                  order.paymentMethod === 'flex_70_30' || deferred30Iqd > 0;
+                const isFlexOrder = isFlexSplit || settlePrevIqd > 0;
+                const flexCopy = DRIVER_FLEX_COPY[language];
                 const customerLoc = resolveOrderCustomerLocation(order);
                 const wazeNavUrl = customerLoc
                   ? buildWazeNavigationUrl(customerLoc.lat, customerLoc.lng)
@@ -2162,6 +2335,16 @@ export default function DriverApp() {
                           {displayCode}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
+                          {isFlexOrder && (
+                            <span
+                              data-testid="driver-flex-header-badge"
+                              className="rounded-xl bg-[#F59E0B] px-3 py-1 text-xs font-black text-[#141A15] shadow-2xs"
+                            >
+                              {isFlexSplit
+                                ? flexCopy.flexOrderBadge
+                                : flexCopy.flexSettlementBadge}
+                            </span>
+                          )}
                           {order.status === 'Ready for Pickup' && (
                             <span
                               data-testid="driver-packed-ready-badge"
@@ -2180,6 +2363,68 @@ export default function DriverApp() {
                     </div>
 
                     <div className="space-y-3.5 p-4 sm:space-y-5 sm:p-5">
+                      {/* High-Contrast SupperMart Flex 70/30 Collection Callout */}
+                      {isFlexOrder && (
+                        <div
+                          data-testid="driver-flex-payment-banner"
+                          className="rounded-2xl border-2 border-[#15803D] bg-[#F8FAFC] p-3.5 shadow-xs sm:p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="rounded-lg bg-[#F59E0B] px-2.5 py-1 text-[11px] font-black tracking-wide text-[#141A15]">
+                              {isFlexSplit
+                                ? flexCopy.flexOrderBadge
+                                : flexCopy.flexSettlementBadge}
+                            </span>
+                            {settlePrevIqd > 0 && (
+                              <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 tabular-nums">
+                                {flexCopy.includesPreviousDebt.replace(
+                                  '{amount}',
+                                  formatIqd(settlePrevIqd, language)
+                                )}
+                              </span>
+                            )}
+                          </div>
+
+                          <div
+                            className={`mt-3 grid gap-2.5 ${
+                              deferred30Iqd > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                            }`}
+                          >
+                            <div
+                              data-testid="driver-flex-collect-now"
+                              className="rounded-xl bg-[#15803D] px-3.5 py-3 text-white shadow-xs"
+                            >
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-100">
+                                {flexCopy.collectNowLabel}
+                              </p>
+                              <p className="mt-1 font-display text-2xl font-black tracking-tight tabular-nums text-white">
+                                {formatIqd(collectNowIqd, language)}
+                              </p>
+                            </div>
+
+                            {deferred30Iqd > 0 && (
+                              <div
+                                data-testid="driver-flex-deferred-tab"
+                                className="rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-3 text-slate-600"
+                              >
+                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                  {flexCopy.deferredToTabLabel}
+                                </p>
+                                <p className="mt-1 font-display text-2xl font-black tracking-tight tabular-nums text-slate-700">
+                                  {formatIqd(deferred30Iqd, language)}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {deferred30Iqd > 0 && (
+                            <p className="mt-2.5 text-xs font-bold text-slate-700">
+                              {flexCopy.doNotDemandFullNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       {/* Live Stopwatch & Early/Delay Indicator (After Pickup) */}
                       {isOnTheWay && elapsed && (
                         <div
@@ -2417,12 +2662,26 @@ export default function DriverApp() {
                           </p>
                         </div>
 
-                        <div className="rounded-2xl bg-[#FEF7EC] p-3 sm:p-3.5">
-                          <p className="text-[11px] font-bold text-amber-900">
-                            {c.metricCod}
+                        <div
+                          className={`rounded-2xl p-3 sm:p-3.5 ${
+                            isFlexOrder
+                              ? 'border border-[#15803D]/30 bg-emerald-50'
+                              : 'bg-[#FEF7EC]'
+                          }`}
+                        >
+                          <p
+                            className={`text-[11px] font-bold ${
+                              isFlexOrder ? 'text-[#15803D]' : 'text-amber-900'
+                            }`}
+                          >
+                            {isFlexOrder ? flexCopy.collectNowLabel : c.metricCod}
                           </p>
-                          <p className="mt-1 font-display text-lg font-black text-amber-950 tabular-nums sm:text-xl">
-                            {formatIqd(codTotal, language)}
+                          <p
+                            className={`mt-1 font-display text-lg font-black tabular-nums sm:text-xl ${
+                              isFlexOrder ? 'text-[#14532D]' : 'text-amber-950'
+                            }`}
+                          >
+                            {formatIqd(collectNowIqd, language)}
                           </p>
                         </div>
                       </div>

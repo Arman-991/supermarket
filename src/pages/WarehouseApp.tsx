@@ -8,12 +8,14 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Gift,
   Loader2,
   LogOut,
   Package,
   PackageCheck,
   RefreshCw,
   Timer,
+  Zap,
 } from 'lucide-react';
 import {
   Timestamp,
@@ -43,6 +45,7 @@ import {
   loadCachedLanguage,
   saveCachedLanguage,
 } from '../services/firestoreService';
+import { syncOrderPartnerInventory } from '../services/partnerFirestoreService';
 import type { Language, OrderRecord } from '../types/grocery';
 import { sendWarehouseOrderReadyDriverPush } from '../utils/oneSignalPush';
 import {
@@ -118,6 +121,8 @@ const WAREHOUSE_COPY: Record<
     todayHeaderPrefix: string;
     doneSectionLabel: string;
     activeSectionLabel: string;
+    priorityPickBadge: string;
+    mysteryGiftBadge: string;
   }
 > = {
   ku: {
@@ -158,6 +163,8 @@ const WAREHOUSE_COPY: Record<
     todayHeaderPrefix: 'داواکارییەکانی ئەمڕۆ',
     doneSectionLabel: 'تەواوبووەکان (ئەمڕۆ)',
     activeSectionLabel: 'داواکاری چالاک',
+    priorityPickBadge: '30-MIN PICK · ئەولەویەتی Gold/VIP',
+    mysteryGiftBadge: 'MYSTERY GIFT · دیاری نهێنی VIP',
   },
   ar: {
     portalTitle: `مخزن ${APP_CONFIG.brandName}`,
@@ -196,6 +203,8 @@ const WAREHOUSE_COPY: Record<
     todayHeaderPrefix: 'طلبات اليوم',
     doneSectionLabel: 'مكتملة اليوم',
     activeSectionLabel: 'الطلبات النشطة',
+    priorityPickBadge: '30-MIN PICK · أولوية Gold/VIP',
+    mysteryGiftBadge: 'MYSTERY GIFT · هدية مفاجأة VIP',
   },
   en: {
     portalTitle: `${APP_CONFIG.brandName} Warehouse`,
@@ -235,6 +244,8 @@ const WAREHOUSE_COPY: Record<
     todayHeaderPrefix: "Today's Queue",
     doneSectionLabel: 'Completed Today',
     activeSectionLabel: 'Active Queue',
+    priorityPickBadge: '30-MIN PICK',
+    mysteryGiftBadge: 'MYSTERY GIFT',
   },
 };
 
@@ -548,6 +559,14 @@ export default function WarehouseApp() {
                   (x): x is string => typeof x === 'string'
                 )
               : [],
+            membershipTierAtOrder:
+              d.membershipTierAtOrder === 'platinum' ||
+              d.membershipTierAtOrder === 'gold' ||
+              d.membershipTierAtOrder === 'silver'
+                ? d.membershipTierAtOrder
+                : undefined,
+            warehousePriorityPick: d.warehousePriorityPick === true ? true : undefined,
+            warehouseMysteryGift: d.warehouseMysteryGift === true ? true : undefined,
             createdAtMs: tsToMs(d.createdAt),
             updatedAtMs: tsToMs(d.updatedAt),
           };
@@ -909,6 +928,14 @@ export default function WarehouseApp() {
         }
       } catch {
         // Admin speed table also computes live aggregates directly from orders
+      }
+
+      // Atomic partner shelf stock decrement (idempotent if already decremented on Confirm)
+      const matchingRawOrder = rawOrders.find((r) => r.id === order.id);
+      if (matchingRawOrder) {
+        void syncOrderPartnerInventory(matchingRawOrder, 'decrement').catch(
+          () => undefined
+        );
       }
 
       // Send immediate push notification alert to Drivers (non-blocking)
@@ -1375,6 +1402,30 @@ export default function WarehouseApp() {
                       )}
                     </div>
                   </div>
+
+                  {/* Club Priority & Monthly Mystery Gift Picker Flags */}
+                  {(order.warehousePriorityPick || order.warehouseMysteryGift) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {order.warehousePriorityPick && (
+                        <span
+                          data-testid={`warehouse-priority-badge-${order.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#F59E0B] px-2.5 py-1 text-xs font-black text-[#141A15] shadow-2xs"
+                        >
+                          <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          <span>{copy.priorityPickBadge}</span>
+                        </span>
+                      )}
+                      {order.warehouseMysteryGift && (
+                        <span
+                          data-testid={`warehouse-mystery-gift-badge-${order.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#064E3B] px-2.5 py-1 text-xs font-black text-amber-300 shadow-2xs"
+                        >
+                          <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{copy.mysteryGiftBadge}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Clean Metadata Row (ZERO PRICES) */}
                   <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 text-xs font-bold text-slate-600">

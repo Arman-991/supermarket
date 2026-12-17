@@ -1282,12 +1282,18 @@ export function buildAllDepartmentSeeds(
     isActive: true,
   }));
 
-  const categoriesByDepartment = {
-    'food-restaurants': [] as Category[],
-    clothes: [] as Category[],
-    cosmetics: [] as Category[],
-    home: [] as Category[],
-    electronics: [] as Category[],
+  const categoriesByDepartment: Record<NonGroceryDepartmentId, Category[]> = {
+    pharmacy: [],
+    'flowers-gifts': [],
+    cosmetics: [],
+    home: [],
+    'food-restaurants': [],
+    'sweets-nuts': [],
+    clothes: [],
+    'baby-toys': [],
+    'pet-shop': [],
+    electronics: [],
+    'mobile-cards': [],
   };
 
   for (const cat of categories) {
@@ -1295,12 +1301,18 @@ export function buildAllDepartmentSeeds(
     categoriesByDepartment[dept].push(cat);
   }
 
-  const productsByDepartment = {
-    'food-restaurants': [] as Product[],
-    clothes: [] as Product[],
-    cosmetics: [] as Product[],
-    home: [] as Product[],
-    electronics: [] as Product[],
+  const productsByDepartment: Record<NonGroceryDepartmentId, Product[]> = {
+    pharmacy: [],
+    'flowers-gifts': [],
+    cosmetics: [],
+    home: [],
+    'food-restaurants': [],
+    'sweets-nuts': [],
+    clothes: [],
+    'baby-toys': [],
+    'pet-shop': [],
+    electronics: [],
+    'mobile-cards': [],
   };
 
   for (const prod of products) {

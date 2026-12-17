@@ -122,6 +122,18 @@ import {
 } from '../utils/supermarketLogic';
 import { mergeBrandingSettings } from '../utils/storefrontCatalogLogic';
 import { resolveProductItemCode } from '../utils/warehouseLogic';
+import {
+  applyFifoWalletDeduction,
+  getEffectiveWalletEntries,
+  normalizeMembershipTier,
+  pruneWalletEntriesForStorage,
+} from '../utils/clubEngine';
+import { sanitizeWalletEntriesFromFirestore } from './clubFirestoreService';
+import {
+  incrementPromoCodeUseCount,
+  recordPendingReferralForOrder,
+} from './viralFirestoreService';
+import { normalizePromoCode } from '../utils/viralGrowthEngine';
 
 export const CART_STORAGE_KEY = UNIFIED_CART_STORAGE_KEY;
 
@@ -612,6 +624,7 @@ export async function fetchAllCategoriesForStorefront(): Promise<Category[]> {
           sortOrder: Number(d.sortOrder || 0),
           isActive: Boolean(d.isActive),
           departmentId: resolveDepartmentId(d.departmentId),
+          ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
         };
       })
       .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -743,10 +756,15 @@ function mapProductDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Product {
     ...(typeof d.stock === 'number' && Number.isFinite(d.stock) ? { stock: Math.max(0, Math.floor(d.stock)) } : {}),
     ...(typeof d.costPrice === 'number' && Number.isFinite(d.costPrice) ? { costPrice: Math.max(0, d.costPrice) } : {}),
     ...(typeof d.referencePrice === 'number' && Number.isFinite(d.referencePrice) ? { referencePrice: Math.max(0, d.referencePrice) } : {}),
+    ...(typeof d.otherShopPrice === 'number' && Number.isFinite(d.otherShopPrice) ? { otherShopPrice: Math.max(0, d.otherShopPrice) } : {}),
     ...(typeof d.verifiedAt === 'string' && d.verifiedAt.trim() ? { verifiedAt: d.verifiedAt.trim().slice(0, 40) } : {}),
     ...(typeof d.cashbackBoostIqd === 'number' && Number.isFinite(d.cashbackBoostIqd) ? { cashbackBoostIqd: Math.max(0, Math.round(d.cashbackBoostIqd)) } : {}),
     ...(typeof d.cityId === 'string' && d.cityId.trim() ? { cityId: d.cityId.trim().slice(0, 40) } : {}),
     ...(typeof d.zoneId === 'string' && d.zoneId.trim() ? { zoneId: d.zoneId.trim().slice(0, 40) } : {}),
+    bnplEligible: d.bnplEligible !== false,
+    ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
+    ...(typeof d.vipWholesaleBundle === 'boolean' ? { vipWholesaleBundle: d.vipWholesaleBundle } : {}),
+    ...(typeof d.isDaily250Deal === 'boolean' ? { isDaily250Deal: d.isDaily250Deal } : {}),
     createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
   };
@@ -997,6 +1015,55 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
       savedLists: Array.isArray(d.savedLists)
         ? (d.savedLists as SavedWeeklyList[]).slice(0, 12)
         : [],
+      isVerified: Boolean(d.isVerified ?? d.whatsappVerified),
+      completedPaidOrders:
+        typeof d.completedPaidOrders === 'number' && Number.isFinite(d.completedPaidOrders)
+          ? Math.max(0, Math.round(d.completedPaidOrders))
+          : typeof d.totalOrders === 'number' && Number.isFinite(d.totalOrders)
+            ? Math.max(0, Math.round(d.totalOrders))
+            : 0,
+      membershipTier: normalizeMembershipTier(d.membershipTier),
+      membershipExpiry:
+        typeof d.membershipExpiry === 'string' && d.membershipExpiry.trim()
+          ? d.membershipExpiry.trim()
+          : null,
+      monthlySpendIqd:
+        typeof d.monthlySpendIqd === 'number' && Number.isFinite(d.monthlySpendIqd)
+          ? Math.max(0, Math.round(d.monthlySpendIqd))
+          : 0,
+      ...(typeof d.monthlySpendKey === 'string' && d.monthlySpendKey.trim()
+        ? { monthlySpendKey: d.monthlySpendKey.trim() }
+        : {}),
+      cumulativeSpendIqd:
+        typeof d.cumulativeSpendIqd === 'number' && Number.isFinite(d.cumulativeSpendIqd)
+          ? Math.max(0, Math.round(d.cumulativeSpendIqd))
+          : typeof d.totalSpentIqd === 'number' && Number.isFinite(d.totalSpentIqd)
+            ? Math.max(0, Math.round(d.totalSpentIqd))
+            : 0,
+      isFoundingMember: Boolean(d.isFoundingMember),
+      platinumMysteryGiftMonth:
+        typeof d.platinumMysteryGiftMonth === 'string' && d.platinumMysteryGiftMonth.trim()
+          ? d.platinumMysteryGiftMonth.trim()
+          : null,
+      walletEntries: sanitizeWalletEntriesFromFirestore(d.walletEntries),
+      ...(typeof d.flexEligible === 'boolean' ? { flexEligible: d.flexEligible } : {}),
+      ...(typeof d.flexCreditLimit === 'number' && Number.isFinite(d.flexCreditLimit)
+        ? { flexCreditLimit: Math.max(0, Math.round(d.flexCreditLimit)) }
+        : {}),
+      flexBalanceOwed:
+        typeof d.flexBalanceOwed === 'number' && Number.isFinite(d.flexBalanceOwed)
+          ? Math.max(0, Math.round(d.flexBalanceOwed))
+          : 0,
+      flexDueDate: typeof d.flexDueDate === 'string' && d.flexDueDate.trim() ? d.flexDueDate.trim() : null,
+      flexOnTimeRepayments:
+        typeof d.flexOnTimeRepayments === 'number' && Number.isFinite(d.flexOnTimeRepayments)
+          ? Math.max(0, Math.floor(d.flexOnTimeRepayments))
+          : 0,
+      flexLateRepayments:
+        typeof d.flexLateRepayments === 'number' && Number.isFinite(d.flexLateRepayments)
+          ? Math.max(0, Math.floor(d.flexLateRepayments))
+          : 0,
+      flexOverdue: Boolean(d.flexOverdue),
       createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
       updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
     };
@@ -1440,6 +1507,29 @@ export async function placeCashOnDeliveryOrder(params: {
   cashbackEarned?: number;
   deliveryFeeOverride?: number;
   grossMarginIqd?: number;
+  paymentMethod?: 'cod' | 'flex_70_30';
+  flexEligibleSubtotalIqd?: number;
+  flexExcludedSubtotalIqd?: number;
+  flexUpfront70Iqd?: number;
+  flexDeferred30Iqd?: number;
+  flexSettlePreviousAmountIqd?: number;
+  flexCollectNowIqd?: number;
+  membershipTierAtOrder?: 'silver' | 'gold' | 'platinum';
+  membershipFeeUpgradeTier?: 'gold' | 'platinum' | null;
+  membershipFeeIqd?: number;
+  clubDiscountIqd?: number;
+  clubDeliveryFeeSavedIqd?: number;
+  clubTotalSavingsIqd?: number;
+  grandTotalOverride?: number;
+  warehousePriorityPick?: boolean;
+  warehouseMysteryGift?: boolean;
+  salaryWeekBonusEligible?: boolean;
+  promoCode?: string | null;
+  promoCodeType?: 'referral' | 'campaign' | null;
+  promoDiscountIqd?: number;
+  referrerUid?: string | null;
+  hasDaily250Deal?: boolean;
+  daily250DealProductId?: string | null;
   onOrderIdAllocated?: (orderId: string) => void;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
@@ -1684,7 +1774,64 @@ export async function placeCashOnDeliveryOrder(params: {
     typeof params.deliveryFeeOverride === 'number' && Number.isFinite(params.deliveryFeeOverride)
       ? Math.max(0, Math.min(500000, Math.round(params.deliveryFeeOverride)))
       : Math.max(0, Math.min(500000, Math.round(Number.isFinite(summary.deliveryFee) ? summary.deliveryFee : 0)));
-  const effectiveGrandTotal = safeSubtotal + effectiveDeliveryFee;
+  const safeClubDiscount =
+    typeof params.clubDiscountIqd === 'number' && Number.isFinite(params.clubDiscountIqd)
+      ? Math.max(0, Math.min(safeSubtotal, Math.round(params.clubDiscountIqd)))
+      : 0;
+  const safeMembershipFee =
+    typeof params.membershipFeeIqd === 'number' && Number.isFinite(params.membershipFeeIqd)
+      ? Math.max(0, Math.min(250000, Math.round(params.membershipFeeIqd)))
+      : 0;
+  const safeMembershipUpgradeTier =
+    params.membershipFeeUpgradeTier === 'gold' || params.membershipFeeUpgradeTier === 'platinum'
+      ? params.membershipFeeUpgradeTier
+      : null;
+  const safeClubDeliverySaved =
+    typeof params.clubDeliveryFeeSavedIqd === 'number' && Number.isFinite(params.clubDeliveryFeeSavedIqd)
+      ? Math.max(0, Math.min(50000, Math.round(params.clubDeliveryFeeSavedIqd)))
+      : 0;
+  const safeMembershipTierAtOrder = normalizeMembershipTier(
+    params.membershipTierAtOrder ?? profile.membershipTier
+  );
+  const safePromoCode = params.promoCode
+    ? normalizePromoCode(params.promoCode)
+    : '';
+  const safePromoCodeType: 'referral' | 'campaign' | null =
+    safePromoCode.length >= 3 &&
+    (params.promoCodeType === 'referral' || params.promoCodeType === 'campaign')
+      ? params.promoCodeType
+      : null;
+  const safePromoDiscount =
+    safePromoCodeType &&
+    typeof params.promoDiscountIqd === 'number' &&
+    Number.isFinite(params.promoDiscountIqd)
+      ? Math.max(0, Math.min(safeSubtotal, Math.round(params.promoDiscountIqd)))
+      : 0;
+  const safeReferrerUid =
+    safePromoCodeType === 'referral' &&
+    typeof params.referrerUid === 'string' &&
+    params.referrerUid.trim().length > 0 &&
+    params.referrerUid.trim() !== activeUid
+      ? params.referrerUid.trim().slice(0, 128)
+      : null;
+  const safeHasDaily250Deal = Boolean(params.hasDaily250Deal);
+  const safeDaily250DealProductId =
+    safeHasDaily250Deal &&
+    typeof params.daily250DealProductId === 'string' &&
+    params.daily250DealProductId.trim().length > 0
+      ? params.daily250DealProductId.trim().slice(0, 80)
+      : null;
+  const rawComputedGrandTotal = Math.max(
+    0,
+    safeSubtotal - safeClubDiscount - safePromoDiscount + effectiveDeliveryFee + safeMembershipFee
+  );
+  const effectiveGrandTotal =
+    typeof params.grandTotalOverride === 'number' &&
+    Number.isFinite(params.grandTotalOverride) &&
+    params.grandTotalOverride >= 0 &&
+    params.grandTotalOverride <= rawComputedGrandTotal + 250
+      ? Math.round(params.grandTotalOverride)
+      : rawComputedGrandTotal;
   const rawWalletUsed =
     typeof params.walletUsed === 'number' && Number.isFinite(params.walletUsed)
       ? params.walletUsed
@@ -1701,7 +1848,44 @@ export async function placeCashOnDeliveryOrder(params: {
       effectiveGrandTotal
     )
   );
+  const safeClubTotalSavings =
+    typeof params.clubTotalSavingsIqd === 'number' && Number.isFinite(params.clubTotalSavingsIqd)
+      ? Math.max(0, Math.min(5000000, Math.round(params.clubTotalSavingsIqd)))
+      : safeClubDiscount + safeClubDeliverySaved + effectiveWalletUsed;
   const effectiveCodTotal = Math.max(0, effectiveGrandTotal - effectiveWalletUsed);
+  const resolvedPaymentMethod: 'cod' | 'flex_70_30' =
+    params.paymentMethod === 'flex_70_30' ? 'flex_70_30' : 'cod';
+  const safeFlexDeferred30 =
+    resolvedPaymentMethod === 'flex_70_30' &&
+    typeof params.flexDeferred30Iqd === 'number' &&
+    Number.isFinite(params.flexDeferred30Iqd)
+      ? Math.max(0, Math.min(effectiveCodTotal, Math.round(params.flexDeferred30Iqd)))
+      : 0;
+  const safeFlexSettlePrev =
+    typeof params.flexSettlePreviousAmountIqd === 'number' &&
+    Number.isFinite(params.flexSettlePreviousAmountIqd)
+      ? Math.max(0, Math.min(5000000, Math.round(params.flexSettlePreviousAmountIqd)))
+      : 0;
+  const safeFlexEligibleSubtotal =
+    typeof params.flexEligibleSubtotalIqd === 'number' &&
+    Number.isFinite(params.flexEligibleSubtotalIqd)
+      ? Math.max(0, Math.min(safeSubtotal, Math.round(params.flexEligibleSubtotalIqd)))
+      : safeSubtotal;
+  const safeFlexExcludedSubtotal =
+    typeof params.flexExcludedSubtotalIqd === 'number' &&
+    Number.isFinite(params.flexExcludedSubtotalIqd)
+      ? Math.max(0, Math.min(safeSubtotal, Math.round(params.flexExcludedSubtotalIqd)))
+      : 0;
+  const safeFlexUpfront70 =
+    typeof params.flexUpfront70Iqd === 'number' && Number.isFinite(params.flexUpfront70Iqd)
+      ? Math.max(0, Math.min(effectiveGrandTotal, Math.round(params.flexUpfront70Iqd)))
+      : Math.max(0, safeFlexEligibleSubtotal - safeFlexDeferred30);
+  const safeFlexCollectNow =
+    typeof params.flexCollectNowIqd === 'number' && Number.isFinite(params.flexCollectNowIqd)
+      ? Math.max(0, Math.min(55000000, Math.round(params.flexCollectNowIqd)))
+      : Math.max(0, effectiveCodTotal - safeFlexDeferred30 + safeFlexSettlePrev);
+  const hasFlexFields =
+    resolvedPaymentMethod === 'flex_70_30' || safeFlexDeferred30 > 0 || safeFlexSettlePrev > 0;
   const rawCashback =
     typeof params.cashbackEarned === 'number' && Number.isFinite(params.cashbackEarned)
       ? params.cashbackEarned
@@ -1757,8 +1941,55 @@ export async function placeCashOnDeliveryOrder(params: {
       whatsappOptIn: resolvedWhatsappOptIn,
       walletUsed: effectiveWalletUsed,
       cashbackEarned: effectiveCashbackEarned,
-      codTotal: effectiveCodTotal,
+      codTotal: hasFlexFields ? Math.min(effectiveGrandTotal, Math.max(0, effectiveCodTotal - safeFlexDeferred30)) : effectiveCodTotal,
+      paymentMethod: resolvedPaymentMethod,
+      ...(hasFlexFields
+        ? {
+            flexEligibleSubtotalIqd: safeFlexEligibleSubtotal,
+            flexExcludedSubtotalIqd: safeFlexExcludedSubtotal,
+            flexUpfront70Iqd: safeFlexUpfront70,
+            flexDeferred30Iqd: safeFlexDeferred30,
+            flexSettlePreviousAmountIqd: safeFlexSettlePrev,
+            flexCollectNowIqd: safeFlexCollectNow,
+            flexLedgerSynced: false,
+          }
+        : {}),
       grossMarginIqd: effectiveGrossMargin,
+      membershipTierAtOrder: safeMembershipTierAtOrder,
+      ...(safeMembershipUpgradeTier
+        ? {
+            membershipFeeUpgradeTier: safeMembershipUpgradeTier,
+            membershipFeeIqd: safeMembershipFee,
+          }
+        : {}),
+      ...(safeClubDiscount > 0 ? { clubDiscountIqd: safeClubDiscount } : {}),
+      ...(safeClubDeliverySaved > 0 ? { clubDeliveryFeeSavedIqd: safeClubDeliverySaved } : {}),
+      ...(safeClubTotalSavings > 0 ? { clubTotalSavingsIqd: safeClubTotalSavings } : {}),
+      ...(params.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
+      ...(params.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
+      ...(params.salaryWeekBonusEligible ? { salaryWeekBonusEligible: true } : {}),
+      ...(safePromoCode && safePromoCodeType
+        ? {
+            promoCode: safePromoCode,
+            promoCodeType: safePromoCodeType,
+            promoDiscountIqd: safePromoDiscount,
+          }
+        : {}),
+      ...(safeReferrerUid
+        ? {
+            referrerUid: safeReferrerUid,
+            referralRewardSettled: false,
+          }
+        : {}),
+      ...(safeHasDaily250Deal
+        ? {
+            hasDaily250Deal: true,
+            ...(safeDaily250DealProductId
+              ? { daily250DealProductId: safeDaily250DealProductId }
+              : {}),
+          }
+        : {}),
+      clubRewardsSettled: false,
       cashbackCredited: false,
       walletRefunded: false,
       customerStatsSynced: false,
@@ -1778,19 +2009,27 @@ export async function placeCashOnDeliveryOrder(params: {
     handleFirestoreError(error, OperationType.CREATE, orderPath);
   }
 
-  // 4. Reserve redeemed Cash Bank balance & add pendingCashback on users/{uid}
+  // 4. Reserve redeemed Cash Bank balance using FIFO expiry order & add pendingCashback on users/{uid}
   if (effectiveWalletUsed > 0 || effectiveCashbackEarned > 0 || resolvedWhatsappOptIn) {
     try {
-      const nextWalletBalance = Math.max(
-        0,
-        Math.round((profile.walletBalance ?? 0) - effectiveWalletUsed)
-      );
+      const effectiveEntries = getEffectiveWalletEntries(profile, nowMs);
+      const fifoResult =
+        effectiveWalletUsed > 0
+          ? applyFifoWalletDeduction(effectiveEntries, effectiveWalletUsed, nowMs)
+          : null;
+      const nextWalletEntries = fifoResult
+        ? pruneWalletEntriesForStorage(fifoResult.updatedEntries, nowMs)
+        : undefined;
+      const nextWalletBalance = fifoResult
+        ? fifoResult.newAvailableBalanceIqd
+        : Math.max(0, Math.round((profile.walletBalance ?? 0) - effectiveWalletUsed));
       const nextPendingCashback = Math.max(
         0,
         Math.round((profile.pendingCashback ?? 0) + effectiveCashbackEarned)
       );
       await updateDoc(doc(db, 'users', activeUid), {
         walletBalance: nextWalletBalance,
+        ...(nextWalletEntries ? { walletEntries: nextWalletEntries } : {}),
         pendingCashback: nextPendingCashback,
         whatsappOptIn: resolvedWhatsappOptIn,
         cityId: resolvedCityId,
@@ -1833,7 +2072,7 @@ export async function placeCashOnDeliveryOrder(params: {
   // 6. Clear cart in users/{uid} and localStorage strictly AFTER order document is written
   await clearCartInFirestore(activeUid);
 
-  return {
+  const createdOrderRecord: OrderRecord = {
     id: orderId,
     orderNumber,
     orderCode: orderNumber,
@@ -1860,8 +2099,55 @@ export async function placeCashOnDeliveryOrder(params: {
     whatsappOptIn: resolvedWhatsappOptIn,
     walletUsed: effectiveWalletUsed,
     cashbackEarned: effectiveCashbackEarned,
-    codTotal: effectiveCodTotal,
+    codTotal: hasFlexFields ? Math.min(effectiveGrandTotal, Math.max(0, effectiveCodTotal - safeFlexDeferred30)) : effectiveCodTotal,
+    paymentMethod: resolvedPaymentMethod,
+    ...(hasFlexFields
+      ? {
+          flexEligibleSubtotalIqd: safeFlexEligibleSubtotal,
+          flexExcludedSubtotalIqd: safeFlexExcludedSubtotal,
+          flexUpfront70Iqd: safeFlexUpfront70,
+          flexDeferred30Iqd: safeFlexDeferred30,
+          flexSettlePreviousAmountIqd: safeFlexSettlePrev,
+          flexCollectNowIqd: safeFlexCollectNow,
+          flexLedgerSynced: false,
+        }
+      : {}),
     grossMarginIqd: effectiveGrossMargin,
+    membershipTierAtOrder: safeMembershipTierAtOrder,
+    ...(safeMembershipUpgradeTier
+      ? {
+          membershipFeeUpgradeTier: safeMembershipUpgradeTier,
+          membershipFeeIqd: safeMembershipFee,
+        }
+      : {}),
+    ...(safeClubDiscount > 0 ? { clubDiscountIqd: safeClubDiscount } : {}),
+    ...(safeClubDeliverySaved > 0 ? { clubDeliveryFeeSavedIqd: safeClubDeliverySaved } : {}),
+    ...(safeClubTotalSavings > 0 ? { clubTotalSavingsIqd: safeClubTotalSavings } : {}),
+    ...(params.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
+    ...(params.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
+    ...(params.salaryWeekBonusEligible ? { salaryWeekBonusEligible: true } : {}),
+    ...(safePromoCode && safePromoCodeType
+      ? {
+          promoCode: safePromoCode,
+          promoCodeType: safePromoCodeType,
+          promoDiscountIqd: safePromoDiscount,
+        }
+      : {}),
+    ...(safeReferrerUid
+      ? {
+          referrerUid: safeReferrerUid,
+          referralRewardSettled: false,
+        }
+      : {}),
+    ...(safeHasDaily250Deal
+      ? {
+          hasDaily250Deal: true,
+          ...(safeDaily250DealProductId
+            ? { daily250DealProductId: safeDaily250DealProductId }
+            : {}),
+        }
+      : {}),
+    clubRewardsSettled: false,
     cashbackCredited: false,
     walletRefunded: false,
     pushEnabled: resolvedPushEnabled,
@@ -1872,6 +2158,19 @@ export async function placeCashOnDeliveryOrder(params: {
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
   };
+
+  // 7. Record pending 3,000 IQD referral reward or increment campaign promo counter (non-blocking)
+  if (safePromoCodeType === 'referral' && safeReferrerUid && safePromoCode) {
+    void recordPendingReferralForOrder({
+      order: createdOrderRecord,
+      referrerUid: safeReferrerUid,
+      referrerCode: safePromoCode,
+    });
+  } else if (safePromoCodeType === 'campaign' && safePromoCode) {
+    void incrementPromoCodeUseCount(safePromoCode);
+  }
+
+  return createdOrderRecord;
 }
 
 /**
@@ -2056,7 +2355,71 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     ...(typeof d.walletUsed === 'number' ? { walletUsed: Math.max(0, Math.round(d.walletUsed)) } : {}),
     ...(typeof d.cashbackEarned === 'number' ? { cashbackEarned: Math.max(0, Math.round(d.cashbackEarned)) } : {}),
     ...(typeof d.codTotal === 'number' ? { codTotal: Math.max(0, Math.round(d.codTotal)) } : {}),
+    ...(d.paymentMethod === 'flex_70_30' || d.paymentMethod === 'cod'
+      ? { paymentMethod: d.paymentMethod }
+      : {}),
+    ...(typeof d.flexEligibleSubtotalIqd === 'number'
+      ? { flexEligibleSubtotalIqd: Math.max(0, Math.round(d.flexEligibleSubtotalIqd)) }
+      : {}),
+    ...(typeof d.flexExcludedSubtotalIqd === 'number'
+      ? { flexExcludedSubtotalIqd: Math.max(0, Math.round(d.flexExcludedSubtotalIqd)) }
+      : {}),
+    ...(typeof d.flexUpfront70Iqd === 'number'
+      ? { flexUpfront70Iqd: Math.max(0, Math.round(d.flexUpfront70Iqd)) }
+      : {}),
+    ...(typeof d.flexDeferred30Iqd === 'number'
+      ? { flexDeferred30Iqd: Math.max(0, Math.round(d.flexDeferred30Iqd)) }
+      : {}),
+    ...(typeof d.flexSettlePreviousAmountIqd === 'number'
+      ? { flexSettlePreviousAmountIqd: Math.max(0, Math.round(d.flexSettlePreviousAmountIqd)) }
+      : {}),
+    ...(typeof d.flexCollectNowIqd === 'number'
+      ? { flexCollectNowIqd: Math.max(0, Math.round(d.flexCollectNowIqd)) }
+      : {}),
+    ...(typeof d.flexLedgerSynced === 'boolean' ? { flexLedgerSynced: d.flexLedgerSynced } : {}),
+    ...(typeof d.flexUpfrontCollectedIqd === 'number'
+      ? { flexUpfrontCollectedIqd: Math.max(0, Math.round(d.flexUpfrontCollectedIqd)) }
+      : {}),
     ...(typeof d.grossMarginIqd === 'number' ? { grossMarginIqd: Math.max(0, Math.round(d.grossMarginIqd)) } : {}),
+    ...(d.membershipTierAtOrder === 'silver' ||
+    d.membershipTierAtOrder === 'gold' ||
+    d.membershipTierAtOrder === 'platinum'
+      ? { membershipTierAtOrder: d.membershipTierAtOrder }
+      : {}),
+    ...(d.membershipFeeUpgradeTier === 'gold' || d.membershipFeeUpgradeTier === 'platinum'
+      ? { membershipFeeUpgradeTier: d.membershipFeeUpgradeTier }
+      : {}),
+    ...(typeof d.membershipFeeIqd === 'number' ? { membershipFeeIqd: Math.max(0, Math.round(d.membershipFeeIqd)) } : {}),
+    ...(typeof d.clubDiscountIqd === 'number' ? { clubDiscountIqd: Math.max(0, Math.round(d.clubDiscountIqd)) } : {}),
+    ...(typeof d.clubDeliveryFeeSavedIqd === 'number'
+      ? { clubDeliveryFeeSavedIqd: Math.max(0, Math.round(d.clubDeliveryFeeSavedIqd)) }
+      : {}),
+    ...(typeof d.clubTotalSavingsIqd === 'number'
+      ? { clubTotalSavingsIqd: Math.max(0, Math.round(d.clubTotalSavingsIqd)) }
+      : {}),
+    ...(typeof d.warehousePriorityPick === 'boolean' ? { warehousePriorityPick: d.warehousePriorityPick } : {}),
+    ...(typeof d.warehouseMysteryGift === 'boolean' ? { warehouseMysteryGift: d.warehouseMysteryGift } : {}),
+    ...(typeof d.salaryWeekBonusEligible === 'boolean'
+      ? { salaryWeekBonusEligible: d.salaryWeekBonusEligible }
+      : {}),
+    ...(typeof d.clubRewardsSettled === 'boolean' ? { clubRewardsSettled: d.clubRewardsSettled } : {}),
+    ...(typeof d.promoCode === 'string' && d.promoCode.trim() ? { promoCode: d.promoCode.trim() } : {}),
+    ...(d.promoCodeType === 'referral' || d.promoCodeType === 'campaign'
+      ? { promoCodeType: d.promoCodeType }
+      : {}),
+    ...(typeof d.promoDiscountIqd === 'number'
+      ? { promoDiscountIqd: Math.max(0, Math.round(d.promoDiscountIqd)) }
+      : {}),
+    ...(typeof d.referrerUid === 'string' && d.referrerUid.trim()
+      ? { referrerUid: d.referrerUid.trim() }
+      : {}),
+    ...(typeof d.referralRewardSettled === 'boolean'
+      ? { referralRewardSettled: d.referralRewardSettled }
+      : {}),
+    ...(typeof d.hasDaily250Deal === 'boolean' ? { hasDaily250Deal: d.hasDaily250Deal } : {}),
+    ...(typeof d.daily250DealProductId === 'string' && d.daily250DealProductId.trim()
+      ? { daily250DealProductId: d.daily250DealProductId.trim() }
+      : {}),
     ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),
     ...(typeof d.driverName === 'string' && d.driverName.trim() ? { driverName: d.driverName } : {}),
@@ -2687,7 +3050,7 @@ export async function recordPendingReferral(
   }
 }
 
-export type PortalSessionRole = 'owner' | 'warehouse' | 'driver';
+export type PortalSessionRole = 'owner' | 'warehouse' | 'driver' | 'partner';
 
 /**
  * Authenticates a portal device (`owner`, `warehouse`, or `driver`) against

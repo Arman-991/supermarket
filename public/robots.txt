@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /warehouse
+Disallow: /driver
+Disallow: /investor
+
+Sitemap: https://suppermart.iq/sitemap.xml

@@ -3,14 +3,17 @@ import {
   AlertCircle,
   BellRing,
   CheckCircle2,
+  Crown,
   Eye,
   EyeOff,
+  Gift,
   Globe,
   LayoutGrid,
   Loader2,
   Power,
   Save,
   Send,
+  Sparkles,
   Trash2,
   Video,
   Wallet,
@@ -19,6 +22,7 @@ import {
 import type {
   AppOnboardingSettings,
   CityConfig,
+  ClubSettingsConfig,
   DepartmentId,
   DepartmentOverride,
   Language,
@@ -39,6 +43,11 @@ import {
   DEFAULT_REWARD_RULES,
   DEFAULT_ZONES,
 } from '../../utils/rewardEngine';
+import { DEFAULT_CLUB_CONFIG } from '../../utils/clubEngine';
+import {
+  fetchClubConfig,
+  saveClubConfigAdmin,
+} from '../../services/clubFirestoreService';
 import { sendOrderDeliveredSwNotification } from '../../utils/mobileNotifications';
 import {
   fetchAppOnboardingSettings,
@@ -126,6 +135,16 @@ export function SettingsTab({
   const [rewardRules, setRewardRules] = useState<RewardRulesConfig>(DEFAULT_REWARD_RULES);
   const [savingRewards, setSavingRewards] = useState(false);
   const [rewardsSavedNotice, setRewardsSavedNotice] = useState(false);
+
+  // SupperMart Club & Growth Campaigns state (settings/clubConfig)
+  const [clubConfig, setClubConfig] = useState<ClubSettingsConfig>(DEFAULT_CLUB_CONFIG);
+  const [highMarginKeysInput, setHighMarginKeysInput] = useState(
+    DEFAULT_CLUB_CONFIG.highMarginCategoryKeys.join(', ')
+  );
+  const [savingClub, setSavingClub] = useState(false);
+  const [clubSavedNotice, setClubSavedNotice] = useState(false);
+  const [clubError, setClubError] = useState<string | null>(null);
+
   const [cities, setCities] = useState<CityConfig[]>(DEFAULT_CITIES);
   const [zones, setZones] = useState<ZoneConfig[]>(DEFAULT_ZONES);
   const [savingGeoId, setSavingGeoId] = useState<string | null>(null);
@@ -215,6 +234,14 @@ export function SettingsTab({
     fetchRewardRules()
       .then((rules) => {
         if (active && rules) setRewardRules(rules);
+      })
+      .catch(() => undefined);
+
+    fetchClubConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setClubConfig(cfg);
+        setHighMarginKeysInput(cfg.highMarginCategoryKeys.join(', '));
       })
       .catch(() => undefined);
 
@@ -312,7 +339,12 @@ export function SettingsTab({
   };
 
   const handleToggleDepartmentActive = async (deptId: DepartmentId) => {
-    const currentActive = deptOverrides[deptId]?.isActive !== false;
+    const meta = DEFAULT_DEPARTMENTS_META.find((d) => d.id === deptId);
+    const defaultActive = meta ? meta.defaultActive : true;
+    const currentActive =
+      typeof deptOverrides[deptId]?.isActive === 'boolean'
+        ? deptOverrides[deptId]!.isActive!
+        : defaultActive;
     const nextMap: Partial<Record<DepartmentId, DepartmentOverride>> = {
       ...deptOverrides,
       [deptId]: {
@@ -329,6 +361,32 @@ export function SettingsTab({
     } catch (err) {
       setErrorText(
         err instanceof Error ? err.message : 'Failed to update department visibility'
+      );
+    } finally {
+      setDeptSavingId(null);
+    }
+  };
+
+  const handleSaveDepartmentImageUrl = async (
+    deptId: DepartmentId,
+    imageUrl: string
+  ) => {
+    const nextMap: Partial<Record<DepartmentId, DepartmentOverride>> = {
+      ...deptOverrides,
+      [deptId]: {
+        ...deptOverrides[deptId],
+        imageUrl: imageUrl.trim(),
+      },
+    };
+    setDeptOverrides(nextMap);
+    setDeptSavingId(deptId);
+    setDeptSavedNotice(false);
+    try {
+      await saveDepartmentsSettingsAdmin(actor, nextMap);
+      setDeptSavedNotice(true);
+    } catch (err) {
+      setErrorText(
+        err instanceof Error ? err.message : 'Failed to update department photo'
       );
     } finally {
       setDeptSavingId(null);
@@ -358,6 +416,30 @@ export function SettingsTab({
       setErrorText(err instanceof Error ? err.message : 'Failed to save reward rules');
     } finally {
       setSavingRewards(false);
+    }
+  };
+
+  const handleSaveClubConfig = async () => {
+    setSavingClub(true);
+    setClubSavedNotice(false);
+    setClubError(null);
+    try {
+      const parsedKeys = highMarginKeysInput
+        .split(/[,،]+/)
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean);
+      const saved = await saveClubConfigAdmin(actor, {
+        ...clubConfig,
+        highMarginCategoryKeys:
+          parsedKeys.length > 0 ? parsedKeys : DEFAULT_CLUB_CONFIG.highMarginCategoryKeys,
+      });
+      setClubConfig(saved);
+      setHighMarginKeysInput(saved.highMarginCategoryKeys.join(', '));
+      setClubSavedNotice(true);
+    } catch (err) {
+      setClubError(err instanceof Error ? err.message : 'Failed to save Club settings');
+    } finally {
+      setSavingClub(false);
     }
   };
 
@@ -647,15 +729,15 @@ export function SettingsTab({
                 {language === 'ku'
                   ? 'بەشە سەرەکییەکانی هەب (چالاک / شاراوە)'
                   : language === 'ar'
-                    ? 'الأقسام الرئيسية في الشاشة الافتتاحية (مفعّل / مخفي)'
-                    : 'Main Hub Departments (Active / Hidden)'}
+                    ? 'الأقسام الـ ١٢ في الشاشة الرئيسية (مفتوح / قريباً + صورة مخصصة)'
+                    : '12 Main Hub Departments (Open / Soon + Custom Photo)'}
               </h3>
               <p className="mt-0.5 text-xs leading-relaxed text-[#5B665D] sm:text-sm">
                 {language === 'ku'
-                  ? 'هەر کاتێک بتەوێت دەتوانیت بەشە نوێیەکان چالاک بکەیت یان بیشاریتەوە — سوپەرمارکێت هەمیشە چالاکە.'
+                  ? 'هەر یەک لە ١٢ بەشەکە بکەرەوە یان دایبنێ وەک بەم زووانە، یان وێنەی تایبەت دابنێ — سوپەرمارکێت هەمیشە کراوەیە.'
                   : language === 'ar'
-                    ? 'فعّل أو أخفِ الأقسام الخمسة الجديدة في أي وقت — السوبرماركت يبقى مفعلاً دائماً.'
-                    : 'Toggle any of the 5 additional storefront departments active or hidden on the Radial Launch Hub — Grocery always stays live.'}
+                    ? 'افتح أي قسم من الأقسام الـ ١٢ أو اجعله قريباً وخصص صورته — السوبرماركت مفتوح دائماً.'
+                    : 'Toggle any of the 12 departments Open or Coming Soon and optionally set a custom circle photo URL — Grocery always stays live.'}
               </p>
             </div>
           </div>
@@ -667,52 +749,100 @@ export function SettingsTab({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {DEFAULT_DEPARTMENTS_META.filter((d) => d.id !== 'grocery').map(
-            (dept) => {
-              const isActive = deptOverrides[dept.id]?.isActive !== false;
-              const isBusy = deptSavingId === dept.id;
-              return (
-                <div
-                  key={dept.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] px-3.5 py-2.5"
-                >
-                  <span className="truncate text-sm font-semibold text-[#141A15]">
-                    {getDepartmentLabel(dept, language)}
-                  </span>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {DEFAULT_DEPARTMENTS_META.map((dept) => {
+            const isGrocery = dept.id === 'grocery';
+            const isActive = isGrocery
+              ? true
+              : typeof deptOverrides[dept.id]?.isActive === 'boolean'
+                ? deptOverrides[dept.id]!.isActive!
+                : dept.defaultActive;
+            const customImg = deptOverrides[dept.id]?.imageUrl ?? '';
+            const isBusy = deptSavingId === dept.id;
+            return (
+              <div
+                key={dept.id}
+                className="flex flex-col gap-2 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-[#141A15]">
+                      {getDepartmentLabel(dept, language)}
+                    </span>
+                    <span className="text-[10px] font-medium text-[#5B665D]">
+                      {dept.orbitRing === 'inner' ? 'Inner Ring' : 'Outer Ring'}
+                    </span>
+                  </div>
+                  {isGrocery ? (
+                    <span className="inline-flex min-h-[34px] shrink-0 items-center rounded-lg bg-[#EBF7F0] px-3 text-xs font-bold text-[#15663C]">
+                      {language === 'ku'
+                        ? 'هەمیشە کراوە'
+                        : language === 'ar'
+                          ? 'مفتوح دائماً'
+                          : 'Always Open'}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isActive}
+                      data-testid={`dept-toggle-${dept.id}`}
+                      disabled={isBusy}
+                      onClick={() => void handleToggleDepartmentActive(dept.id)}
+                      className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors ${
+                        isActive
+                          ? 'bg-[#15663C] text-white hover:bg-[#115331]'
+                          : 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      }`}
+                    >
+                      {isBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : isActive ? (
+                        language === 'ku'
+                          ? 'کراوە'
+                          : language === 'ar'
+                            ? 'مفتوح'
+                            : 'Open'
+                      ) : language === 'ku' ? (
+                        'بەم زووانە'
+                      ) : language === 'ar' ? (
+                        'قريباً'
+                      ) : (
+                        'Soon'
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={customImg}
+                    placeholder="Custom circle photo URL (optional)"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDeptOverrides((prev) => ({
+                        ...prev,
+                        [dept.id]: { ...prev[dept.id], imageUrl: val },
+                      }));
+                    }}
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs text-[#141A15] placeholder:text-[#8A948C] focus:border-[#15663C] focus:outline-none"
+                  />
                   <button
                     type="button"
-                    role="switch"
-                    aria-checked={isActive}
-                    data-testid={`dept-toggle-${dept.id}`}
                     disabled={isBusy}
-                    onClick={() => void handleToggleDepartmentActive(dept.id)}
-                    className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-bold transition-colors ${
-                      isActive
-                        ? 'bg-[#15663C] text-white hover:bg-[#115331]'
-                        : 'border border-[#D4DAD2] bg-white text-[#5B665D] hover:bg-[#F3F5F2]'
-                    }`}
+                    onClick={() =>
+                      void handleSaveDepartmentImageUrl(dept.id, customImg)
+                    }
+                    className="h-9 shrink-0 rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-[11px] font-bold text-[#15663C] hover:bg-[#EBF7F0]"
                   >
-                    {isBusy ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : isActive ? (
-                      language === 'ku'
-                        ? 'چالاک'
-                        : language === 'ar'
-                          ? 'مفعّل'
-                          : 'Active'
-                    ) : language === 'ku' ? (
-                      'شاراوە'
-                    ) : language === 'ar' ? (
-                      'مخفي'
-                    ) : (
-                      'Hidden'
-                    )}
+                    {t.common.save}
                   </button>
                 </div>
-              );
-            }
-          )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -1527,6 +1657,656 @@ export function SettingsTab({
           >
             <Save className="h-4 w-4" />
             <span>{savingRewards ? t.common.saving : t.common.save}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* SupperMart Club Membership & Growth Campaigns */}
+      <section
+        data-testid="club-settings-card"
+        className="space-y-5 rounded-2xl border border-[#DCE5DE] bg-white p-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-gradient-to-br from-[#064E3B] to-[#0F172A] text-amber-400">
+              <Crown className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-extrabold text-[#141A15]">
+                {language === 'ku'
+                  ? 'یانەی SupperMart Club و کەمپەینەکانی گەشە'
+                  : language === 'ar'
+                    ? 'نادي SupperMart Club وحملات النمو'
+                    : 'SupperMart Club Membership & Growth Campaigns'}
+              </h3>
+              <p className="mt-0.5 text-xs text-[#5B665D]">
+                {language === 'ku'
+                  ? 'پلەکانی Silver / Gold / Platinum، ماوەی بەسەرچوونی بانکی کاش (FIFO)، یانەی دامەزرێنەرانی 500 و پاداشتی هەفتەی مووچە ڕێکبخە.'
+                  : language === 'ar'
+                    ? 'إدارة فئات Silver وGold وPlatinum، انتهاء صلاحية الكاش بنك (FIFO)، نادي المؤسسين 500، ومكافأة أسبوع الراتب.'
+                    : 'Configure Silver / Gold / Platinum tiers, FIFO Cash Bank expiry windows, Founding 500 Club, and Salary-Week Bulk Bonus.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {clubSavedNotice && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#15803D]">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.common.saved}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setClubConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                clubConfig.enabled
+                  ? 'bg-[#15803D] text-white'
+                  : 'border border-[#D4DAD2] bg-[#FAFBF9] text-[#5B665D]'
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {clubConfig.enabled
+                  ? language === 'ku'
+                    ? 'چالاکە'
+                    : language === 'ar'
+                      ? 'مفعّل'
+                      : 'Club Active'
+                  : language === 'ku'
+                    ? 'ناچالاکە'
+                    : language === 'ar'
+                      ? 'متوقف'
+                      : 'Club Paused'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {clubError && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{clubError}</span>
+          </div>
+        )}
+
+        {/* 3-Tier Rules Grid */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* Silver */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              Silver · {language === 'ku' ? 'بەخۆڕایی' : language === 'ar' ? 'مجاني' : 'Free Starter'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Intro Free Days
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={90}
+                  value={clubConfig.silverFreeDeliveryDays}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      silverFreeDeliveryDays: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Cashback (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={15}
+                  value={clubConfig.silverCashbackPct}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      silverCashbackPct: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Intro Min (IQD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={clubConfig.silverIntroMinOrderIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      silverIntroMinOrderIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Regular Min (IQD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={clubConfig.silverRegularMinOrderIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      silverRegularMinOrderIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Gold */}
+          <div className="space-y-3 rounded-xl border border-amber-300/80 bg-amber-50/50 p-4">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+              Gold · {language === 'ku' ? 'مانگانە / خێزانی' : language === 'ar' ? 'شهري عائلي' : 'Family Monthly'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Price (IQD/mo)
+                </label>
+                <input
+                  type="number"
+                  min={1000}
+                  step={500}
+                  value={clubConfig.goldPriceIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      goldPriceIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Auto-Unlock (IQD/mo)
+                </label>
+                <input
+                  type="number"
+                  min={10000}
+                  step={5000}
+                  value={clubConfig.goldAutoUnlockMonthlySpendIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      goldAutoUnlockMonthlySpendIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Free Deliv Min (IQD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={clubConfig.goldMinOrderIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      goldMinOrderIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Cashback % / High-M %
+                </label>
+                <div className="mt-1 grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    aria-label="Gold cashback percent"
+                    value={clubConfig.goldCashbackPct}
+                    onChange={(e) =>
+                      setClubConfig({
+                        ...clubConfig,
+                        goldCashbackPct: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={25}
+                    aria-label="Gold high-margin discount percent"
+                    value={clubConfig.goldHighMarginDiscountPct}
+                    onChange={(e) =>
+                      setClubConfig({
+                        ...clubConfig,
+                        goldHighMarginDiscountPct: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-lg border border-amber-300 bg-white px-2 text-xs font-bold tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Platinum VIP */}
+          <div className="space-y-3 rounded-xl border border-emerald-900/20 bg-gradient-to-br from-[#064E3B]/5 to-[#0F172A]/5 p-4">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#064E3B]">
+              Platinum VIP · {language === 'ku' ? 'ساڵانە' : language === 'ar' ? 'سنوي VIP' : 'Annual VIP'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Price (IQD/yr)
+                </label>
+                <input
+                  type="number"
+                  min={5000}
+                  step={5000}
+                  value={clubConfig.platinumPriceIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      platinumPriceIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-800/25 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Auto-Unlock (IQD)
+                </label>
+                <input
+                  type="number"
+                  min={100000}
+                  step={25000}
+                  value={clubConfig.platinumAutoUnlockCumulativeSpendIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      platinumAutoUnlockCumulativeSpendIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-800/25 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  Cashback (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={clubConfig.platinumCashbackPct}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      platinumCashbackPct: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-800/25 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">
+                  High-Margin Disc (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={clubConfig.platinumHighMarginDiscountPct}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      platinumHighMarginDiscountPct: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-emerald-800/25 bg-white px-2.5 text-xs font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* FIFO Expiry Windows, High-Margin Category Keys & Concierge Phone */}
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E4E7E2] bg-[#FAFBF9] p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#3C463E]">
+              Promo Credit Expiry (days)
+            </label>
+            <input
+              type="number"
+              min={7}
+              max={180}
+              value={clubConfig.promoCreditExpiryDays}
+              onChange={(e) =>
+                setClubConfig({
+                  ...clubConfig,
+                  promoCreditExpiryDays: Math.max(7, Number(e.target.value) || 30),
+                })
+              }
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3 text-xs font-bold tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#3C463E]">
+              Earned Cashback Expiry (days)
+            </label>
+            <input
+              type="number"
+              min={30}
+              max={730}
+              value={clubConfig.cashbackCreditExpiryDays}
+              onChange={(e) =>
+                setClubConfig({
+                  ...clubConfig,
+                  cashbackCreditExpiryDays: Math.max(30, Number(e.target.value) || 180),
+                })
+              }
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3 text-xs font-bold tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#3C463E]">
+              VIP Concierge WhatsApp
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={clubConfig.conciergeWhatsAppPhone}
+              onChange={(e) =>
+                setClubConfig({
+                  ...clubConfig,
+                  conciergeWhatsAppPhone: e.target.value,
+                })
+              }
+              placeholder="9647507442404"
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3 font-mono text-xs font-bold"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#3C463E]">
+              High-Margin Category Keys
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={highMarginKeysInput}
+              onChange={(e) => setHighMarginKeysInput(e.target.value)}
+              placeholder="bakery, coffee, beauty, snacks, household"
+              className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D4DAD2] bg-white px-3 text-xs font-medium"
+            />
+          </div>
+        </div>
+
+        {/* Growth Campaigns: Founding 500 Club & Salary-Week Bulk Bonus */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Founding 500 Club */}
+          <div className="space-y-3 rounded-xl border border-amber-300/70 bg-gradient-to-br from-amber-50/70 to-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                <h4 className="text-sm font-extrabold text-[#141A15]">
+                  {language === 'ku'
+                    ? 'کەمپەینی یانەی دامەزرێنەرانی 500'
+                    : language === 'ar'
+                      ? 'حملة نادي المؤسسين 500'
+                      : 'Founding 500 Club Campaign'}
+                </h4>
+              </div>
+              <button
+                type="button"
+                data-testid="toggle-founding500-btn"
+                onClick={() =>
+                  setClubConfig((prev) => ({
+                    ...prev,
+                    founding500Enabled: !prev.founding500Enabled,
+                  }))
+                }
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-bold ${
+                  clubConfig.founding500Enabled
+                    ? 'bg-[#15803D] text-white'
+                    : 'border border-[#D4DAD2] bg-white text-[#5B665D]'
+                }`}
+              >
+                {clubConfig.founding500Enabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+            <p className="text-[11px] font-semibold text-amber-900 tabular-nums">
+              {Math.max(0, clubConfig.founding500TotalSpots - clubConfig.founding500ClaimedCount)} /{' '}
+              {clubConfig.founding500TotalSpots} spots left ({clubConfig.founding500ClaimedCount} claimed)
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Total Spots</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={5000}
+                  value={clubConfig.founding500TotalSpots}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      founding500TotalSpots: Math.max(10, Number(e.target.value) || 500),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Claimed</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={clubConfig.founding500TotalSpots}
+                  value={clubConfig.founding500ClaimedCount}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      founding500ClaimedCount: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Bonus (IQD)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={clubConfig.founding500BonusIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      founding500BonusIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Gold Days</label>
+                <input
+                  type="number"
+                  min={7}
+                  max={365}
+                  value={clubConfig.founding500GoldDays}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      founding500GoldDays: Math.max(7, Number(e.target.value) || 30),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Salary-Week Bulk Bonus */}
+          <div className="space-y-3 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/60 to-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gift className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                <h4 className="text-sm font-extrabold text-[#141A15]">
+                  {language === 'ku'
+                    ? 'پاداشتی هەفتەی مووچە (٢٥ بۆ ٥)'
+                    : language === 'ar'
+                      ? 'مكافأة أسبوع الراتب (25 إلى 5)'
+                      : 'Salary-Week Bulk Bonus (25th–5th)'}
+                </h4>
+              </div>
+              <button
+                type="button"
+                data-testid="toggle-salary-week-btn"
+                onClick={() =>
+                  setClubConfig((prev) => ({
+                    ...prev,
+                    salaryWeekEnabled: !prev.salaryWeekEnabled,
+                  }))
+                }
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-bold ${
+                  clubConfig.salaryWeekEnabled
+                    ? 'bg-[#15803D] text-white'
+                    : 'border border-[#D4DAD2] bg-white text-[#5B665D]'
+                }`}
+              >
+                {clubConfig.salaryWeekEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Start Day</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={clubConfig.salaryWeekStartDay}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      salaryWeekStartDay: Math.max(1, Math.min(31, Number(e.target.value) || 25)),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">End Day</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={clubConfig.salaryWeekEndDay}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      salaryWeekEndDay: Math.max(1, Math.min(31, Number(e.target.value) || 5)),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Min (IQD)</label>
+                <input
+                  type="number"
+                  min={10000}
+                  step={5000}
+                  value={clubConfig.salaryWeekMinOrderIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      salaryWeekMinOrderIqd: Math.max(10000, Number(e.target.value) || 100000),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Bonus</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={clubConfig.salaryWeekBonusIqd}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      salaryWeekBonusIqd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C463E]">Gold Days</label>
+                <input
+                  type="number"
+                  min={7}
+                  max={365}
+                  value={clubConfig.salaryWeekGoldDays}
+                  onChange={(e) =>
+                    setClubConfig({
+                      ...clubConfig,
+                      salaryWeekGoldDays: Math.max(7, Number(e.target.value) || 30),
+                    })
+                  }
+                  className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="save-club-settings-btn"
+            disabled={savingClub}
+            onClick={() => void handleSaveClubConfig()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#116430] disabled:opacity-60"
+          >
+            {savingClub ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {savingClub
+                ? t.common.saving
+                : language === 'ku'
+                  ? 'پاشەکەوتکردنی ڕێکخستنەکانی Club'
+                  : language === 'ar'
+                    ? 'حفظ إعدادات النادي'
+                    : 'Save Club & Campaign Settings'}
+            </span>
           </button>
         </div>
       </section>

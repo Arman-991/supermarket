@@ -13,9 +13,13 @@ import type {
 import { formatIqdNumber, normalizeDigits } from './supermarketLogic';
 
 export const OWNER_TABS: AdminTabId[] = [
+  'ceo',
   'orders',
   'warehouse',
   'products',
+  'investors',
+  'flex',
+  'growth',
   'categories',
   'media',
   'customers',

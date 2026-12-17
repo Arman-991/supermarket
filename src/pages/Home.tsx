@@ -13,16 +13,21 @@ import {
   X,
 } from 'lucide-react';
 import { Category35Carousel } from '../components/Category35Carousel';
+import { ClubCampaignBanners } from '../components/ClubCampaignBanners';
+import { Daily250DealsStrip } from '../components/Daily250DealsStrip';
 import { FastProductImage } from '../components/FastProductImage';
 import { ProductCard } from '../components/ProductCard';
 import { SavingsWalletCard } from '../components/SavingsWalletCard';
 import { StreakCard } from '../components/StreakCard';
+import { SupperMartClubCard } from '../components/SupperMartClubCard';
+import { useCartContext } from '../context/CartContext';
 import { DEFAULT_HERO_BANNERS } from '../data/categories';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
   AsyncStatus,
   Banner,
   Category,
+  ClubSettingsConfig,
   Language,
   OrderRecord,
   Product,
@@ -52,6 +57,12 @@ export interface HomePageProps {
   orders: OrderRecord[];
   profile?: UserProfile | null;
   rewardRules?: RewardRulesConfig;
+  clubConfig?: ClubSettingsConfig;
+  cartSubtotalIqd?: number;
+  pendingUpgradeTier?: 'gold' | 'platinum' | null;
+  onAttachUpgradeToCart?: (tier: 'gold' | 'platinum') => void;
+  onClearPendingUpgrade?: () => void;
+  onStartOnboarding?: () => void;
   streak?: StreakRecord | null;
   activeZone?: ZoneConfig | null;
   selectedSection: 'all' | ProductSection;
@@ -87,6 +98,8 @@ const HOME_COPY = {
     clearFilter: 'گەڕانەوە بۆ سەرەتا',
     zonePrefix: 'هەولێر',
     bannerCta: 'ئێستا بکڕە',
+    masonryTitle: 'باشترین نرخەکان بۆ ئەمڕۆ',
+    masonryBadge: 'هەرزانتر لە بازاڕ',
   },
   ar: {
     flashTitle: 'عروض فلاش',
@@ -102,6 +115,8 @@ const HOME_COPY = {
     clearFilter: 'العودة للرئيسية',
     zonePrefix: 'أربيل',
     bannerCta: 'تسوّق الآن',
+    masonryTitle: 'أفضل الأسعار اليوم في أربيل',
+    masonryBadge: 'أرخص من السوق',
   },
   en: {
     flashTitle: 'FLASH DEALS',
@@ -117,6 +132,8 @@ const HOME_COPY = {
     clearFilter: 'Back to Home',
     zonePrefix: 'Erbil',
     bannerCta: 'Shop Now',
+    masonryTitle: 'Today’s Lowest Erbil Prices',
+    masonryBadge: 'Beat Other Shops',
   },
 } as const;
 
@@ -136,6 +153,12 @@ export function Home({
   orders,
   profile = null,
   rewardRules = DEFAULT_REWARD_RULES,
+  clubConfig,
+  cartSubtotalIqd = 0,
+  pendingUpgradeTier = null,
+  onAttachUpgradeToCart,
+  onClearPendingUpgrade,
+  onStartOnboarding,
   streak = null,
   activeZone = null,
   selectedSection,
@@ -155,6 +178,7 @@ export function Home({
   onOpenCategoriesGrid,
   onOpenCart,
 }: HomePageProps) {
+  const { dailyDealEval, remove: removeCartItem } = useCartContext();
   const dir = language === 'en' ? 'ltr' : 'rtl';
   const copy = HOME_COPY[language] ?? HOME_COPY.ku;
 
@@ -290,7 +314,7 @@ export function Home({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={copy.searchPlaceholder}
             aria-label={copy.searchPlaceholder}
-            className="h-11 w-full rounded-2xl border border-slate-200 bg-white ps-10 pe-10 text-sm text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none"
+            className="h-11 w-full rounded-2xl border border-slate-200 bg-white ps-10 pe-10 text-sm text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
           />
           {searchQuery && (
             <button
@@ -310,7 +334,7 @@ export function Home({
             data-testid="home-active-zone-chip"
             className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs"
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
             <span className="truncate">
               {copy.zonePrefix} • {zoneName}
             </span>
@@ -374,7 +398,7 @@ export function Home({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white"
+            className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-bold text-white hover:bg-[#16A34A]"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>{t.storefront.retry}</span>
@@ -405,14 +429,17 @@ export function Home({
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="mt-4 min-h-[44px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white"
+                className="mt-4 min-h-[44px] rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
               >
                 {copy.clearFilter}
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-              {visibleProducts.map((product) => (
+            <div
+              data-testid="home-filtered-masonry"
+              className="columns-2 gap-3 sm:columns-3 lg:columns-4"
+            >
+              {visibleProducts.map((product, idx) => (
                 <ProductCard
                   key={product.id}
                   product={product}
@@ -420,6 +447,8 @@ export function Home({
                   quantity={getQuantity(product.id)}
                   language={language}
                   t={t}
+                  layout="masonry"
+                  masonryIndex={idx}
                   onIncrement={onIncrement}
                   onDecrement={onDecrement}
                   onOpenDetail={onOpenDetail}
@@ -469,7 +498,7 @@ export function Home({
                       <h2 className="max-w-[78%] font-display text-sm font-extrabold leading-snug text-white drop-shadow-xs sm:text-xl">
                         {title}
                       </h2>
-                      <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#059669] shadow-xs">
+                      <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#15803D] shadow-xs">
                         <span>{copy.bannerCta}</span>
                         <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
                       </span>
@@ -490,7 +519,7 @@ export function Home({
                     onClick={() => scrollToSlide(idx)}
                     className={`h-1.5 rounded-full transition-all ${
                       activeSlideIdx === idx
-                        ? 'w-5 bg-[#059669]'
+                        ? 'w-5 bg-[#15803D]'
                         : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                     }`}
                   />
@@ -498,6 +527,27 @@ export function Home({
               </div>
             )}
           </section>
+
+          {/* 1.5 GROWTH CAMPAIGNS (FOUNDING 500 + SALARY-WEEK BULK BONUS) */}
+          <ClubCampaignBanners
+            language={language}
+            profile={profile}
+            clubConfig={clubConfig}
+            cartSubtotalIqd={cartSubtotalIqd}
+            onStartOnboarding={onStartOnboarding}
+            onOpenCart={onOpenCart}
+          />
+
+          {/* 1.6 TODAY'S 250 IQD BASKET DEALS (CART-THRESHOLD HOOK) */}
+          <Daily250DealsStrip
+            language={language}
+            products={sourceProducts}
+            dailyDealEval={dailyDealEval}
+            getQuantity={getQuantity}
+            onAddDeal={onIncrement}
+            onRemoveDeal={removeCartItem}
+            onOpenDetail={onOpenDetail}
+          />
 
           {/* 2. VIBRANT RED-ORANGE SCALLOPED "FLASH DEALS" SHELF */}
           {flashDeals.length > 0 && (
@@ -594,7 +644,7 @@ export function Home({
                 type="button"
                 data-testid="home-view-all-categories-btn"
                 onClick={onOpenCategoriesGrid}
-                className="inline-flex items-center gap-0.5 text-xs font-bold text-[#059669] hover:text-emerald-700"
+                className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold text-[#15803D] hover:text-[#16A34A]"
               >
                 <span>{copy.viewAll}</span>
                 <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -608,6 +658,51 @@ export function Home({
             />
           </section>
 
+          {/* 3.5 STAGGERED 2-COLUMN BIG-PHOTO MASONRY DISCOVERY FEED */}
+          {sourceProducts.length > 0 && (
+            <section
+              data-testid="home-masonry-feed"
+              aria-labelledby="home-masonry-heading"
+              className="space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+                  <h2
+                    id="home-masonry-heading"
+                    className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
+                  >
+                    {copy.masonryTitle}
+                  </h2>
+                </div>
+                <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-extrabold text-red-600">
+                  {copy.masonryBadge}
+                </span>
+              </div>
+
+              <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                {sourceProducts
+                  .filter((p) => p.isActive)
+                  .slice(0, 16)
+                  .map((product, idx) => (
+                    <ProductCard
+                      key={`masonry-${product.id}`}
+                      product={product}
+                      categories={categories}
+                      quantity={getQuantity(product.id)}
+                      language={language}
+                      t={t}
+                      layout="masonry"
+                      masonryIndex={idx}
+                      onIncrement={onIncrement}
+                      onDecrement={onDecrement}
+                      onOpenDetail={onOpenDetail}
+                    />
+                  ))}
+              </div>
+            </section>
+          )}
+
           {/* 4. CURATED SHELF: POPULAR IN [ZONE] */}
           {popularProducts.length > 0 && (
             <section
@@ -617,7 +712,7 @@ export function Home({
             >
               <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+                  <Sparkles className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
                   <h2
                     id="home-popular-heading"
                     className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
@@ -628,7 +723,7 @@ export function Home({
                 <button
                   type="button"
                   onClick={() => onSelectSection('popular')}
-                  className="inline-flex items-center gap-0.5 text-xs font-bold text-[#059669]"
+                  className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold text-[#15803D] hover:text-[#16A34A]"
                 >
                   <span>{copy.viewAll}</span>
                   <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -717,27 +812,40 @@ export function Home({
             </section>
           )}
 
-          {/* 7. CASH BANK WALLET & LOYALTY STREAK COMPACT STRIP */}
-          <div className="grid grid-cols-1 gap-3 pt-1 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <SavingsWalletCard
-                language={language}
-                savedThisMonthIqd={savedThisMonthIqd}
-                walletBalanceIqd={Math.max(0, Math.round(profile?.walletBalance ?? 0))}
-                pendingCashbackIqd={Math.max(0, Math.round(profile?.pendingCashback ?? 0))}
-                walletExpiresAtMs={profile?.walletExpiresAtMs ?? null}
-                onUseOnNextOrder={onOpenCart}
-                compact
-              />
-            </div>
-            <div className="lg:col-span-5">
-              <StreakCard
-                language={language}
-                completedOrders={streakCompleted}
-                targetOrders={rewardRules.streakTargetOrders}
-                windowDays={rewardRules.streakWindowDays}
-                bonusIqd={rewardRules.streakBonusIqd || rewardRules.streakRewardIqd}
-              />
+          {/* 7. SUPPERMART CLUB CARD, CASH BANK FIFO WALLET & LOYALTY STREAK */}
+          <div className="space-y-3 pt-1">
+            <SupperMartClubCard
+              language={language}
+              profile={profile}
+              clubConfig={clubConfig}
+              pendingUpgradeTier={pendingUpgradeTier}
+              onAttachUpgradeToCart={onAttachUpgradeToCart}
+              onClearPendingUpgrade={onClearPendingUpgrade}
+              compact
+            />
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <SavingsWalletCard
+                  language={language}
+                  savedThisMonthIqd={savedThisMonthIqd}
+                  walletBalanceIqd={Math.max(0, Math.round(profile?.walletBalance ?? 0))}
+                  pendingCashbackIqd={Math.max(0, Math.round(profile?.pendingCashback ?? 0))}
+                  walletExpiresAtMs={profile?.walletExpiresAtMs ?? null}
+                  walletEntries={profile?.walletEntries}
+                  onUseOnNextOrder={onOpenCart}
+                  compact
+                />
+              </div>
+              <div className="lg:col-span-5">
+                <StreakCard
+                  language={language}
+                  completedOrders={streakCompleted}
+                  targetOrders={rewardRules.streakTargetOrders}
+                  windowDays={rewardRules.streakWindowDays}
+                  bonusIqd={rewardRules.streakBonusIqd || rewardRules.streakRewardIqd}
+                />
+              </div>
             </div>
           </div>
         </>

@@ -59,11 +59,17 @@ export function CategoriesTab({
   const departmentCounts = useMemo(() => {
     const counts: Record<DepartmentId, number> = {
       grocery: 0,
-      clothes: 0,
+      pharmacy: 0,
+      'flowers-gifts': 0,
       cosmetics: 0,
       home: 0,
-      electronics: 0,
       'food-restaurants': 0,
+      'sweets-nuts': 0,
+      clothes: 0,
+      'baby-toys': 0,
+      'pet-shop': 0,
+      electronics: 0,
+      'mobile-cards': 0,
     };
     for (const cat of categories) {
       counts[resolveDepartmentId(cat.departmentId)] += 1;
@@ -336,6 +342,15 @@ export function CategoriesTab({
                     <span className="rounded-md bg-[#EBF7F0] px-2 py-0.5 text-[11px] font-bold text-[#15663C]">
                       {getDeptLabelById(cat.departmentId)}
                     </span>
+                    {cat.highMargin && (
+                      <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">
+                        {language === 'ku'
+                          ? 'قازانجی بەرز (5%/8%)'
+                          : language === 'ar'
+                            ? 'هامش مرتفع (5%/8%)'
+                            : 'High-Margin 5%/8%'}
+                      </span>
+                    )}
                     {!cat.isActive && (
                       <span className="text-xs font-semibold text-[#B42318]">
                         ({t.common.hidden})
@@ -576,6 +591,35 @@ export function CategoriesTab({
                   placeholder="🍅 / 🥛 / 🛒"
                   className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3 text-sm"
                 />
+              </div>
+
+              {/* SupperMart Club High-Margin Discount Flag */}
+              <div className="rounded-xl border border-amber-300/80 bg-amber-50/60 p-3.5">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs font-bold text-amber-950">
+                  <input
+                    type="checkbox"
+                    data-testid="category-high-margin-toggle"
+                    checked={Boolean(editing.highMargin)}
+                    onChange={(e) =>
+                      setEditing({ ...editing, highMargin: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[#15803D]"
+                  />
+                  <span>
+                    {language === 'ku'
+                      ? 'پۆلی قازانجی بەرز (داشکاندنی یەکسەری 5% بۆ Gold و 8% بۆ Platinum)'
+                      : language === 'ar'
+                        ? 'فئة عالية الهامش (خصم فوري 5% لـ Gold و8% لـ Platinum)'
+                        : 'High-Margin Category (Gold 5% / Platinum 8% Instant Discount)'}
+                    <span className="mt-0.5 block text-[11px] font-medium text-amber-900/80">
+                      {language === 'ku'
+                        ? 'پێشنیارکراو بۆ نانەواخانە، قاوە، جوانکاری، چەرەس و پاککەرەوەی ماڵ.'
+                        : language === 'ar'
+                          ? 'مُوصى بها للمخبوزات، القهوة، التجميل، الوجبات الخفيفة، والمنظفات.'
+                          : 'Recommended for bakery, coffee, beauty, snacks, and household items.'}
+                    </span>
+                  </span>
+                </label>
               </div>
 
               {/* Subcategories */}

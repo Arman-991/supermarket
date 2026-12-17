@@ -5,10 +5,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Gift,
   Loader2,
   Package,
   Play,
   Timer,
+  Zap,
 } from 'lucide-react';
 import type { Language } from '../../types/grocery';
 import {
@@ -50,6 +52,8 @@ const DRAWER_COPY: Record<
     orderCompleteBanner: string;
     fragileTag: string;
     noPhotoFallbackLabel: string;
+    priorityPickBanner: string;
+    mysteryGiftBanner: string;
   }
 > = {
   ku: {
@@ -67,6 +71,8 @@ const DRAWER_COPY: Record<
     orderCompleteBanner: 'ئەم داواکارییە ئامادەکراوە بۆ شۆفێر',
     fragileTag: 'ئاگاداری • شکاوە',
     noPhotoFallbackLabel: 'کۆدی کاڵا',
+    priorityPickBanner: '30-MIN PICK · ئەولەویەتی Gold/Platinum',
+    mysteryGiftBanner: 'MYSTERY GIFT · دیاری نهێنی مانگانەی Platinum VIP بخەرە ناو زەرفەکە!',
   },
   ar: {
     backBtn: 'رجوع',
@@ -83,6 +89,8 @@ const DRAWER_COPY: Record<
     orderCompleteBanner: 'هذا الطلب مجهّز وجاهز للسائق',
     fragileTag: 'قابل للكسر',
     noPhotoFallbackLabel: 'كود المنتج',
+    priorityPickBanner: '30-MIN PICK · أولوية Gold/Platinum',
+    mysteryGiftBanner: 'MYSTERY GIFT · ضع هدية Platinum VIP الشهرية داخل الطلب!',
   },
   en: {
     backBtn: 'Back',
@@ -99,6 +107,8 @@ const DRAWER_COPY: Record<
     orderCompleteBanner: 'Order packed and ready for driver',
     fragileTag: 'Fragile',
     noPhotoFallbackLabel: 'ITEM CODE',
+    priorityPickBanner: '30-MIN PICK · Gold/Platinum Priority',
+    mysteryGiftBanner: 'MYSTERY GIFT · Pack monthly Platinum VIP Mystery Gift in this bag!',
   },
 };
 
@@ -334,6 +344,22 @@ export function OrderPickingDrawer({
             <div className="mt-2 flex items-center justify-center gap-1.5 rounded-xl bg-red-600/90 px-3 py-1.5 text-xs font-black text-white">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{copy.lateBadge}</span>
+            </div>
+          )}
+          {(order.warehousePriorityPick || order.warehouseMysteryGift) && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              {order.warehousePriorityPick && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#F59E0B] px-2.5 py-1 text-xs font-black text-[#141A15]">
+                  <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>{copy.priorityPickBanner}</span>
+                </span>
+              )}
+              {order.warehouseMysteryGift && (
+                <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-[#064E3B] px-2.5 py-1 text-xs font-black text-amber-300">
+                  <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copy.mysteryGiftBanner}</span>
+                </span>
+              )}
             </div>
           )}
         </div>

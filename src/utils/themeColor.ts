@@ -4,20 +4,32 @@ export const DEFAULT_THEME_COLOR = '#059669';
 
 export const DEPARTMENT_THEME_COLORS: Readonly<Record<DepartmentId, string>> = {
   grocery: '#059669',
+  pharmacy: '#0D9488',
+  'flowers-gifts': '#BE123C',
   'food-restaurants': '#EA580C',
   clothes: '#1E293B',
   cosmetics: '#9D174D',
   home: '#78350F',
   electronics: '#0F172A',
+  'sweets-nuts': '#B45309',
+  'baby-toys': '#0284C7',
+  'pet-shop': '#15803D',
+  'mobile-cards': '#1D4ED8',
 };
 
 export const DEPARTMENT_HEADER_GRADIENTS: Readonly<Record<DepartmentId, string>> = {
   grocery: 'bg-gradient-to-b from-[#059669] to-[#047857]',
+  pharmacy: 'bg-gradient-to-b from-[#0D9488] to-[#0F766E]',
+  'flowers-gifts': 'bg-gradient-to-b from-[#BE123C] to-[#9F1239]',
   'food-restaurants': 'bg-gradient-to-b from-[#EA580C] to-[#C2410C]',
   clothes: 'bg-gradient-to-b from-[#1E293B] to-[#0F172A]',
   cosmetics: 'bg-gradient-to-b from-[#9D174D] to-[#831843]',
   home: 'bg-gradient-to-b from-[#78350F] to-[#451A03]',
   electronics: 'bg-gradient-to-b from-[#0F172A] to-[#020617]',
+  'sweets-nuts': 'bg-gradient-to-b from-[#B45309] to-[#92400E]',
+  'baby-toys': 'bg-gradient-to-b from-[#0284C7] to-[#0369A1]',
+  'pet-shop': 'bg-gradient-to-b from-[#15803D] to-[#166534]',
+  'mobile-cards': 'bg-gradient-to-b from-[#1D4ED8] to-[#1E40AF]',
 };
 
 export function getDepartmentThemeColor(

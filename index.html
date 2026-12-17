@@ -3,34 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Suppermart</title>
+    <title>Suppermart — سوپەرمارکێت و گەیاندنی خێرا لە هەولێر</title>
     <meta
       name="description"
-      content="Fast neighborhood grocery and multi-department delivery across Erbil in Kurdish Sorani, Arabic, and English."
+      content="سەوزە و میوەی تازە، خواردن، جلوبەرگ و پێداویستی ڕۆژانە بە نرخی هەرزانتر و گەیاندنی خێرا بۆ هەموو گەڕەکەکانی هەولێر لەگەڵ پارەدانی کاش لە کاتی گەیاندن."
     />
-    <meta property="og:title" content="Suppermart" />
+    <meta property="og:site_name" content="Suppermart" />
+    <meta property="og:title" content="Suppermart — سوپەرمارکێت و گەیاندنی خێرا لە هەولێر" />
     <meta
       property="og:description"
-      content="Fast neighborhood grocery and multi-department delivery across Erbil in Kurdish Sorani, Arabic, and English."
+      content="سەوزە و میوەی تازە، خواردن، جلوبەرگ و پێداویستی ڕۆژانە بە نرخی هەرزانتر و گەیاندنی خێرا لە هەولێر."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ckb_IQ" />
+    <meta property="og:locale:alternate" content="ar_IQ" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:image" content="/screenshot-desktop.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#059669" />
+    <meta name="twitter:title" content="Suppermart — Fast Grocery Delivery in Erbil" />
+    <meta
+      name="twitter:description"
+      content="Fresh groceries, daily essentials & SupperMart Club savings delivered fast across Erbil with Cash on Delivery."
+    />
+    <meta name="twitter:image" content="/screenshot-desktop.png" />
+    <meta name="theme-color" content="#15803D" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Suppermart" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" href="/logo-icon.png" />
-    <link rel="apple-touch-icon" href="/logo-icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" as="image" type="image/png" href="/logo-text.png" fetchpriority="high" />
     <link rel="preload" as="image" type="image/png" href="/logo-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script id="suppermart-jsonld" type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "GroceryStore",
+        "name": "Suppermart",
+        "description": "Fast neighborhood grocery and multi-department delivery across Erbil with SupperMart Club savings, Flex 70/30, and Cash on Delivery.",
+        "currenciesAccepted": "IQD",
+        "paymentAccepted": "Cash on Delivery, SupperMart Flex 70/30",
+        "openingHours": "Mo-Su 08:00-23:00",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Erbil",
+          "addressRegion": "Kurdistan Region",
+          "addressCountry": "IQ"
+        }
+      }
+    </script>
     <script>
       (function () {
         var allowedOrigin = 'https://supermarket-bxpf.netlify.app';

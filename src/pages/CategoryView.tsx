@@ -155,14 +155,14 @@ export function CategoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={copy.searchIn(activeTitle)}
               aria-label={copy.searchIn(activeTitle)}
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#059669] focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label={t.storefront.clearSearch}
-                className="absolute end-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900"
+                className="absolute end-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -198,7 +198,7 @@ export function CategoryView({
                 onClick={() => onSelectCategory(cat.id)}
                 className={`flex w-20 flex-shrink-0 snap-center flex-col items-center justify-start bg-transparent px-1 pt-1 pb-2 text-center shadow-none transition-colors active:scale-95 ${
                   isSelected
-                    ? 'border-b-2 border-[#059669]'
+                    ? 'border-b-2 border-[#15803D]'
                     : 'border-b-2 border-transparent hover:border-slate-200'
                 }`}
               >
@@ -212,7 +212,7 @@ export function CategoryView({
                 <span
                   className={`line-clamp-2 text-[11px] leading-tight ${
                     isSelected
-                      ? 'font-bold text-[#059669]'
+                      ? 'font-bold text-[#15803D]'
                       : 'font-semibold text-slate-700'
                   }`}
                 >
@@ -232,9 +232,9 @@ export function CategoryView({
               type="button"
               data-testid="subcategory-chip-all"
               onClick={() => setSelectedSubId('all')}
-              className={`min-h-[36px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
+              className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
                 selectedSubId === 'all'
-                  ? 'bg-[#059669] text-white shadow-2xs'
+                  ? 'bg-[#15803D] text-white shadow-2xs'
                   : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -248,9 +248,9 @@ export function CategoryView({
                   type="button"
                   data-testid={`subcategory-pill-${sub.id}`}
                   onClick={() => setSelectedSubId(sub.id)}
-                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
+                  className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
                     active
-                      ? 'bg-[#059669] text-white shadow-2xs'
+                      ? 'bg-[#15803D] text-white shadow-2xs'
                       : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -304,7 +304,7 @@ export function CategoryView({
                 setSelectedSubId('all');
                 setSearchQuery('');
               }}
-              className="mt-4 min-h-[42px] rounded-xl bg-[#059669] px-5 text-xs font-bold text-white"
+              className="mt-4 min-h-[44px] rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
             >
               {copy.resetFilters}
             </button>
@@ -313,9 +313,9 @@ export function CategoryView({
       ) : (
         <div
           data-testid="category-product-grid"
-          className="grid grid-cols-2 gap-3 pb-32 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
+          className="columns-2 gap-3 pb-32 sm:columns-3 lg:columns-4"
         >
-          {categoryProducts.map((product) => (
+          {categoryProducts.map((product, idx) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -323,6 +323,8 @@ export function CategoryView({
               quantity={getQuantity(product.id)}
               language={language}
               t={t}
+              layout="masonry"
+              masonryIndex={idx}
               onIncrement={onIncrement}
               onDecrement={onDecrement}
               onOpenDetail={onOpenDetail}

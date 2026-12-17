@@ -73,6 +73,29 @@ export function useOrders(uid: string | null, authReady: boolean) {
       cashbackEarned?: number;
       deliveryFeeOverride?: number;
       grossMarginIqd?: number;
+      paymentMethod?: 'cod' | 'flex_70_30';
+      flexEligibleSubtotalIqd?: number;
+      flexExcludedSubtotalIqd?: number;
+      flexUpfront70Iqd?: number;
+      flexDeferred30Iqd?: number;
+      flexSettlePreviousAmountIqd?: number;
+      flexCollectNowIqd?: number;
+      membershipTierAtOrder?: 'silver' | 'gold' | 'platinum';
+      membershipFeeUpgradeTier?: 'gold' | 'platinum' | null;
+      membershipFeeIqd?: number;
+      clubDiscountIqd?: number;
+      clubDeliveryFeeSavedIqd?: number;
+      clubTotalSavingsIqd?: number;
+      grandTotalOverride?: number;
+      warehousePriorityPick?: boolean;
+      warehouseMysteryGift?: boolean;
+      salaryWeekBonusEligible?: boolean;
+      promoCode?: string | null;
+      promoCodeType?: 'referral' | 'campaign' | null;
+      promoDiscountIqd?: number;
+      referrerUid?: string | null;
+      hasDaily250Deal?: boolean;
+      daily250DealProductId?: string | null;
       onOrderIdAllocated?: (orderId: string) => void;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
@@ -109,6 +132,29 @@ export function useOrders(uid: string | null, authReady: boolean) {
           cashbackEarned: params.cashbackEarned,
           deliveryFeeOverride: params.deliveryFeeOverride,
           grossMarginIqd: params.grossMarginIqd,
+          paymentMethod: params.paymentMethod,
+          flexEligibleSubtotalIqd: params.flexEligibleSubtotalIqd,
+          flexExcludedSubtotalIqd: params.flexExcludedSubtotalIqd,
+          flexUpfront70Iqd: params.flexUpfront70Iqd,
+          flexDeferred30Iqd: params.flexDeferred30Iqd,
+          flexSettlePreviousAmountIqd: params.flexSettlePreviousAmountIqd,
+          flexCollectNowIqd: params.flexCollectNowIqd,
+          membershipTierAtOrder: params.membershipTierAtOrder,
+          membershipFeeUpgradeTier: params.membershipFeeUpgradeTier,
+          membershipFeeIqd: params.membershipFeeIqd,
+          clubDiscountIqd: params.clubDiscountIqd,
+          clubDeliveryFeeSavedIqd: params.clubDeliveryFeeSavedIqd,
+          clubTotalSavingsIqd: params.clubTotalSavingsIqd,
+          grandTotalOverride: params.grandTotalOverride,
+          warehousePriorityPick: params.warehousePriorityPick,
+          warehouseMysteryGift: params.warehouseMysteryGift,
+          salaryWeekBonusEligible: params.salaryWeekBonusEligible,
+          promoCode: params.promoCode,
+          promoCodeType: params.promoCodeType,
+          promoDiscountIqd: params.promoDiscountIqd,
+          referrerUid: params.referrerUid,
+          hasDaily250Deal: params.hasDaily250Deal,
+          daily250DealProductId: params.daily250DealProductId,
           onOrderIdAllocated: params.onOrderIdAllocated,
         });
         return order;

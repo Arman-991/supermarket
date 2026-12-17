@@ -1,93 +1,228 @@
 import type {
   DepartmentConfigItem,
   DepartmentId,
+  DepartmentOrbitRing,
   DepartmentsSettingsDoc,
   Language,
   OrderDepartmentId,
 } from '../types/grocery';
 
 /**
- * Clockwise orbital sequence starting from Top (12 o'clock / -90 deg):
- * 0: Top           -> grocery
- * 1: Top-Right     -> clothes
- * 2: Bottom-Right  -> cosmetics
- * 3: Bottom        -> home
- * 4: Bottom-Left   -> electronics
- * 5: Top-Left      -> food-restaurants
+ * Dual-Ring 12-Department Orbital Sequence:
+ *
+ * Inner Orbit (6 Flagship Medallions — even clock positions):
+ *  0: 12 o'clock (-90°)  -> grocery          (Open by default; includes Water & Gas)
+ *  1:  2 o'clock (-30°)  -> pharmacy
+ *  2:  4 o'clock (+30°)  -> flowers-gifts
+ *  3:  6 o'clock (+90°)  -> cosmetics        (Open by default)
+ *  4:  8 o'clock (+150°) -> home             (Open by default)
+ *  5: 10 o'clock (-150°) -> food-restaurants (Open by default)
+ *
+ * Outer Staggered Orbit (6 Circles tucked cleanly between inner circles — odd clock positions):
+ *  6:  1 o'clock (-60°)  -> sweets-nuts
+ *  7:  3 o'clock (  0°)  -> clothes          (Open by default)
+ *  8:  5 o'clock (+60°)  -> baby-toys
+ *  9:  7 o'clock (+120°) -> pet-shop
+ * 10:  9 o'clock (180°)  -> electronics      (Open by default)
+ * 11: 11 o'clock (-120°) -> mobile-cards
  */
 export const DEPARTMENT_IDS: readonly DepartmentId[] = [
   'grocery',
-  'clothes',
+  'pharmacy',
+  'flowers-gifts',
   'cosmetics',
   'home',
-  'electronics',
   'food-restaurants',
+  'sweets-nuts',
+  'clothes',
+  'baby-toys',
+  'pet-shop',
+  'electronics',
+  'mobile-cards',
 ] as const;
 
 export interface DepartmentMeta {
   id: DepartmentId;
   orbitIndex: number;
+  orbitRing: DepartmentOrbitRing;
+  clockPosition: number;
+  angleDeg: number;
   nameKu: string;
   nameAr: string;
   nameEn: string;
+  defaultActive: boolean;
   isPrimary?: boolean;
+  isExpress?: boolean;
+  searchKeywords: string;
 }
 
 export const DEFAULT_DEPARTMENTS_META: readonly DepartmentMeta[] = [
+  // INNER ORBIT (6 Flagship Circles)
   {
     id: 'grocery',
     orbitIndex: 0,
-    nameKu: 'سوپەرمارکێت',
-    nameAr: 'سوبرماركت',
+    orbitRing: 'inner',
+    clockPosition: 12,
+    angleDeg: -90,
+    nameKu: 'سووپەرمارکێت',
+    nameAr: 'سوبر ماركت',
     nameEn: 'Grocery',
+    defaultActive: true,
     isPrimary: true,
+    isExpress: true,
+    searchKeywords:
+      'grocery supermarket water gas produce dairy meat bakery pantry milk bread ئاو غاز سووپەرمارکێت سوپەرمارکێت سوبر ماركت مياه غاز',
   },
   {
-    id: 'clothes',
+    id: 'pharmacy',
     orbitIndex: 1,
-    nameKu: 'جلوبەرگ',
-    nameAr: 'ملابس',
-    nameEn: 'Clothes',
+    orbitRing: 'inner',
+    clockPosition: 2,
+    angleDeg: -30,
+    nameKu: 'دەرمانخانە',
+    nameAr: 'الصيدلية',
+    nameEn: 'Pharmacy',
+    defaultActive: false,
+    isExpress: true,
+    searchKeywords: 'pharmacy medicine vitamins health first aid دەرمانخانە دەرمان الصيدلية دواء',
+  },
+  {
+    id: 'flowers-gifts',
+    orbitIndex: 2,
+    orbitRing: 'inner',
+    clockPosition: 4,
+    angleDeg: 30,
+    nameKu: 'گوڵ و دیاری',
+    nameAr: 'الزهور والهدايا',
+    nameEn: 'Flowers & Gifts',
+    defaultActive: false,
+    isExpress: true,
+    searchKeywords: 'flowers gifts roses bouquet chocolate گوڵ دیاری الزهور الهدايا ورد',
   },
   {
     id: 'cosmetics',
-    orbitIndex: 2,
+    orbitIndex: 3,
+    orbitRing: 'inner',
+    clockPosition: 6,
+    angleDeg: 90,
     nameKu: 'جوانکاری',
-    nameAr: 'تجميل',
+    nameAr: 'التجميل',
     nameEn: 'Cosmetics',
+    defaultActive: true,
+    isExpress: false,
+    searchKeywords: 'cosmetics beauty makeup skincare perfume جوانکاری ماکیاژ التجميل مكياج عطور',
   },
   {
     id: 'home',
-    orbitIndex: 3,
-    nameKu: 'کەلوپەلی ماڵ',
+    orbitIndex: 4,
+    orbitRing: 'inner',
+    clockPosition: 8,
+    angleDeg: 150,
+    nameKu: 'ماڵەوە',
     nameAr: 'المنزل',
     nameEn: 'Home',
-  },
-  {
-    id: 'electronics',
-    orbitIndex: 4,
-    nameKu: 'ئەلیکترۆنیات',
-    nameAr: 'إلكترونيات',
-    nameEn: 'Electronics',
+    defaultActive: true,
+    isExpress: false,
+    searchKeywords: 'home kitchen decor cookware cleaning ماڵەوە کەلوپەلی ماڵ المنزل المطبخ',
   },
   {
     id: 'food-restaurants',
     orbitIndex: 5,
-    nameKu: 'چێشتخانە و خواردن',
-    nameAr: 'مطاعم وأطعمة',
+    orbitRing: 'inner',
+    clockPosition: 10,
+    angleDeg: -150,
+    nameKu: 'چێشتخانەکان',
+    nameAr: 'المطاعم',
     nameEn: 'Food & Restaurants',
+    defaultActive: true,
+    isExpress: true,
+    searchKeywords: 'food restaurants burger pizza kebab shawarma meals چێشتخانە خواردن المطاعم أطعمة',
+  },
+  // OUTER STAGGERED ORBIT (6 Circles tucked cleanly between inner circles)
+  {
+    id: 'sweets-nuts',
+    orbitIndex: 6,
+    orbitRing: 'outer',
+    clockPosition: 1,
+    angleDeg: -60,
+    nameKu: 'شیرینی و چەرەس',
+    nameAr: 'الحلويات والمكسرات',
+    nameEn: 'Sweets & Nuts',
+    defaultActive: false,
+    isExpress: true,
+    searchKeywords: 'sweets nuts baklava pistachio dates candy شیرینی چەرەزات الحلويات المكسرات',
+  },
+  {
+    id: 'clothes',
+    orbitIndex: 7,
+    orbitRing: 'outer',
+    clockPosition: 3,
+    angleDeg: 0,
+    nameKu: 'جلوبەرگ',
+    nameAr: 'الملابس',
+    nameEn: 'Clothes',
+    defaultActive: true,
+    isExpress: false,
+    searchKeywords: 'clothes fashion apparel shirts shoes جلوبەرگ پۆشاک الملابس أزياء',
+  },
+  {
+    id: 'baby-toys',
+    orbitIndex: 8,
+    orbitRing: 'outer',
+    clockPosition: 5,
+    angleDeg: 60,
+    nameKu: 'منداڵان و یاری',
+    nameAr: 'الأطفال والألعاب',
+    nameEn: 'Baby & Toys',
+    defaultActive: false,
+    isExpress: false,
+    searchKeywords: 'baby toys diapers kids stroller formula منداڵان یاری دایبی الأطفال الألعاب',
+  },
+  {
+    id: 'pet-shop',
+    orbitIndex: 9,
+    orbitRing: 'outer',
+    clockPosition: 7,
+    angleDeg: 120,
+    nameKu: 'ئاژەڵی ماڵی',
+    nameAr: 'الحيوانات الأليفة',
+    nameEn: 'Pet Shop',
+    defaultActive: false,
+    isExpress: false,
+    searchKeywords: 'pet shop cat dog food kibble litter ئاژەڵی ماڵی پشیلە سەگ الحيوانات الأليفة',
+  },
+  {
+    id: 'electronics',
+    orbitIndex: 10,
+    orbitRing: 'outer',
+    clockPosition: 9,
+    angleDeg: 180,
+    nameKu: 'ئەلیکترۆنی',
+    nameAr: 'الإلكترونيات',
+    nameEn: 'Electronics',
+    defaultActive: true,
+    isExpress: false,
+    searchKeywords: 'electronics tech headphones charger phone cable ئەلیکترۆنی کارەبا الإلكترونيات',
+  },
+  {
+    id: 'mobile-cards',
+    orbitIndex: 11,
+    orbitRing: 'outer',
+    clockPosition: 11,
+    angleDeg: -120,
+    nameKu: 'کارتی مۆبایل',
+    nameAr: 'بطاقات الرصيد',
+    nameEn: 'Mobile Cards',
+    defaultActive: false,
+    isExpress: true,
+    searchKeywords: 'mobile cards korek asiacell zain topup recharge gift card کارتی مۆبایل بطاقات الرصيد شحن',
   },
 ] as const;
 
 const VALID_DEPARTMENT_SET = new Set<string>(DEPARTMENT_IDS);
 
 export const ORDER_DEPARTMENT_IDS: readonly OrderDepartmentId[] = [
-  'grocery',
-  'food-restaurants',
-  'clothes',
-  'cosmetics',
-  'home',
-  'electronics',
+  ...DEPARTMENT_IDS,
   'mixed',
 ] as const;
 
@@ -103,7 +238,7 @@ export function isOrderDepartmentId(value: unknown): value is OrderDepartmentId 
 
 /**
  * Zero-breaking-change fallback: any existing Firestore category or product
- * without a `departmentId` field automatically belongs to `'grocery'`.
+ * without a `departmentId` field (or legacy `water-gas` / `water_gas`) automatically belongs to `'grocery'`.
  */
 export function resolveDepartmentId(raw: unknown): DepartmentId {
   if (typeof raw !== 'string') return 'grocery';
@@ -115,7 +250,7 @@ export function resolveDepartmentId(raw: unknown): DepartmentId {
 }
 
 /**
- * Resolves an order's `departmentId` preserving `'mixed'` as well as all 6 departments.
+ * Resolves an order's `departmentId` preserving `'mixed'` as well as all 12 departments.
  * Legacy orders without `departmentId` default to `'grocery'`.
  */
 export function resolveOrderDepartmentId(raw: unknown): OrderDepartmentId {
@@ -130,7 +265,7 @@ export function resolveOrderDepartmentId(raw: unknown): OrderDepartmentId {
 /**
  * Automatically detects the order's `departmentId` at checkout from cart items:
  * - Legacy items without `departmentId` default to `'grocery'`.
- * - If all items belong to 1 department -> returns that department (e.g. `'clothes'`).
+ * - If all items belong to 1 department -> returns that department.
  * - If items span 2+ distinct departments -> returns `'mixed'`.
  */
 export function detectOrderDepartmentFromCart(
@@ -178,9 +313,41 @@ export function computeOrbitNodePosition(
 }
 
 /**
- * Merge static department defaults + studio image map with optional
- * Firestore `settings/departments` overrides (custom circle photos + active toggle).
- * Defaults all 6 departments to active/open so future departments plug right in.
+ * Dual-ring orbital trigonometry for any of the 12 departments.
+ * Uses exact clock-hour angles (even hours on innerRing, odd hours on outerRing)
+ * so inner and outer medallions interleave cleanly with zero overlap.
+ */
+export function computeDualRingNodePosition(
+  angleDeg: number,
+  radiusPx: number
+): { angleDeg: number; x: number; y: number } {
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    angleDeg,
+    x: Number((Math.cos(rad) * radiusPx).toFixed(2)),
+    y: Number((Math.sin(rad) * radiusPx).toFixed(2)),
+  };
+}
+
+/**
+ * Matches a hub search query against a department's trilingual names and keywords.
+ */
+export function matchesDepartmentHubQuery(
+  deptId: DepartmentId,
+  query: string
+): boolean {
+  const clean = query.trim().toLowerCase();
+  if (!clean) return true;
+  const meta = DEFAULT_DEPARTMENTS_META.find((d) => d.id === deptId);
+  if (!meta) return false;
+  const haystack = `${meta.nameKu} ${meta.nameAr} ${meta.nameEn} ${meta.searchKeywords}`.toLowerCase();
+  return haystack.includes(clean);
+}
+
+/**
+ * Merge static 12-department defaults + studio image map with optional
+ * Firestore `settings/departments` overrides (custom circle photos + Open/Soon toggle).
+ * Grocery always stays live/active.
  */
 export function mergeDepartmentConfigs(
   defaultImages: Record<DepartmentId, string>,
@@ -192,16 +359,24 @@ export function mergeDepartmentConfigs(
     const customImg =
       typeof override?.imageUrl === 'string' ? override.imageUrl.trim() : '';
     const isActive =
-      typeof override?.isActive === 'boolean' ? override.isActive : true;
+      meta.id === 'grocery'
+        ? true
+        : typeof override?.isActive === 'boolean'
+          ? override.isActive
+          : meta.defaultActive;
     return {
       id: meta.id,
       orbitIndex: meta.orbitIndex,
+      orbitRing: meta.orbitRing,
+      clockPosition: meta.clockPosition,
+      angleDeg: meta.angleDeg,
       nameKu: meta.nameKu,
       nameAr: meta.nameAr,
       nameEn: meta.nameEn,
       imageUrl: customImg || defaultImages[meta.id] || '',
       isActive,
       isPrimary: Boolean(meta.isPrimary),
+      isExpress: Boolean(meta.isExpress),
     };
   });
 }
@@ -221,7 +396,7 @@ export function filterByDepartment<T extends { departmentId?: DepartmentId }>(
 
 /**
  * Determine initial department on app launch from URL query string.
- * - Default opening screen (`/`): returns `null` (shows Radial Department Launch Hub).
+ * - Default opening screen (`/`): returns `null` (shows 12-Department Launch Hub).
  * - Explicit `?dept=<validId>`: opens directly into that department.
  * - Push/deep-link `?view=orders|categories|profile`: opens into `'grocery'` directly.
  */
@@ -246,12 +421,18 @@ export function parseInitialDepartmentFromUrl(
  */
 export function getDepartmentFallbackSvgDataUri(deptId: DepartmentId): string {
   const palette: Record<DepartmentId, { bg: string; accent: string; glyph: string }> = {
-    grocery: { bg: '#ECFDF5', accent: '#15803D', glyph: 'M7 10h10l-1.2 7.5a2 2 0 0 1-2 1.5h-3.6a2 2 0 0 1-2-1.5L7 10zm2-3a3 3 0 0 1 6 0' },
-    clothes: { bg: '#F8FAFC', accent: '#334155', glyph: 'M8 5l4 2 4-2 3 3-2 2-1-1v10H8V9l-1 1-2-2 3-3z' },
+    grocery: { bg: '#ECFDF5', accent: '#059669', glyph: 'M7 10h10l-1.2 7.5a2 2 0 0 1-2 1.5h-3.6a2 2 0 0 1-2-1.5L7 10zm2-3a3 3 0 0 1 6 0' },
+    pharmacy: { bg: '#F0FDFA', accent: '#0D9488', glyph: 'M12 6v12M6 12h12' },
+    'flowers-gifts': { bg: '#FFF1F2', accent: '#BE123C', glyph: 'M12 20V11m0 0c-3 0-5-2-5-5 3 0 5 2 5 5zm0 0c3 0 5-2 5-5-3 0-5 2-5 5z' },
     cosmetics: { bg: '#FDF2F8', accent: '#BE185D', glyph: 'M9 4h6v3H9V4zm-1 5h8l-1 11H9L8 9z' },
     home: { bg: '#FFFBEB', accent: '#B45309', glyph: 'M4 11l8-6 8 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8z' },
-    electronics: { bg: '#EFF6FF', accent: '#1D4ED8', glyph: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 13h.01' },
     'food-restaurants': { bg: '#FFF7ED', accent: '#C2410C', glyph: 'M5 13a7 7 0 0 1 14 0H5zm-1 3h16v2H4v-2z' },
+    'sweets-nuts': { bg: '#FEF3C7', accent: '#B45309', glyph: 'M6 12c0-3.3 2.7-6 6-6s6 2.7 6 6-2.7 6-6 6-6-2.7-6-6zm3 0h6' },
+    clothes: { bg: '#F8FAFC', accent: '#334155', glyph: 'M8 5l4 2 4-2 3 3-2 2-1-1v10H8V9l-1 1-2-2 3-3z' },
+    'baby-toys': { bg: '#F0F9FF', accent: '#0284C7', glyph: 'M12 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-5 12c1.5-2 8.5-2 10 0' },
+    'pet-shop': { bg: '#ECFDF5', accent: '#15803D', glyph: 'M8 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm8 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm-4 9c-3 0-5-1.5-5-3.5S9 11 12 11s5 1.5 5 3.5S15 18 12 18z' },
+    electronics: { bg: '#EFF6FF', accent: '#1D4ED8', glyph: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 13h.01' },
+    'mobile-cards': { bg: '#EFF6FF', accent: '#1D4ED8', glyph: 'M4 8h16v10H4V8zm0 4h16' },
   };
   const p = palette[deptId] ?? palette.grocery;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="12" fill="${p.bg}"/><path d="${p.glyph}" stroke="${p.accent}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -286,6 +467,34 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
       closing: 'Fresh at your door — thank you for shopping with us!',
     },
   },
+  pharmacy: {
+    ku: {
+      title: '💊 داواکاری دەرمانخانەت گەیشت! — Suppermart',
+      closing: 'هیوای سەلامەتی و تەندروستیتان بۆ دەخوازین!',
+    },
+    ar: {
+      title: '💊 وصل طلب الصيدلية! — Suppermart',
+      closing: 'نتمنى لك دوام الصحة والعافية!',
+    },
+    en: {
+      title: '💊 Your Pharmacy Order Arrived! — Suppermart',
+      closing: 'Wishing you health and wellness!',
+    },
+  },
+  'flowers-gifts': {
+    ku: {
+      title: '💐 گوڵ و دیارییەکەت گەیشت! — Suppermart',
+      closing: 'بە خۆشی و شادی بەکاریبهێنن!',
+    },
+    ar: {
+      title: '💐 وصلت الزهور والهدايا! — Suppermart',
+      closing: 'نتمنى لكم أوقاتاً سعيدة!',
+    },
+    en: {
+      title: '💐 Your Flowers & Gift Arrived! — Suppermart',
+      closing: 'Hope it makes someone smile today!',
+    },
+  },
   'food-restaurants': {
     ku: {
       title: '🍽️ خواردنەکەت بە گەرمی گەیشت! — Suppermart',
@@ -300,6 +509,20 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
       closing: 'Enjoy your meal!',
     },
   },
+  'sweets-nuts': {
+    ku: {
+      title: '🍯 شیرینی و چەرەزاتەکەت گەیشت! — Suppermart',
+      closing: 'عافیەتتان بێت و شیرین بێت!',
+    },
+    ar: {
+      title: '🍯 وصلت الحلويات والمكسرات! — Suppermart',
+      closing: 'بالعافية والهناء!',
+    },
+    en: {
+      title: '🍯 Your Sweets & Nuts Arrived! — Suppermart',
+      closing: 'Enjoy every bite!',
+    },
+  },
   clothes: {
     ku: {
       title: '👕 جلوبەرگەکەت گەیشت! — Suppermart',
@@ -312,6 +535,34 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
     en: {
       title: '👕 Your Clothes Have Arrived! — Suppermart',
       closing: 'Wear it in style!',
+    },
+  },
+  'baby-toys': {
+    ku: {
+      title: '🧸 داواکاری منداڵان گەیشت! — Suppermart',
+      closing: 'بە خۆشی بەکاریبهێنن!',
+    },
+    ar: {
+      title: '🧸 وصل طلب الأطفال والألعاب! — Suppermart',
+      closing: 'بالفرح والعافية لأطفالكم!',
+    },
+    en: {
+      title: '🧸 Your Baby & Toys Order Arrived! — Suppermart',
+      closing: 'Enjoy the smiles!',
+    },
+  },
+  'pet-shop': {
+    ku: {
+      title: '🐾 پێداویستی ئاژەڵی ماڵییەکەت گەیشت! — Suppermart',
+      closing: 'سوپاس بۆ متمانەکەت بە Suppermart!',
+    },
+    ar: {
+      title: '🐾 وصلت مستلزمات الحيوانات الأليفة! — Suppermart',
+      closing: 'شكراً لتسوقك مع Suppermart!',
+    },
+    en: {
+      title: '🐾 Your Pet Shop Order Arrived! — Suppermart',
+      closing: 'Happy paws — thank you for shopping with us!',
     },
   },
   cosmetics: {
@@ -354,6 +605,20 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
     en: {
       title: '📱 Your Tech Order Arrived! — Suppermart',
       closing: 'Enjoy your new gear!',
+    },
+  },
+  'mobile-cards': {
+    ku: {
+      title: '📶 کارتی مۆبایلەکەت گەیشت! — Suppermart',
+      closing: 'سوپاس بۆ کڕینەکەت لە Suppermart!',
+    },
+    ar: {
+      title: '📶 وصلت بطاقة الرصيد! — Suppermart',
+      closing: 'شكراً لتسوقك مع Suppermart!',
+    },
+    en: {
+      title: '📶 Your Mobile Card Order Arrived! — Suppermart',
+      closing: 'Thank you for shopping with Suppermart!',
     },
   },
   mixed: {

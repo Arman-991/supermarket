@@ -5,14 +5,18 @@ import {
   ArrowLeft,
   BarChart3,
   Bike,
+  Briefcase,
   CheckCircle2,
   ClipboardList,
+  CreditCard,
   FolderTree,
+  Gauge,
   Image as ImageIcon,
   KeyRound,
   LayoutTemplate,
   Lock,
   LogOut,
+  Megaphone,
   Menu,
   Package,
   PackageCheck,
@@ -47,15 +51,24 @@ import type {
   BlockedPhoneRecord,
   BrandingSettings,
   Category,
+  ClubSettingsConfig,
   CmsTranslationsDoc,
   DriverAccountRecord,
   DriverRateConfig,
   ExcelBackupStatus,
+  FlexSettingsConfig,
+  FunnelEventRecord,
   Language,
   OrderRecord,
   OwnerAuthSettings,
+  PartnerActionRequest,
+  PartnerPayoutRecord,
+  PartnerRecord,
+  PartnerSaleRecord,
   Product,
+  PromoCodeRecord,
   StoreSettings,
+  StoryClaimRecord,
   UserProfile,
   WarehouseStaffRecord,
 } from '../types/grocery';
@@ -105,13 +118,38 @@ import { mergeBrandingSettings } from '../utils/storefrontCatalogLogic';
 import { AdminUsersTab } from './tabs/AdminUsersTab';
 import { AuditLogTab } from './tabs/AuditLogTab';
 import { CategoriesTab } from './tabs/CategoriesTab';
+import { CeoCommandCenterTab } from './tabs/CeoCommandCenterTab';
 import { CustomersTab } from './tabs/CustomersTab';
 import { DriversTab } from './tabs/DriversTab';
+import { FlexReceivablesTab } from './tabs/FlexReceivablesTab';
+import { GrowthPromosTab } from './tabs/GrowthPromosTab';
 import { HomeEditorTab } from './tabs/HomeEditorTab';
+import { InvestorsTab } from './tabs/InvestorsTab';
 import { OrdersTab } from './tabs/OrdersTab';
 import { ProductsTab } from './tabs/ProductsTab';
 import { ReportsTab } from './tabs/ReportsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { DEFAULT_CLUB_CONFIG } from '../utils/clubEngine';
+import { fetchClubConfig } from '../services/clubFirestoreService';
+import {
+  DEFAULT_FLEX_CONFIG,
+  computeFlexAdminKpis,
+} from '../utils/flexBnpl';
+import {
+  fetchFlexConfig,
+  saveFlexConfigAdmin,
+} from '../services/flexFirestoreService';
+import { fetchFunnelEventsAdmin } from '../services/funnelService';
+import {
+  fetchAllPartnerPayoutsAdmin,
+  fetchAllPartnerRequestsAdmin,
+  fetchAllPartnerSalesAdmin,
+  fetchAllPartnersAdmin,
+} from '../services/partnerFirestoreService';
+import {
+  fetchAllPromoCodesAdmin,
+  fetchAllStoryClaimsAdmin,
+} from '../services/viralFirestoreService';
 
 const AdminMediaManager = lazy(() =>
   import('../components/admin/AdminMediaManager').then((m) => ({
@@ -158,9 +196,13 @@ const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
 ];
 
 const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
+  ceo: Gauge,
   orders: ClipboardList,
   warehouse: PackageCheck,
   products: Package,
+  investors: Briefcase,
+  flex: CreditCard,
+  growth: Megaphone,
   categories: FolderTree,
   media: ImageIcon,
   customers: Users,
@@ -177,7 +219,7 @@ export default function AdminApp() {
   const [language, setLanguage] = useState<Language>(() => loadCachedLanguage());
   const [authState, setAuthState] = useState<AuthGateState>('checking');
   const [adminUser, setAdminUser] = useState<AdminUserRecord | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTabId>('orders');
+  const [activeTab, setActiveTab] = useState<AdminTabId>('ceo');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Login error state
@@ -216,6 +258,15 @@ export default function AdminApp() {
   const [blockedPhones, setBlockedPhones] = useState<BlockedPhoneRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
+  const [partners, setPartners] = useState<PartnerRecord[]>([]);
+  const [partnerSales, setPartnerSales] = useState<PartnerSaleRecord[]>([]);
+  const [partnerPayouts, setPartnerPayouts] = useState<PartnerPayoutRecord[]>([]);
+  const [partnerRequests, setPartnerRequests] = useState<PartnerActionRequest[]>([]);
+  const [flexConfig, setFlexConfig] = useState<FlexSettingsConfig>(DEFAULT_FLEX_CONFIG);
+  const [clubConfig, setClubConfig] = useState<ClubSettingsConfig>(DEFAULT_CLUB_CONFIG);
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>([]);
+  const [storyClaims, setStoryClaims] = useState<StoryClaimRecord[]>([]);
+  const [funnelEvents, setFunnelEvents] = useState<FunnelEventRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [backupStatus, setBackupStatus] = useState<ExcelBackupStatus>({
@@ -352,7 +403,9 @@ export default function AdminApp() {
       setAdminUser(record);
       setAuthState('authorized');
       const allowed = getVisibleAdminTabs(record.role);
-      setActiveTab((prev) => (allowed.includes(prev) ? prev : 'orders'));
+      setActiveTab((prev) =>
+        allowed.includes(prev) ? prev : record.role === 'owner' ? 'ceo' : 'orders'
+      );
     });
 
     return () => {
@@ -402,6 +455,15 @@ export default function AdminApp() {
           liveDriverRates,
           liveWarehouseStaff,
           liveOwnerAuth,
+          livePartners,
+          livePartnerSales,
+          livePartnerPayouts,
+          livePartnerRequests,
+          liveFlexConfig,
+          liveClubConfig,
+          livePromoCodes,
+          liveStoryClaims,
+          liveFunnelEvents,
         ] = await Promise.all([
           fetchStoreSettings(),
           fetchBrandingSettingsAdmin(),
@@ -415,6 +477,15 @@ export default function AdminApp() {
           fetchDriverRatesAdmin(),
           fetchAllWarehouseStaffAdmin(),
           fetchOwnerAuthSettingsAdmin(),
+          fetchAllPartnersAdmin().catch(() => []),
+          fetchAllPartnerSalesAdmin().catch(() => []),
+          fetchAllPartnerPayoutsAdmin().catch(() => []),
+          fetchAllPartnerRequestsAdmin().catch(() => []),
+          fetchFlexConfig().catch(() => DEFAULT_FLEX_CONFIG),
+          fetchClubConfig().catch(() => DEFAULT_CLUB_CONFIG),
+          fetchAllPromoCodesAdmin().catch(() => []),
+          fetchAllStoryClaimsAdmin().catch(() => []),
+          fetchFunnelEventsAdmin(30).catch(() => []),
         ]);
         setSettings(liveSettings);
         setBranding(liveBranding);
@@ -428,6 +499,15 @@ export default function AdminApp() {
         setDriverRates(liveDriverRates);
         setWarehouseStaff(liveWarehouseStaff);
         setOwnerAuthSettings(liveOwnerAuth);
+        setPartners(livePartners);
+        setPartnerSales(livePartnerSales);
+        setPartnerPayouts(livePartnerPayouts);
+        setPartnerRequests(livePartnerRequests);
+        setFlexConfig(liveFlexConfig);
+        setClubConfig(liveClubConfig);
+        setPromoCodes(livePromoCodes);
+        setStoryClaims(liveStoryClaims);
+        setFunnelEvents(liveFunnelEvents);
         setBackupStatusLoaded(true);
       }
     } catch (err) {
@@ -572,6 +652,16 @@ export default function AdminApp() {
     [orders]
   );
 
+  const flexOverdueCount = useMemo(
+    () => computeFlexAdminKpis(users, flexConfig).overdueCount,
+    [users, flexConfig]
+  );
+
+  const pendingStoryClaimsCount = useMemo(
+    () => storyClaims.filter((c) => c.status === 'pending_review').length,
+    [storyClaims]
+  );
+
   // Language switcher bar reusable across login / denied / workspace
   const renderLanguageSwitcher = () => (
     <div
@@ -708,6 +798,22 @@ export default function AdminApp() {
             {tabId === 'orders' && newOrdersCount > 0 && (
               <span className="rounded bg-[#B42318] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
                 {newOrdersCount}
+              </span>
+            )}
+            {tabId === 'investors' &&
+              partnerRequests.filter((r) => r.status === 'pending').length > 0 && (
+                <span className="rounded bg-[#F59E0B] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                  {partnerRequests.filter((r) => r.status === 'pending').length}
+                </span>
+              )}
+            {tabId === 'flex' && flexOverdueCount > 0 && (
+              <span className="rounded bg-[#B42318] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                {flexOverdueCount}
+              </span>
+            )}
+            {tabId === 'growth' && pendingStoryClaimsCount > 0 && (
+              <span className="rounded bg-[#F59E0B] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                {pendingStoryClaimsCount}
               </span>
             )}
           </button>
@@ -895,6 +1001,27 @@ export default function AdminApp() {
             </Suspense>
           )}
 
+          {activeTab === 'ceo' && adminUser.role === 'owner' && (
+            <CeoCommandCenterTab
+              language={language}
+              orders={orders}
+              products={products}
+              users={users}
+              partners={partners}
+              partnerSales={partnerSales}
+              partnerPayouts={partnerPayouts}
+              partnerRequests={partnerRequests}
+              flexConfig={flexConfig}
+              clubConfig={clubConfig}
+              promoCodes={promoCodes}
+              storyClaims={storyClaims}
+              funnelEvents={funnelEvents}
+              loading={dataLoading || ordersLoading}
+              onNavigateTab={(tabId) => setActiveTab(tabId)}
+              onRefresh={loadCatalogAndSettings}
+            />
+          )}
+
           {activeTab === 'orders' && (
             <OrdersTab
               t={t}
@@ -935,6 +1062,7 @@ export default function AdminApp() {
               actor={actor}
               products={products}
               categories={categories}
+              partners={partners}
               loading={dataLoading}
               onRefresh={loadCatalogAndSettings}
               onSeedCatalog={
@@ -947,6 +1075,54 @@ export default function AdminApp() {
                   : undefined
               }
               downloadingBackup={downloadingBackup}
+            />
+          )}
+
+          {activeTab === 'investors' && adminUser.role === 'owner' && (
+            <InvestorsTab
+              language={language}
+              actor={actor}
+              partners={partners}
+              products={products}
+              orders={orders}
+              partnerSales={partnerSales}
+              partnerPayouts={partnerPayouts}
+              partnerRequests={partnerRequests}
+              loading={dataLoading}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'flex' && adminUser.role === 'owner' && (
+            <FlexReceivablesTab
+              actor={actor}
+              language={language}
+              users={users}
+              categories={categories}
+              flexConfig={flexConfig}
+              loading={dataLoading}
+              onSaveConfig={async (nextCfg) => {
+                const saved = await saveFlexConfigAdmin(actor, nextCfg);
+                setFlexConfig(saved);
+              }}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'growth' && adminUser.role === 'owner' && (
+            <GrowthPromosTab
+              actor={actor}
+              language={language}
+              orders={orders}
+              promoCodes={promoCodes}
+              storyClaims={storyClaims}
+              loading={dataLoading}
+              onPromoCodesChange={setPromoCodes}
+              onStoryClaimsChange={setStoryClaims}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
             />
           )}
 
