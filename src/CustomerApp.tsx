@@ -58,6 +58,10 @@ import {
   parseInitialDepartmentFromUrl,
 } from './utils/departmentsLogic';
 import {
+  ONBOARDING_SKIPPED_SESSION_KEY,
+  shouldTriggerFirstTimeOnboarding,
+} from './utils/hubBubbleLayout';
+import {
   getCachedNativeFcmToken,
   initNativePushNotifications,
   registerNativeBackButtonHandler,
@@ -428,22 +432,23 @@ function CustomerAppShell({
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return true;
     try {
-      return Boolean(
-        window.localStorage.getItem('suppermart_onboarding_done') ||
-          window.localStorage.getItem('snap_onboarding_done')
-      );
+      return window.sessionStorage.getItem(ONBOARDING_SKIPPED_SESSION_KEY) === 'true';
     } catch {
       return false;
     }
   });
   const [replayInstallGuideOpen, setReplayInstallGuideOpen] = useState(false);
 
-  const shouldShowFirstTimeOnboarding =
-    splashDone &&
-    !authProfile.profileLoading &&
-    !onboardingDismissed &&
-    !authProfile.profile?.phoneNormalized &&
-    !authProfile.profile?.onboardingCompleted;
+  const hasSavedCustomerProfile = Boolean(
+    authProfile.profile?.phoneNormalized || authProfile.profile?.onboardingCompleted
+  );
+
+  const shouldShowFirstTimeOnboarding = shouldTriggerFirstTimeOnboarding({
+    splashDone,
+    profileLoading: authProfile.profileLoading,
+    hasSavedProfile: hasSavedCustomerProfile,
+    skippedThisSession: onboardingDismissed,
+  });
 
   useEffect(() => {
     setDeptSearchQuery('');
@@ -1790,7 +1795,7 @@ function CustomerAppShell({
     </>
   );
 
-  // OPENING SCREEN: Single-Screen 12-Department Dual-Ring Circular Launch Hub
+  // OPENING SCREEN: Full-Screen Scattered 12-Department Floating Bubble Hub + Floating Glassy Pill Navbar
   if (activeDepartment === null) {
     return (
       <>
@@ -1812,6 +1817,19 @@ function CustomerAppShell({
           logoTextUrl={catalog.branding.logoTextUrl}
           logoIconUrl={catalog.branding.logoIconUrl}
         />
+        {!shouldShowFirstTimeOnboarding && !replayInstallGuideOpen && (
+          <MobileBottomNav
+            t={t}
+            language={language}
+            activeView={activeView}
+            isHubActive
+            isCartOpen={isCartOpen}
+            cartCount={cart.itemCount}
+            hasActiveOrder={hasActiveOrder}
+            logoIconUrl={catalog.branding.logoIconUrl}
+            onSelectTab={handleBottomNavTab}
+          />
+        )}
         {sharedModals}
       </>
     );
@@ -1823,7 +1841,7 @@ function CustomerAppShell({
     return (
       <div
         data-testid="customer-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+        className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
       >
         <Header
           t={t}
@@ -1928,7 +1946,7 @@ function CustomerAppShell({
   return (
     <div
       data-testid="customer-app-shell"
-      className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+      className="relative flex min-h-[100dvh] w-full flex-col bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
     >
       <Header
         t={t}

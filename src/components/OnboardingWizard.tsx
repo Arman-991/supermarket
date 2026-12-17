@@ -1,68 +1,52 @@
+import { useMemo, useState } from 'react';
 import {
-  Suspense,
-  lazy,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
-import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  type ConfirmationResult,
-} from 'firebase/auth';
-import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Gift,
-  Loader2,
+  Compass,
+  Download,
   MapPin,
-  MoreVertical,
   Phone,
-  PlayCircle,
+  PlusSquare,
   Share,
   ShieldCheck,
-  Smartphone,
+  Sparkles,
+  Truck,
   User,
   X,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
-import { BrandWordmarkLogo } from './BrandWordmarkLogo';
-import { auth } from '../lib/firebase';
-import {
-  fetchAppOnboardingSettings,
-  recordPendingReferral,
-  validateReferralCodeInFirestore,
-} from '../services/firestoreService';
+import { DEPARTMENT_DEFAULT_IMAGES } from '../data/departmentAssets';
+import { usePwaInstall } from '../hooks/usePWAInstall';
 import type {
-  AppOnboardingSettings,
+  DepartmentConfigItem,
+  DepartmentId,
   GpsCoordinates,
   Language,
   ProfileFormInput,
   UserProfile,
 } from '../types/grocery';
 import {
-  ERBIL_DEFAULT_COORDS,
-  formatIraqiPhoneForOtp,
-  resolveInstallVideoSource,
-} from '../utils/onboardingLogic';
-import { normalizeDigits } from '../utils/supermarketLogic';
+  DEFAULT_DEPARTMENTS_META,
+  getDepartmentFallbackSvgDataUri,
+  getDepartmentLabel,
+} from '../utils/departmentsLogic';
+import { ONBOARDING_SKIPPED_SESSION_KEY } from '../utils/hubBubbleLayout';
+import { ERBIL_DEFAULT_COORDS } from '../utils/onboardingLogic';
+import { normalizeIraqiPhone } from '../utils/supermarketLogic';
+import { BrandWordmarkLogo } from './BrandWordmarkLogo';
+import { SuppermartMapPicker } from './SuppermartMapPicker';
+import { WhatsAppOtpModal } from './WhatsAppOtpModal';
 
-const SuppermartMapPicker = lazy(() =>
-  import('./SuppermartMapPicker').then((m) => ({ default: m.SuppermartMapPicker }))
-);
-
-export const ONBOARDING_DONE_STORAGE_KEY = 'suppermart_onboarding_done';
-export const LEGACY_ONBOARDING_DONE_STORAGE_KEY = 'snap_onboarding_done';
+export type OnboardingStep = 'install' | 'profile';
 
 export interface OnboardingWizardProps {
   language: Language;
   onChangeLanguage: (lang: Language) => void;
   uid: string | null;
   profile: UserProfile | null;
-  initialStep?: 'install' | 'profile';
+  initialStep?: OnboardingStep;
   replayMode?: boolean;
   initialReferralCode?: string | null;
   brandingInstallVideoUrl?: string;
@@ -72,161 +56,243 @@ export interface OnboardingWizardProps {
   onComplete: () => void;
 }
 
-const LANGUAGES: { code: Language; label: string }[] = [
+const LANGUAGE_OPTIONS: Array<{ code: Language; label: string }> = [
   { code: 'ku', label: 'کوردی' },
-  { code: 'ar', label: 'العربية' },
+  { code: 'ar', label: 'عربي' },
   { code: 'en', label: 'EN' },
 ];
 
-const WIZARD_COPY = {
+const DEPT_BLURBS: Record<DepartmentId, Record<Language, string>> = {
+  grocery: {
+    ku: 'خواردەمەنی، ئاو و غاز و پێداویستی ڕۆژانە بە نرخی هەرزان',
+    ar: 'بقالة، مياه، غاز ومستلزمات يومية بأسعار منافسة',
+    en: 'Daily groceries, Water & Gas at wholesale savings',
+  },
+  'food-restaurants': {
+    ku: 'خواردنی گەرم و چێشتخانەکانی هەولێر',
+    ar: 'وجبات ساخنة من أفضل مطاعم أربيل',
+    en: 'Hot meals delivered from top Erbil restaurants',
+  },
+  pharmacy: {
+    ku: 'دەرمان، ڤیتامین و چاودێری تەندروستی خێرا',
+    ar: 'أدوية وفيتامينات وعناية صحية سريعة',
+    en: 'Medicines, vitamins & fast wellness care',
+  },
+  'flowers-gifts': {
+    ku: 'گوڵی تازە و دیاری تایبەت بۆ هەموو بۆنەیەک',
+    ar: 'باقات زهور طازجة وهدايا لجميع المناسبات',
+    en: 'Fresh bouquets & curated gifts for every moment',
+  },
+  home: {
+    ku: 'کەلوپەلی ماڵەوە و چێشتخانە بە کوالێتی بەرز',
+    ar: 'أدوات منزلية ومطبخية بجودة عالية',
+    en: 'Home essentials, kitchenware & smart living',
+  },
+  cosmetics: {
+    ku: 'جوانکاری و عەتر و چاودێری پێست لە براندەکان',
+    ar: 'مستحضرات تجميل وعطور وعناية بالبشرة',
+    en: 'Original beauty, fragrances & skincare picks',
+  },
+  electronics: {
+    ku: 'ئەلیکترۆنیات، مۆبایل و ئیکسسواراتی زیرەک',
+    ar: 'إلكترونيات وهواتف وإكسسوارات ذكية',
+    en: 'Smart gadgets, chargers & home electronics',
+  },
+  clothes: {
+    ku: 'جلوبەرگی هاوچەرخ بۆ هەموو ئەندامانی خێزان',
+    ar: 'أزياء عصرية لكل أفراد العائلة',
+    en: 'Modern fashion for women, men & kids',
+  },
+  'sweets-nuts': {
+    ku: 'شیرینی تازە، چەرەزات و قاوەی هەولێر',
+    ar: 'حلويات طازجة ومكسرات وقهوة مختارة',
+    en: 'Artisan sweets, roasted nuts & specialty coffee',
+  },
+  'mobile-cards': {
+    ku: 'کارتی مۆبایل، ئینتەرنێت و کارتی یاری یەکسەر',
+    ar: 'بطاقات رصيد وإنترنت وألعاب فوراً',
+    en: 'Instant mobile recharge, internet & game cards',
+  },
+  'pet-shop': {
+    ku: 'خواردنی ئاژەڵی ماڵی و پێداویستی ئاژەڵان',
+    ar: 'طعام ومستلزمات الحيوانات الأليفة',
+    en: 'Pet food, treats & care accessories',
+  },
+  'baby-toys': {
+    ku: 'پێداویستی منداڵان، دایبی و یاری سەرنجڕاکێش',
+    ar: 'مستلزمات الأطفال وحفاضات وألعاب ممتعة',
+    en: 'Baby care essentials, diapers & fun toys',
+  },
+};
+
+const COPY: Record<
+  Language,
+  {
+    skipForNow: string;
+    skipForThisTime: string;
+    step1Tag: string;
+    step2Tag: string;
+    welcomeTitle: string;
+    welcomeSubtitle: string;
+    tut1Title: string;
+    tut1Sub: string;
+    tut2Title: string;
+    tut2Sub: string;
+    tut3Title: string;
+    tut3Sub: string;
+    departmentsHeading: string;
+    openChip: string;
+    soonChip: string;
+    installBtn: string;
+    installedBadge: string;
+    installHelper: string;
+    continueToRegister: string;
+    iosModalTitle: string;
+    iosStep1: string;
+    iosStep2: string;
+    iosDone: string;
+    regTitle: string;
+    regSubtitle: string;
+    backBtn: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    mapLabel: string;
+    mapHint: string;
+    addressLabel: string;
+    addressPlaceholder: string;
+    registerAndContinue: string;
+    errNameRequired: string;
+    errPhoneInvalid: string;
+    errMapRequired: string;
+    verifiedSuccess: string;
+  }
+> = {
   ku: {
-    step1Badge: 'هەنگاوی ١ لە ٢',
-    step2Badge: 'هەنگاوی ٢ لە ٢',
-    installTitle: 'چۆنێتی دامەزراندنی ئەپەکە',
-    installSubtitle: `ئەپی ${APP_CONFIG.brandName} لەسەر شاشەی مۆبایلەکەت دابنێ بۆ داواکاری خێراتر و ئاگادارکردنەوەی داواکارییەکان.`,
-    videoPlaceholderTitle: 'ڤیدیۆی فێرکاری دامەزراندن بەم زووانە دێت',
-    videoPlaceholderSub: 'لەم هەنگاوە ئاسانانەی خوارەوە بەکاربهێنە بۆ دانانی لەسەر شاشەی سەرەکی',
-    iosTitle: 'ئایفۆن (Safari)',
-    iosStep1: 'پەنجە بنێ بە دوگمەی هاوبەشکردن (Share ↑)',
-    iosStep2: 'هەڵبژێرە "Add to Home Screen"',
-    androidTitle: 'ئەندرۆید (Chrome)',
-    androidStep1: 'پەنجە بنێ بە لیستەی سەرەوە (Menu ⋮)',
-    androidStep2: 'هەڵبژێرە "Install App" یان "Add to Home screen"',
-    nextCreateProfile: 'دواتر: دروستکردنی هەژمار',
-    skip: 'بازدان',
-    doneBack: 'تەواو، گەڕانەوە',
-    profileTitle: 'هەژمارەکەت دروست بکە',
-    profileSubtitle: 'جارێک زانیارییەکانت بنووسە بۆ ئەوەی لە هەموو داواکارییەک بە یەک کرتە بگەینە لات.',
-    fullNameLabel: 'ناوی تەواو',
-    fullNamePlaceholder: 'نموونە: کارزان عەلی',
-    phoneLabel: 'ژمارەی مۆبایل (عێراق +964)',
-    phonePlaceholder: '0750 123 4567',
-    sameWhatsapp: 'هەمان ژمارەیە بۆ واتساپ',
-    whatsappLabel: 'ژمارەی واتساپ',
-    whatsappPlaceholder: '0770 123 4567',
-    mapLabel: 'شوێنی گەیاندن لەسەر نەخشە',
-    neighborhoodLabel: 'ناونیشانی گەڕەک / نیشانەی نزیک',
-    optionalTag: 'ئارەزوومەندانە',
-    neighborhoodPlaceholder: 'نموونە: ئیمپایەر وۆرڵد، نزیک مارکێتی سەرەکی',
-    referralLabel: 'کۆدی بانگهێشتی هاوڕێ',
-    referralPlaceholder: 'نموونە: SM-AB12',
-    referralHint: 'هەردووکتان ١,٥٠٠ دینار لە بانکی کاش وەردەگرن دوای یەکەم داواکاری گەیشتوو',
-    referralCheck: 'پشکنین',
-    referralValid: 'کۆدەکە دروستە! ١,٥٠٠ دینار بەسترایەوە ✓',
-    referralNotFound: 'ئەم کۆدە نەدۆزرایەوە — دەتوانیت بە بەتاڵی بیهێڵیتەوە',
-    referralSelf: 'ناتوانیت کۆدی خۆت بەکاربهێنیت',
-    otpSendBtn: 'ناردنی کۆدی SMS',
-    otpCodePlaceholder: 'کۆدی ٦ ژمارەیی SMS بنووسە',
-    otpVerifyBtn: 'پشتڕاستکردنەوە',
-    otpVerified: 'ژمارەی مۆبایل بە SMS پشتڕاستکرایەوە ✓',
-    otpRequiredErr: 'تکایە سەرەتا کۆدی SMS پشتڕاست بکەرەوە',
-    otpFailedErr: 'ناردنی SMS سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدە یان پەیوەندی بە پشتگیری بکە.',
-    saveEnterBtn: 'هەڵگرتن و چوونە ناو ئەپ',
-    saving: 'تۆمارکردن...',
+    skipForNow: 'پاشگەزبوونەوە بۆ ئێستا',
+    skipForThisTime: 'تێپەڕاندن بۆ ئەم جارە',
+    step1Tag: 'هەنگاوی ١ · ناساندن و ئەپ',
+    step2Tag: 'هەنگاوی ٢ · تۆمارکردن',
+    welcomeTitle: 'بەخێربێیت بۆ Suppermart',
+    welcomeSubtitle: 'هەموو ١٢ بەشەکانی هەولێر بە گەیاندنی خێرا لە ٢٥ خولەکدا.',
+    tut1Title: '١. بەش هەڵبژێرە',
+    tut1Sub: 'سوپەرمارکێت و ١١ بەشی تر',
+    tut2Title: '٢. ماڵەکەت دیاریبکە',
+    tut2Sub: 'پینی نەخشە لە هەولێر',
+    tut3Title: '٣. گەیاندنی ٢٥ خولەک',
+    tut3Sub: 'پارەدان بە کاش لە دەرگا',
+    departmentsHeading: 'بەشەکانی Suppermart لە هەولێر',
+    openChip: 'کراوەیە',
+    soonChip: 'بەم زووانە',
+    installBtn: 'دابەزاندنی ئەپ بۆ مۆبایل',
+    installedBadge: 'ئەپەکە لەسەر مۆبایلەکەت دابەزێنراوە',
+    installHelper: 'بۆ کردنەوەی خێراتر لەسەر شاشەی سەرەکی و ئاگادارکردنەوەی داشکاندن.',
+    continueToRegister: 'بەردەوامبە بۆ تۆمارکردن',
+    iosModalTitle: 'دابەزاندنی Suppermart لەسەر ئایفۆن و مۆبایل',
+    iosStep1: '١. دوگمەی Share (↑) لە خوارەوەی شاشەکەت دابگرە.',
+    iosStep2: '٢. "Add to Home Screen" هەڵبژێرە و پاشان Add دابگرە.',
+    iosDone: 'باشە، تێگەیشتم',
+    regTitle: 'زانیاری گەیاندن تۆماربکە',
+    regSubtitle: 'ناو، ژمارەی مۆبایل و شوێنەکەت لەسەر نەخشە پێویستن بۆ گەیاندنی خێرا.',
     backBtn: 'گەڕانەوە',
-    errName: 'تکایە ناوی تەواوت بنووسە (لانیکەم ٢ پیت)',
-    errPhone: 'تکایە ژمارەیەکی مۆبایلی عێراقی دروست بنووسە (0750 / 0770 / 0780)',
-    errSave: 'کێشەیەک ڕوویدا لە کاتی تۆمارکردن، تکایە دووبارە هەوڵبدە.',
+    nameLabel: 'ناوی تەواو *',
+    namePlaceholder: 'بۆ نموونە: ئارمان کوردی',
+    phoneLabel: 'ژمارەی مۆبایل / واتسئەپ (+964) *',
+    phonePlaceholder: '0750 123 4567',
+    mapLabel: 'شوێنەکەت لەسەر نەخشە دیاریبکە *',
+    mapHint: 'ئەگەر GPS کوژاوەیە، پینی Suppermart ڕاکێشە سەر ماڵەکەت لە هەولێر.',
+    addressLabel: 'گەڕەک یان نیشانەی نزیک (ئارەزوومەندانە)',
+    addressPlaceholder: 'بۆ نموونە: ئیمپایەر وۆرڵد، شوقەی ٤',
+    registerAndContinue: 'تۆمارکردن و بەردەوامبوون',
+    errNameRequired: 'تکایە ناوی تەواوەکەت بنووسە.',
+    errPhoneInvalid: 'تکایە ژمارەیەکی دروستی عێراقی بنووسە (بۆ نموونە 07501234567).',
+    errMapRequired: 'تکایە شوێنی ماڵەکەت لەسەر نەخشە دیاریبکە.',
+    verifiedSuccess: 'پشتڕاستکرایەوە! دەچیتە ناو بەشەکان...',
   },
   ar: {
-    step1Badge: 'الخطوة ١ من ٢',
-    step2Badge: 'الخطوة ٢ من ٢',
-    installTitle: 'كيفية تثبيت التطبيق',
-    installSubtitle: `أضف ${APP_CONFIG.brandName} إلى شاشتك الرئيسية لطلب أسرع وإشعارات فورية لتوصيل طلباتك.`,
-    videoPlaceholderTitle: 'فيديو شرح التثبيت قريباً',
-    videoPlaceholderSub: 'اتبع الخطوتين البسيطتين أدناه لتثبيت التطبيق في ثوانٍ',
-    iosTitle: 'آيفون (Safari)',
-    iosStep1: 'اضغط على زر المشاركة (Share ↑)',
-    iosStep2: 'اختر "إضافة إلى الشاشة الرئيسية"',
-    androidTitle: 'أندرويد (Chrome)',
-    androidStep1: 'اضغط على القائمة (Menu ⋮)',
-    androidStep2: 'اختر "تثبيت التطبيق" أو "إضافة للشاشة الرئيسية"',
-    nextCreateProfile: 'التالي: إنشاء الملف الشخصي',
-    skip: 'تخطي',
-    doneBack: 'تم، العودة',
-    profileTitle: 'إنشاء ملفك الشخصي',
-    profileSubtitle: 'أدخل بياناتك مرة واحدة لتوصيل سريع ودقيق في كل طلب.',
-    fullNameLabel: 'الاسم الكامل',
-    fullNamePlaceholder: 'مثال: أحمد كريم',
-    phoneLabel: 'رقم الهاتف (العراق +964)',
-    phonePlaceholder: '0750 123 4567',
-    sameWhatsapp: 'نفس الرقم للواتساب',
-    whatsappLabel: 'رقم الواتساب',
-    whatsappPlaceholder: '0770 123 4567',
-    mapLabel: 'موقع التوصيل على الخريطة',
-    neighborhoodLabel: 'وصف الحي / أقرب نقطة دالة',
-    optionalTag: 'اختياري',
-    neighborhoodPlaceholder: 'مثال: إمباير وورلد، قرب المدخل الرئيسي',
-    referralLabel: 'كود دعوة صديق',
-    referralPlaceholder: 'مثال: SM-AB12',
-    referralHint: 'يحصل كلاكما على ١,٥٠٠ د.ع في رصيد الكاش باك بعد توصيل أول طلب',
-    referralCheck: 'تحقق',
-    referralValid: 'الكود صحيح! تم ربط مكافأة ١,٥٠٠ د.ع ✓',
-    referralNotFound: 'الكود غير موجود — يمكنك تركه فارغاً',
-    referralSelf: 'لا يمكنك استخدام كودك الخاص',
-    otpSendBtn: 'إرسال رمز SMS',
-    otpCodePlaceholder: 'أدخل رمز التحقق المكون من 6 أرقام',
-    otpVerifyBtn: 'تأكيد الرمز',
-    otpVerified: 'تم توثيق رقم الهاتف عبر SMS ✓',
-    otpRequiredErr: 'يرجى توثيق رقم الهاتف عبر رمز SMS أولاً',
-    otpFailedErr: 'تعذر إرسال رمز SMS. حاول مرة أخرى.',
-    saveEnterBtn: 'حفظ والدخول للتطبيق',
-    saving: 'جاري الحفظ...',
+    skipForNow: 'تخطي الآن',
+    skipForThisTime: 'تخطي لهذه المرة',
+    step1Tag: 'الخطوة ١ · التعرف والتطبيق',
+    step2Tag: 'الخطوة ٢ · التسجيل',
+    welcomeTitle: 'مرحباً بك في Suppermart',
+    welcomeSubtitle: 'جميع أقسام أربيل الـ ١٢ بتوصيل سريع خلال ٢٥ دقيقة.',
+    tut1Title: '١. اختر القسم',
+    tut1Sub: 'السوبرماركت و١١ قسماً آخر',
+    tut2Title: '٢. حدد موقع بيتك',
+    tut2Sub: 'دبوس الخريطة في أربيل',
+    tut3Title: '٣. توصيل خلال ٢٥ د',
+    tut3Sub: 'الدفع نقداً عند الاستلام',
+    departmentsHeading: 'أقسام Suppermart في أربيل',
+    openChip: 'مفتوح',
+    soonChip: 'قريباً',
+    installBtn: 'تثبيت Suppermart على هاتفك',
+    installedBadge: 'التطبيق مثبت بالفعل على هاتفك',
+    installHelper: 'وصول أسرع بلمسة واحدة من الشاشة الرئيسية بدون متصفح.',
+    continueToRegister: 'المتابعة للتسجيل',
+    iosModalTitle: 'تثبيت Suppermart على هاتفك',
+    iosStep1: '١. اضغط على زر المشاركة Share (↑) أسفل المتصفح.',
+    iosStep2: '٢. اختر "إضافة إلى الشاشة الرئيسية" ثم اضغط إضافة.',
+    iosDone: 'حسناً، فهمت',
+    regTitle: 'سجّل بيانات التوصيل',
+    regSubtitle: 'الاسم، رقم الهاتف وموقعك على الخريطة مطلوبة لتوصيل سريع ودقيق.',
     backBtn: 'رجوع',
-    errName: 'يرجى إدخال الاسم الكامل (حرفين على الأقل)',
-    errPhone: 'يرجى إدخال رقم عراقي صحيح يبدأ بـ 07',
-    errSave: 'حدث خطأ أثناء الحفظ، يرجى المحاولة مرة أخرى.',
+    nameLabel: 'الاسم الكامل *',
+    namePlaceholder: 'مثال: سارة كريم',
+    phoneLabel: 'رقم الهاتف / واتساب (+964) *',
+    phonePlaceholder: '0750 123 4567',
+    mapLabel: 'حدد موقعك على الخريطة *',
+    mapHint: 'إذا كان الـ GPS متوقفاً، حرّك دبوس Suppermart إلى موقع منزلك في أربيل.',
+    addressLabel: 'الحي أو أقرب نقطة دالة (اختياري)',
+    addressPlaceholder: 'مثال: إمباير وورلد، بناية ٤',
+    registerAndContinue: 'تسجيل والمتابعة',
+    errNameRequired: 'يرجى إدخال اسمك الكامل.',
+    errPhoneInvalid: 'يرجى إدخال رقم عراقي صحيح (مثال: 07501234567).',
+    errMapRequired: 'يرجى تحديد موقعك على الخريطة.',
+    verifiedSuccess: 'تم التوثيق! جاري الدخول إلى الأقسام...',
   },
   en: {
-    step1Badge: 'Step 1 of 2',
-    step2Badge: 'Step 2 of 2',
-    installTitle: 'How to Install the App',
-    installSubtitle: `Add ${APP_CONFIG.brandName} to your home screen for 1-tap grocery ordering and live delivery alerts.`,
-    videoPlaceholderTitle: 'Install Guide Video Coming Soon',
-    videoPlaceholderSub: 'Follow the 2 quick steps below to install on your phone in seconds',
-    iosTitle: 'iPhone Safari',
-    iosStep1: 'Tap Share ↑ at the bottom bar',
-    iosStep2: 'Tap "Add to Home Screen"',
-    androidTitle: 'Android Chrome',
-    androidStep1: 'Tap Menu ⋮ in the top corner',
-    androidStep2: 'Tap "Install App"',
-    nextCreateProfile: 'Next: Create Profile',
-    skip: 'Skip',
-    doneBack: 'Done',
-    profileTitle: 'Create Your Profile',
-    profileSubtitle: 'Set your phone and doorstep pin once for effortless 45-minute delivery.',
-    fullNameLabel: 'Full Name',
-    fullNamePlaceholder: 'e.g. Karzan Ali',
-    phoneLabel: 'Iraqi Phone Number (+964)',
-    phonePlaceholder: '0750 123 4567',
-    sameWhatsapp: 'Same number for WhatsApp',
-    whatsappLabel: 'WhatsApp Number',
-    whatsappPlaceholder: '0770 123 4567',
-    mapLabel: 'Pin Your Delivery Location',
-    neighborhoodLabel: 'Neighborhood / Landmark Note',
-    optionalTag: 'Optional',
-    neighborhoodPlaceholder: 'e.g. Empire World, near Gate 2',
-    referralLabel: 'Friend Referral Code',
-    referralPlaceholder: 'e.g. SM-AB12',
-    referralHint: 'Both you and your friend earn 1,500 IQD Cash Bank after your first delivered order',
-    referralCheck: 'Check',
-    referralValid: 'Referral linked! 1,500 IQD Cash Bank bonus unlocked ✓',
-    referralNotFound: 'Code not found — you can leave this blank',
-    referralSelf: 'You cannot use your own referral code',
-    otpSendBtn: 'Send SMS Verification Code',
-    otpCodePlaceholder: 'Enter 6-digit SMS code',
-    otpVerifyBtn: 'Verify OTP',
-    otpVerified: 'Phone verified via SMS ✓',
-    otpRequiredErr: 'Please verify your phone number via SMS first',
-    otpFailedErr: 'Could not send SMS code right now. Please try again.',
-    saveEnterBtn: 'Save & Enter App',
-    saving: 'Saving...',
+    skipForNow: 'Skip for now',
+    skipForThisTime: 'Skip for this time',
+    step1Tag: 'Step 1 · Discover & Install',
+    step2Tag: 'Step 2 · Quick Register',
+    welcomeTitle: 'Welcome to Suppermart',
+    welcomeSubtitle: 'All 12 Erbil departments delivered to your door in 25 minutes.',
+    tut1Title: '1. Pick Department',
+    tut1Sub: 'Grocery & 11 more hubs',
+    tut2Title: '2. Pin Your House',
+    tut2Sub: 'Easy Erbil map pin',
+    tut3Title: '3. Fast 25m Delivery',
+    tut3Sub: 'Pay cash at your door',
+    departmentsHeading: 'Explore Suppermart Departments',
+    openChip: 'Open',
+    soonChip: 'Soon',
+    installBtn: 'Install Suppermart on Your Phone',
+    installedBadge: 'Suppermart is installed on your phone',
+    installHelper: 'Launch faster from your home screen with instant order alerts.',
+    continueToRegister: 'Continue to Register',
+    iosModalTitle: 'Install Suppermart on Your Phone',
+    iosStep1: '1. Tap the Share (↑) button in your browser toolbar.',
+    iosStep2: '2. Tap "Add to Home Screen", then tap Add.',
+    iosDone: 'Got it',
+    regTitle: 'Complete Quick Registration',
+    regSubtitle: 'Name, Iraqi WhatsApp phone, and map pin are required for fast delivery.',
     backBtn: 'Back',
-    errName: 'Please enter your full name (at least 2 characters)',
-    errPhone: 'Please enter a valid Iraqi mobile number (0750 / 0770 / 0780)',
-    errSave: 'Could not save profile right now. Please try again.',
+    nameLabel: 'Full Name *',
+    namePlaceholder: 'e.g. Arman Kurdi',
+    phoneLabel: 'Iraqi Phone / WhatsApp (+964) *',
+    phonePlaceholder: '0750 123 4567',
+    mapLabel: 'Pin Your Location on Map *',
+    mapHint: 'GPS off? Drag the Suppermart logo pin manually onto your home in Erbil.',
+    addressLabel: 'Neighborhood / Landmark (Optional)',
+    addressPlaceholder: 'e.g. Empire World, Building 4',
+    registerAndContinue: 'Register & Continue',
+    errNameRequired: 'Please enter your full name.',
+    errPhoneInvalid: 'Please enter a valid Iraqi mobile number (e.g. 07501234567).',
+    errMapRequired: 'Please pin your delivery location on the map.',
+    verifiedSuccess: 'Verified! Entering Suppermart...',
   },
-} as const;
+};
 
 export function OnboardingWizard({
   language,
@@ -236,758 +302,647 @@ export function OnboardingWizard({
   initialStep = 'install',
   replayMode = false,
   initialReferralCode = null,
-  brandingInstallVideoUrl,
   logoTextUrl,
   logoIconUrl,
   onSaveProfile,
   onComplete,
 }: OnboardingWizardProps) {
-  const [step, setStep] = useState<'install' | 'profile'>(initialStep);
-  const [appSettings, setAppSettings] = useState<AppOnboardingSettings>({
-    installVideoUrl: APP_CONFIG.installVideoUrl,
-    requireSmsOtp: APP_CONFIG.requireSmsOtp,
-  });
+  const [step, setStep] = useState<OnboardingStep>(initialStep);
+  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next');
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  // Form fields (Screen B)
-  const [fullName, setFullName] = useState(profile?.fullName || profile?.name || '');
-  const [phoneInput, setPhoneInput] = useState(profile?.phoneDisplay || profile?.phone || '');
-  const [sameWhatsapp, setSameWhatsapp] = useState(() => {
-    if (!profile?.whatsappNumber || !profile?.phoneDisplay) return true;
-    return profile.whatsappNumber.trim() === profile.phoneDisplay.trim();
-  });
-  const [whatsappInput, setWhatsappInput] = useState(profile?.whatsappNumber || '');
-  const [coords, setCoords] = useState<GpsCoordinates>(
-    () => profile?.location ?? profile?.gps ?? { ...ERBIL_DEFAULT_COORDS }
-  );
-  const [neighborhoodNote, setNeighborhoodNote] = useState(
-    profile?.neighborhoodNote || ''
-  );
-  const [referralInput, setReferralInput] = useState(
-    initialReferralCode || profile?.referredBy || ''
-  );
-  const [referralState, setReferralState] = useState<
-    'idle' | 'checking' | 'valid' | 'not_found' | 'self'
-  >('idle');
-  const [validatedReferrerUid, setValidatedReferrerUid] = useState<string | undefined>(
-    undefined
-  );
-
-  // Optional SMS OTP state (active only when settings/app.requireSmsOtp === true)
-  const [otpSending, setOtpSending] = useState(false);
-  const [otpConfirm, setOtpConfirm] = useState<ConfirmationResult | null>(null);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpVerifying, setOtpVerifying] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [otpError, setOtpError] = useState<string | null>(null);
-  const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
-
+  // Step 2 Required Registration Form State
+  const [fullName, setFullName] = useState(profile?.fullName ?? '');
+  const [phoneInput, setPhoneInput] = useState(profile?.phoneDisplay ?? '');
+  const [addressText, setAddressText] = useState(profile?.addressText ?? '');
+  const [coords, setCoords] = useState<GpsCoordinates>(() => ({
+    lat:
+      typeof profile?.gps?.lat === 'number' && Number.isFinite(profile.gps.lat)
+        ? profile.gps.lat
+        : ERBIL_DEFAULT_COORDS.lat,
+    lng:
+      typeof profile?.gps?.lng === 'number' && Number.isFinite(profile.gps.lng)
+        ? profile.gps.lng
+        : ERBIL_DEFAULT_COORDS.lng,
+  }));
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [pendingPhoneE164, setPendingPhoneE164] = useState('');
+  const [pendingFormattedPhone, setPendingFormattedPhone] = useState('');
+  const [savingDone, setSavingDone] = useState(false);
 
+  const pwaInstall = usePwaInstall();
   const isRtl = language === 'ku' || language === 'ar';
-  const copy = WIZARD_COPY[language] ?? WIZARD_COPY.ku;
-  const ForwardArrow = isRtl ? ArrowLeft : ArrowRight;
-  const BackArrow = isRtl ? ArrowRight : ArrowLeft;
+  const c = COPY[language] ?? COPY.ku;
 
-  useEffect(() => {
-    let active = true;
-    void fetchAppOnboardingSettings().then((cfg) => {
-      if (active) setAppSettings(cfg);
-    });
-    return () => {
-      active = false;
-    };
+  const showcaseDepartments: DepartmentConfigItem[] = useMemo(() => {
+    return DEFAULT_DEPARTMENTS_META.map((dept) => ({
+      ...dept,
+      isActive: dept.defaultActive,
+      imageUrl: DEPARTMENT_DEFAULT_IMAGES[dept.id] || '',
+    }));
   }, []);
 
-  useEffect(() => {
-    return () => {
+  const handleSessionSkip = () => {
+    if (!replayMode) {
       try {
-        recaptchaRef.current?.clear();
+        window.sessionStorage.setItem(ONBOARDING_SKIPPED_SESSION_KEY, 'true');
       } catch {
-        // ignore cleanup error
+        // ignore storage errors
       }
-      recaptchaRef.current = null;
-    };
-  }, []);
-
-  const videoSource = useMemo(
-    () =>
-      resolveInstallVideoSource(
-        brandingInstallVideoUrl?.trim() || appSettings.installVideoUrl
-      ),
-    [appSettings.installVideoUrl, brandingInstallVideoUrl]
-  );
-
-  const handleSkipOrClose = () => {
-    try {
-      window.localStorage.setItem(ONBOARDING_DONE_STORAGE_KEY, 'true');
-    } catch {
-      // ignore storage errors
     }
     onComplete();
   };
 
-  const handleCheckReferral = async (overrideValue?: string) => {
-    const raw = (overrideValue ?? referralInput).trim();
-    if (!raw) {
-      setReferralState('idle');
-      setValidatedReferrerUid(undefined);
-      return null;
+  const handleInstallClick = async () => {
+    if (pwaInstall.canInstall) {
+      const outcome = await pwaInstall.triggerInstall();
+      if (outcome !== 'unavailable') return;
     }
-    setReferralState('checking');
-    const res = await validateReferralCodeInFirestore(raw, uid);
-    if (res.valid) {
-      setReferralInput(res.code);
-      setValidatedReferrerUid(res.referrerUid);
-      setReferralState('valid');
-      return res;
-    }
-    setValidatedReferrerUid(undefined);
-    setReferralState(res.reason === 'self' ? 'self' : 'not_found');
-    return null;
+    setIosGuideOpen(true);
   };
 
-  const handleSendOtp = async () => {
-    setOtpError(null);
-    const formatted = formatIraqiPhoneForOtp(phoneInput);
-    if (!formatted.valid) {
-      setFormError(copy.errPhone);
-      return;
-    }
-    setOtpSending(true);
-    try {
-      if (!recaptchaRef.current) {
-        recaptchaRef.current = new RecaptchaVerifier(
-          auth,
-          'onboarding-recaptcha-container',
-          { size: 'invisible' }
-        );
-      }
-      const confirmation = await signInWithPhoneNumber(
-        auth,
-        formatted.e164,
-        recaptchaRef.current
-      );
-      setOtpConfirm(confirmation);
-    } catch {
-      setOtpError(copy.otpFailedErr);
-      try {
-        recaptchaRef.current?.clear();
-      } catch {
-        // ignore
-      }
-      recaptchaRef.current = null;
-    } finally {
-      setOtpSending(false);
-    }
+  const goToStep2 = () => {
+    setSlideDir('next');
+    setStep('profile');
   };
 
-  const handleVerifyOtp = async () => {
-    if (!otpConfirm || otpCode.trim().length < 4) return;
-    setOtpError(null);
-    setOtpVerifying(true);
-    try {
-      await otpConfirm.confirm(otpCode.trim());
-      setOtpVerified(true);
-    } catch {
-      setOtpError(copy.otpFailedErr);
-    } finally {
-      setOtpVerifying(false);
-    }
+  const goToStep1 = () => {
+    setSlideDir('prev');
+    setStep('install');
+    setFormError(null);
   };
 
-  const handleSubmitProfile = async (e: FormEvent) => {
+  const handleSubmitStep2 = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     const trimmedName = fullName.trim();
     if (trimmedName.length < 2) {
-      setFormError(copy.errName);
+      setFormError(c.errNameRequired);
       return;
     }
 
-    const formattedPhone = formatIraqiPhoneForOtp(phoneInput);
-    if (!formattedPhone.valid) {
-      setFormError(copy.errPhone);
+    const parsedPhone = normalizeIraqiPhone(phoneInput);
+    if (!parsedPhone.valid) {
+      setFormError(c.errPhoneInvalid);
       return;
     }
 
-    if (appSettings.requireSmsOtp && !otpVerified) {
-      setFormError(copy.otpRequiredErr);
+    if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
+      setFormError(c.errMapRequired);
       return;
     }
 
-    const resolvedWhatsapp = sameWhatsapp
-      ? formattedPhone.phoneDisplay
-      : whatsappInput.trim() || formattedPhone.phoneDisplay;
-
-    setSaving(true);
-    try {
-      let cleanRefCode: string | null = null;
-      let resolvedRefUid = validatedReferrerUid;
-      if (referralInput.trim().length >= 4) {
-        if (referralState === 'valid') {
-          cleanRefCode = referralInput.trim().toUpperCase();
-        } else {
-          const checked = await handleCheckReferral(referralInput);
-          if (checked?.valid) {
-            cleanRefCode = checked.code;
-            resolvedRefUid = checked.referrerUid;
-          }
-        }
-      }
-
-      const trimmedNote = neighborhoodNote.trim();
-      await onSaveProfile({
-        fullName: trimmedName,
-        phoneInput: formattedPhone.phoneDisplay,
-        whatsappNumber: resolvedWhatsapp,
-        addressText: trimmedNote || 'Erbil',
-        neighborhoodNote: trimmedNote,
-        buildingNotes: '',
-        gps: coords,
-        language,
-        referredBy: cleanRefCode,
-      });
-
-      const activeUid = auth.currentUser?.uid || uid;
-      if (cleanRefCode && activeUid) {
-        void recordPendingReferral(activeUid, cleanRefCode, resolvedRefUid);
-      }
-
-      try {
-        window.localStorage.setItem(ONBOARDING_DONE_STORAGE_KEY, 'true');
-      } catch {
-        // ignore
-      }
-      onComplete();
-    } catch {
-      setFormError(copy.errSave);
-    } finally {
-      setSaving(false);
-    }
+    const e164 = `+${parsedPhone.phoneNormalized}`;
+    setPendingPhoneE164(e164);
+    setPendingFormattedPhone(parsedPhone.phoneDisplay);
+    setOtpModalOpen(true);
   };
+
+  const handleOtpVerified = async (result: {
+    phoneE164: string;
+    verifiedAtMs: number;
+  }) => {
+    const parsed = normalizeIraqiPhone(result.phoneE164);
+    const resolvedPhoneInput = parsed.valid
+      ? parsed.phoneDisplay
+      : pendingFormattedPhone || phoneInput.trim();
+
+    const payload: ProfileFormInput = {
+      fullName: fullName.trim(),
+      phoneInput: resolvedPhoneInput,
+      whatsappNumber: result.phoneE164,
+      whatsappVerified: true,
+      receiveWhatsappReceipts: true,
+      addressText:
+        addressText.trim() ||
+        `Erbil (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`,
+      neighborhoodNote: addressText.trim(),
+      buildingNotes: profile?.buildingNotes ?? '',
+      gps: coords,
+      language,
+      referredBy: initialReferralCode || profile?.referredBy || null,
+    };
+
+    await onSaveProfile(payload);
+    setOtpModalOpen(false);
+    setSavingDone(true);
+    try {
+      window.sessionStorage.removeItem(ONBOARDING_SKIPPED_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    window.setTimeout(() => {
+      onComplete();
+    }, 350);
+  };
+
+  const slideClass =
+    slideDir === 'next'
+      ? 'animate-onboarding-slide-next'
+      : 'animate-onboarding-slide-prev';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={step === 'install' ? copy.installTitle : copy.profileTitle}
+      aria-label={c.welcomeTitle}
       data-testid="onboarding-wizard"
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-[#F6F8F6] text-[#141A15]"
+      className="fixed inset-0 z-[90] flex flex-col overflow-hidden bg-[#F4FBF7]"
     >
-      {/* Top Bar */}
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
-          <div className="flex flex-col items-start gap-0.5">
+      {/* TOP BAR: Wordmark, Language Switcher & Always-Available Skip For Now */}
+      <header className="safe-area-top relative z-10 shrink-0 border-b border-emerald-200/70 bg-white/95 px-4 py-2.5 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
             <BrandWordmarkLogo
               src={logoTextUrl}
-              fallbackClassName="text-[#0B3B24]"
+              className="h-7"
+              fallbackClassName="text-[#059669]"
             />
-            {!replayMode && (
-              <p className="text-[11px] font-semibold text-emerald-700">
-                {step === 'install' ? copy.step1Badge : copy.step2Badge}
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div
-            role="group"
-            aria-label="Language"
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5"
-          >
-            {LANGUAGES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => onChangeLanguage(item.code)}
-                className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
-                  language === item.code
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
           </div>
 
-          {replayMode ? (
-            <button
-              type="button"
-              data-testid="onboarding-close-btn"
-              onClick={onComplete}
-              aria-label={copy.doneBack}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Language"
+              className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50/70 p-0.5"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const active = language === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    data-testid={`onboarding-lang-${opt.code}`}
+                    onClick={() => onChangeLanguage(opt.code)}
+                    className={`min-h-[26px] rounded-full px-2 text-[11px] font-bold transition-colors ${
+                      active
+                        ? 'bg-[#059669] text-white shadow-xs'
+                        : 'text-emerald-900/75 hover:text-emerald-950'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               type="button"
               data-testid="onboarding-skip-btn"
-              onClick={handleSkipOrClose}
-              className="min-h-[36px] rounded-xl px-3 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              onClick={handleSessionSkip}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-800 active:scale-95"
             >
-              {copy.skip}
+              <span>{c.skipForNow}</span>
             </button>
-          )}
+          </div>
+        </div>
+
+        {/* ANIMATED 2-STEP PROGRESS BAR */}
+        <div className="mx-auto mt-2.5 w-full max-w-xl">
+          <div className="flex items-center justify-between text-[11px] font-extrabold">
+            <span
+              className={
+                step === 'install' ? 'text-[#059669]' : 'text-emerald-700/70'
+              }
+            >
+              {c.step1Tag}
+            </span>
+            <span
+              className={
+                step === 'profile' ? 'text-[#059669]' : 'text-slate-400'
+              }
+            >
+              {c.step2Tag}
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+            <div
+              data-testid="onboarding-progress-fill"
+              className="h-full rounded-full bg-gradient-to-r from-[#059669] to-emerald-400 transition-all duration-300 ease-out"
+              style={{ width: step === 'install' ? '50%' : '100%' }}
+            />
+          </div>
         </div>
       </header>
 
-      {/* Main Content Container */}
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 py-5 pb-10">
-        {step === 'install' ? (
-          <div data-testid="onboarding-screen-a" className="space-y-5">
-            <div className="space-y-1.5">
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0F172A]">
-                {copy.installTitle}
-              </h1>
-              <p className="text-sm leading-relaxed text-slate-600">
-                {copy.installSubtitle}
-              </p>
-            </div>
+      {/* SCROLLABLE BODY */}
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+        <div className="mx-auto w-full max-w-xl">
+          {step === 'install' ? (
+            <div
+              key="step-install"
+              data-testid="onboarding-step-1"
+              className={`${slideClass} space-y-5`}
+            >
+              {/* Welcome Heading */}
+              <div className="text-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-[#059669]">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{APP_CONFIG.brandName} · Erbil</span>
+                </span>
+                <h1 className="mt-2 font-display text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                  {c.welcomeTitle}
+                </h1>
+                <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
+                  {c.welcomeSubtitle}
+                </p>
+              </div>
 
-            {/* 16:9 Mobile Video Player Card */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#073F28] shadow-md">
-              <div className="relative aspect-video w-full">
-                {videoSource.kind === 'youtube' ? (
-                  <iframe
-                    src={videoSource.src}
-                    title={copy.installTitle}
-                    className="h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : videoSource.kind === 'video' ? (
-                  <video
-                    src={videoSource.src}
-                    poster={APP_CONFIG.splashPosterUrl}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div
-                    data-testid="onboarding-video-placeholder"
-                    className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#064E3B] via-[#0B5D38] to-[#042F2E] px-6 text-center text-white"
-                  >
-                    <div className="relative mb-3 flex items-center justify-center">
-                      <img
-                        src={logoIconUrl?.trim() || APP_CONFIG.logoUrl}
-                        alt={APP_CONFIG.brandName}
-                        className="h-16 w-16 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
-                      />
-                      <span className="absolute -bottom-2 -end-2 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400 text-[#064E3B] shadow-md">
-                        <PlayCircle className="h-5 w-5" aria-hidden="true" />
+              {/* 3-Step Visual Mini-Tutorial */}
+              <div
+                data-testid="onboarding-mini-tutorial"
+                className="grid grid-cols-3 gap-2.5"
+              >
+                {[
+                  {
+                    icon: Compass,
+                    title: c.tut1Title,
+                    sub: c.tut1Sub,
+                    bg: 'bg-emerald-50 border-emerald-200/80',
+                  },
+                  {
+                    icon: MapPin,
+                    title: c.tut2Title,
+                    sub: c.tut2Sub,
+                    bg: 'bg-amber-50/80 border-amber-200/80',
+                  },
+                  {
+                    icon: Truck,
+                    title: c.tut3Title,
+                    sub: c.tut3Sub,
+                    bg: 'bg-emerald-50 border-emerald-200/80',
+                  },
+                ].map((item, idx) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className={`flex flex-col items-center rounded-2xl border p-3 text-center shadow-2xs ${item.bg}`}
+                    >
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#059669] text-white shadow-sm">
+                        <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
+                      <p className="mt-2 font-display text-[11px] font-extrabold leading-tight text-slate-900 sm:text-xs">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-[10px] leading-snug text-slate-600">
+                        {item.sub}
+                      </p>
                     </div>
-                    <p className="font-display text-base font-extrabold tracking-tight">
-                      {copy.videoPlaceholderTitle}
-                    </p>
-                    <p className="mt-1 max-w-xs text-xs leading-relaxed text-emerald-100/90">
-                      {copy.videoPlaceholderSub}
+                  );
+                })}
+              </div>
+
+              {/* Scrollable Visual Department Intro Carousel */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-sm font-extrabold text-slate-900">
+                    {c.departmentsHeading}
+                  </h2>
+                  <span className="text-[11px] font-bold text-[#059669]">
+                    12
+                  </span>
+                </div>
+
+                <div
+                  data-testid="onboarding-dept-carousel"
+                  className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 no-scrollbar"
+                >
+                  {showcaseDepartments.map((dept) => {
+                    const label = getDepartmentLabel(dept, language);
+                    const blurb = DEPT_BLURBS[dept.id]?.[language] ?? '';
+                    const imgSrc =
+                      !failedImages[dept.id] && dept.imageUrl
+                        ? dept.imageUrl
+                        : getDepartmentFallbackSvgDataUri(dept.id);
+
+                    return (
+                      <div
+                        key={dept.id}
+                        className="flex w-[158px] shrink-0 snap-start flex-col items-center rounded-3xl border border-emerald-200/75 bg-white p-3.5 text-center shadow-sm"
+                      >
+                        <div className="relative">
+                          <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-[2.5px] border-[#059669] bg-emerald-50/40 shadow-sm">
+                            <img
+                              src={imgSrc}
+                              alt={label}
+                              loading="lazy"
+                              onError={() =>
+                                setFailedImages((prev) => ({
+                                  ...prev,
+                                  [dept.id]: true,
+                                }))
+                              }
+                              className="h-[88%] w-[88%] rounded-full object-contain"
+                            />
+                          </div>
+                          <span
+                            className={`absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-extrabold shadow-xs ring-2 ring-white ${
+                              dept.isActive
+                                ? 'bg-[#059669] text-white'
+                                : 'bg-amber-400 text-slate-950'
+                            }`}
+                          >
+                            {dept.isActive ? c.openChip : c.soonChip}
+                          </span>
+                        </div>
+                        <p className="mt-3 font-display text-xs font-extrabold text-slate-900">
+                          {label}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-500">
+                          {blurb}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Temporary Prominent "Install Suppermart on Your Phone" Card */}
+              <div className="rounded-3xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50 via-white to-emerald-100/50 p-4 shadow-sm">
+                {pwaInstall.isInstalled ? (
+                  <div className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-100 px-4 py-3 text-xs font-extrabold text-[#059669]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{c.installedBadge}</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 text-center">
+                    <button
+                      type="button"
+                      data-testid="onboarding-install-app-btn"
+                      onClick={() => void handleInstallClick()}
+                      className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-5 font-display text-sm font-extrabold text-white shadow-lg shadow-emerald-700/25 transition-transform hover:bg-emerald-700 active:scale-[0.98]"
+                    >
+                      <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{c.installBtn}</span>
+                    </button>
+                    <p className="text-[11px] font-medium text-slate-600">
+                      {c.installHelper}
                     </p>
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* 2-Step Visual Guide: iPhone Safari & Android Chrome */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
-                    <Share className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <h2 className="font-display text-sm font-extrabold text-slate-900">
-                    {copy.iosTitle}
-                  </h2>
-                </div>
-                <ol className="mt-3 space-y-2 text-xs text-slate-700">
-                  <li className="flex items-start gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-extrabold text-emerald-800">
-                      1
-                    </span>
-                    <span className="leading-snug">{copy.iosStep1}</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-extrabold text-emerald-800">
-                      2
-                    </span>
-                    <span className="leading-snug font-semibold text-slate-900">
-                      {copy.iosStep2}
-                    </span>
-                  </li>
-                </ol>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
-                    <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <h2 className="font-display text-sm font-extrabold text-slate-900">
-                    {copy.androidTitle}
-                  </h2>
-                </div>
-                <ol className="mt-3 space-y-2 text-xs text-slate-700">
-                  <li className="flex items-start gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-extrabold text-emerald-800">
-                      1
-                    </span>
-                    <span className="leading-snug">{copy.androidStep1}</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-extrabold text-emerald-800">
-                      2
-                    </span>
-                    <span className="leading-snug font-semibold text-slate-900">
-                      {copy.androidStep2}
-                    </span>
-                  </li>
-                </ol>
-              </section>
-            </div>
-
-            {/* Primary CTA */}
-            <div className="space-y-2.5 pt-2">
-              {replayMode ? (
+              {/* Continue to Step 2 CTA */}
+              <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  data-testid="onboarding-replay-done-btn"
-                  onClick={onComplete}
-                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-5 text-sm font-extrabold text-white shadow-md shadow-emerald-900/15 transition-transform hover:bg-emerald-800 active:scale-[0.98]"
+                  data-testid="onboarding-continue-btn"
+                  onClick={goToStep2}
+                  className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 font-display text-sm font-extrabold text-white shadow-lg transition-transform hover:bg-slate-800 active:scale-[0.98]"
                 >
-                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{copy.doneBack}</span>
+                  <span>{c.continueToRegister}</span>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
                 </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    data-testid="onboarding-next-btn"
-                    onClick={() => setStep('profile')}
-                    className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-5 text-sm font-extrabold text-white shadow-md shadow-emerald-900/15 transition-transform hover:bg-emerald-800 active:scale-[0.98]"
-                  >
-                    <span>{copy.nextCreateProfile}</span>
-                    <ForwardArrow className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSkipOrClose}
-                    className="min-h-[42px] w-full rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
-                  >
-                    {copy.skip}
-                  </button>
-                </>
-              )}
+              </div>
             </div>
-          </div>
-        ) : (
-          <form
-            data-testid="onboarding-screen-b"
-            onSubmit={handleSubmitProfile}
-            noValidate
-            className="space-y-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0F172A]">
-                  {copy.profileTitle}
+          ) : (
+            <form
+              key="step-profile"
+              data-testid="onboarding-step-2"
+              onSubmit={handleSubmitStep2}
+              className={`${slideClass} space-y-4`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-testid="onboarding-back-btn"
+                  onClick={goToStep1}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 active:scale-95"
+                >
+                  <ArrowLeft
+                    className="h-3.5 w-3.5 rtl:rotate-180"
+                    aria-hidden="true"
+                  />
+                  <span>{c.backBtn}</span>
+                </button>
+              </div>
+
+              <div>
+                <h1 className="font-display text-xl font-black text-slate-950 sm:text-2xl">
+                  {c.regTitle}
                 </h1>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  {copy.profileSubtitle}
+                <p className="mt-1 text-xs font-medium text-slate-600 sm:text-sm">
+                  {c.regSubtitle}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setStep('install')}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-              >
-                <BackArrow className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{copy.backBtn}</span>
-              </button>
-            </div>
 
-            {/* Identity & Phone Card */}
-            <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <div>
+              {/* Full Name (Required) */}
+              <div className="space-y-1.5">
                 <label
-                  htmlFor="ob-fullname"
-                  className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-800"
+                  htmlFor="onboarding-full-name"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800"
                 >
-                  <User className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                  <span>{copy.fullNameLabel} *</span>
+                  <User className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+                  <span>{c.nameLabel}</span>
                 </label>
                 <input
-                  id="ob-fullname"
-                  data-testid="onboarding-fullname-input"
+                  id="onboarding-full-name"
                   type="text"
-                  autoComplete="name"
+                  required
                   value={fullName}
                   onChange={(e) => {
                     setFullName(e.target.value);
                     setFormError(null);
                   }}
-                  placeholder={copy.fullNamePlaceholder}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  placeholder={c.namePlaceholder}
+                  data-testid="onboarding-name-input"
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                 />
               </div>
 
-              <div>
+              {/* Iraqi Phone / WhatsApp (Required) */}
+              <div className="space-y-1.5">
                 <label
-                  htmlFor="ob-phone"
-                  className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-800"
+                  htmlFor="onboarding-phone"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800"
                 >
-                  <Phone className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                  <span>{copy.phoneLabel} *</span>
+                  <Phone className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+                  <span>{c.phoneLabel}</span>
                 </label>
-                <div dir="ltr" className="relative">
-                  <span
-                    className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600"
-                  >
-                    +964
+                <input
+                  id="onboarding-phone"
+                  type="tel"
+                  dir="ltr"
+                  required
+                  value={phoneInput}
+                  onChange={(e) => {
+                    setPhoneInput(e.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder={c.phonePlaceholder}
+                  data-testid="onboarding-phone-input"
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-start font-mono text-sm font-bold text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+                />
+              </div>
+
+              {/* Required Zero-API-Key Leaflet Map Pin */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                    <MapPin className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+                    <span>{c.mapLabel}</span>
                   </span>
-                  <input
-                    id="ob-phone"
-                    data-testid="onboarding-phone-input"
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    autoComplete="tel"
-                    value={phoneInput}
-                    onChange={(e) => {
-                      setPhoneInput(normalizeDigits(e.target.value));
-                      setOtpVerified(false);
+                </div>
+                <p className="text-[11px] font-medium text-slate-500">
+                  {c.mapHint}
+                </p>
+                <div
+                  data-testid="onboarding-map-picker-wrap"
+                  className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm"
+                >
+                  <SuppermartMapPicker
+                    language={language}
+                    value={coords}
+                    autoLocateOnMount
+                    logoIconUrl={logoIconUrl}
+                    onChange={(nextCoords) => {
+                      setCoords(nextCoords);
                       setFormError(null);
                     }}
-                    placeholder={copy.phonePlaceholder}
-                    className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white ps-16 pe-3.5 text-start text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Optional SMS OTP Gate (controlled by settings/app.requireSmsOtp) */}
-              {appSettings.requireSmsOtp && (
-                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-                  <div id="onboarding-recaptcha-container" />
-                  {otpVerified ? (
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{copy.otpVerified}</span>
-                    </p>
-                  ) : !otpConfirm ? (
-                    <button
-                      type="button"
-                      disabled={otpSending}
-                      onClick={() => void handleSendOtp()}
-                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
-                    >
-                      {otpSending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{copy.otpSendBtn}</span>
-                    </button>
-                  ) : (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        dir="ltr"
-                        maxLength={6}
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(normalizeDigits(e.target.value))}
-                        placeholder={copy.otpCodePlaceholder}
-                        className="min-h-[42px] flex-1 rounded-xl border border-emerald-300 bg-white px-3 text-center font-mono text-sm font-bold tracking-widest"
-                      />
-                      <button
-                        type="button"
-                        disabled={otpVerifying || otpCode.trim().length < 4}
-                        onClick={() => void handleVerifyOtp()}
-                        className="min-h-[42px] rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white disabled:opacity-50"
-                      >
-                        {otpVerifying ? '...' : copy.otpVerifyBtn}
-                      </button>
-                    </div>
-                  )}
-                  {otpError && (
-                    <p className="text-xs font-semibold text-red-700">{otpError}</p>
-                  )}
-                </div>
-              )}
-
-              {/* Same number for WhatsApp toggle */}
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800">
+              {/* Optional Neighborhood / Landmark Note */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="onboarding-address"
+                  className="block text-xs font-bold text-slate-700"
+                >
+                  {c.addressLabel}
+                </label>
                 <input
-                  type="checkbox"
-                  data-testid="onboarding-same-whatsapp"
-                  checked={sameWhatsapp}
-                  onChange={(e) => setSameWhatsapp(e.target.checked)}
-                  className="h-4 w-4 rounded accent-emerald-600"
-                />
-                <span>{copy.sameWhatsapp}</span>
-              </label>
-
-              {!sameWhatsapp && (
-                <div>
-                  <label
-                    htmlFor="ob-whatsapp"
-                    className="mb-1.5 block text-xs font-bold text-slate-800"
-                  >
-                    {copy.whatsappLabel}
-                  </label>
-                  <input
-                    id="ob-whatsapp"
-                    data-testid="onboarding-whatsapp-input"
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    value={whatsappInput}
-                    onChange={(e) => setWhatsappInput(normalizeDigits(e.target.value))}
-                    placeholder={copy.whatsappPlaceholder}
-                    className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-start text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Interactive Logo-Pin Map Card */}
-            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                <span>{copy.mapLabel}</span>
-              </div>
-              <Suspense
-                fallback={
-                  <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100">
-                    <Loader2 className="h-5 w-5 animate-spin text-emerald-600" aria-hidden="true" />
-                  </div>
-                }
-              >
-                <SuppermartMapPicker
-                  language={language}
-                  value={coords}
-                  onChange={setCoords}
-                  autoLocateOnMount={!profile?.gps && !profile?.location}
-                  logoIconUrl={logoIconUrl}
-                />
-              </Suspense>
-            </div>
-
-            {/* Optional Neighborhood & Referral Card */}
-            <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="ob-neighborhood"
-                    className="text-xs font-bold text-slate-800"
-                  >
-                    {copy.neighborhoodLabel}
-                  </label>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                    {copy.optionalTag}
-                  </span>
-                </div>
-                <input
-                  id="ob-neighborhood"
-                  data-testid="onboarding-neighborhood-input"
+                  id="onboarding-address"
                   type="text"
-                  value={neighborhoodNote}
-                  onChange={(e) => setNeighborhoodNote(e.target.value)}
-                  placeholder={copy.neighborhoodPlaceholder}
-                  className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  value={addressText}
+                  onChange={(e) => setAddressText(e.target.value)}
+                  placeholder={c.addressPlaceholder}
+                  data-testid="onboarding-address-input"
+                  className="h-11 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="ob-referral"
-                    className="flex items-center gap-1.5 text-xs font-bold text-slate-800"
-                  >
-                    <Gift className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                    <span>{copy.referralLabel}</span>
-                  </label>
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                    {copy.optionalTag}
-                  </span>
+              {formError && (
+                <div
+                  role="alert"
+                  data-testid="onboarding-form-error"
+                  className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{formError}</span>
                 </div>
-                <div className="flex gap-2">
-                  <input
-                    id="ob-referral"
-                    data-testid="onboarding-referral-input"
-                    type="text"
-                    dir="ltr"
-                    value={referralInput}
-                    onChange={(e) => {
-                      setReferralInput(e.target.value.toUpperCase());
-                      setReferralState('idle');
-                    }}
-                    placeholder={copy.referralPlaceholder}
-                    className="min-h-[46px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-start font-mono text-sm uppercase text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={referralState === 'checking' || referralInput.trim().length < 4}
-                    onClick={() => void handleCheckReferral()}
-                    className="min-h-[46px] shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40"
-                  >
-                    {referralState === 'checking' ? '...' : copy.referralCheck}
-                  </button>
+              )}
+
+              {savingDone && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                  <span>{c.verifiedSuccess}</span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">{copy.referralHint}</p>
-                {referralState === 'valid' && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{copy.referralValid}</span>
-                  </p>
-                )}
-                {referralState === 'not_found' && (
-                  <p className="mt-1.5 text-xs font-medium text-amber-700">
-                    {copy.referralNotFound}
-                  </p>
-                )}
-                {referralState === 'self' && (
-                  <p className="mt-1.5 text-xs font-medium text-red-700">
-                    {copy.referralSelf}
-                  </p>
-                )}
+              )}
+
+              {/* Primary Register & Verify CTA */}
+              <button
+                type="submit"
+                data-testid="onboarding-register-submit-btn"
+                disabled={savingDone}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#059669] px-6 font-display text-sm font-extrabold text-white shadow-lg shadow-emerald-700/30 transition-transform hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{c.registerAndContinue}</span>
+              </button>
+
+              {/* Subtle Session-Only Skip Link */}
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  data-testid="onboarding-step2-skip-btn"
+                  onClick={handleSessionSkip}
+                  className="min-h-[36px] rounded-full px-4 text-xs font-bold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
+                >
+                  {c.skipForThisTime}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+
+      {/* 2-STEP iOS "SHARE -> ADD TO HOME SCREEN" VISUAL MODAL */}
+      {iosGuideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="onboarding-ios-install-modal"
+          className="fixed inset-0 z-[95] flex items-end justify-center bg-slate-950/60 p-4 backdrop-blur-xs sm:items-center"
+          onClick={() => setIosGuideOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-emerald-200 bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-extrabold text-slate-900">
+                {c.iosModalTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIosGuideOpen(false)}
+                aria-label={c.iosDone}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/75 p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <Share className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-xs font-bold leading-snug text-slate-800">
+                  {c.iosStep1}
+                </p>
+              </div>
+              <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/75 p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <PlusSquare className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-xs font-bold leading-snug text-slate-800">
+                  {c.iosStep2}
+                </p>
               </div>
             </div>
-
-            {formError && (
-              <p
-                role="alert"
-                data-testid="onboarding-form-error"
-                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700"
-              >
-                {formError}
-              </p>
-            )}
-
             <button
-              type="submit"
-              data-testid="onboarding-submit-btn"
-              disabled={saving}
-              className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-5 text-sm font-extrabold text-white shadow-md shadow-emerald-900/15 transition-transform hover:bg-emerald-800 active:scale-[0.98] disabled:opacity-60"
+              type="button"
+              onClick={() => setIosGuideOpen(false)}
+              className="mt-4 flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#059669] text-xs font-extrabold text-white shadow-md"
             >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{saving ? copy.saving : copy.saveEnterBtn}</span>
+              {c.iosDone}
             </button>
-          </form>
-        )}
-      </main>
+          </div>
+        </div>
+      )}
+
+      {/* WHATSAPP OTP VERIFICATION MODAL */}
+      <WhatsAppOtpModal
+        open={otpModalOpen}
+        language={language}
+        uid={uid}
+        phoneE164={pendingPhoneE164}
+        formattedPhone={pendingFormattedPhone}
+        onClose={() => setOtpModalOpen(false)}
+        onVerified={handleOtpVerified}
+      />
     </div>
   );
 }

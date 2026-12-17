@@ -5,9 +5,12 @@ import {
   BellRing,
   CheckCircle2,
   Clock,
+  Download,
   Gift,
   MapPin,
+  PlusSquare,
   Search,
+  Share,
   ShoppingBasket,
   Sparkles,
   Wallet,
@@ -15,6 +18,8 @@ import {
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import type { BrowserAlertStatus } from '../hooks/useBrowserOrderAlerts';
+import { usePwaInstall } from '../hooks/usePWAInstall';
+import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
 import { formatIqd, formatOrderTimestamp } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type {
@@ -30,7 +35,12 @@ import {
   matchesDepartmentHubQuery,
 } from '../utils/departmentsLogic';
 import { TOP_HEADER_BASKET_ID } from '../utils/flyToBasket';
-import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
+import {
+  CENTER_LOGO_LEFT_PCT,
+  CENTER_LOGO_TOP_PCT,
+  getBubbleSizeClasses,
+  getHubBubbleSpec,
+} from '../utils/hubBubbleLayout';
 import { BrandWordmarkLogo } from './BrandWordmarkLogo';
 
 interface RadialDepartmentHubProps {
@@ -55,6 +65,7 @@ interface RadialDepartmentHubProps {
 type HubFilterMode = 'all' | 'open' | 'express';
 
 const NOTIFY_STORAGE_KEY = 'suppermart_dept_notify_v1';
+const INSTALL_CHIP_DISMISSED_KEY = 'suppermart_hub_install_chip_dismissed';
 
 const LANGUAGE_PILLS: Array<{ code: Language; label: string }> = [
   { code: 'ku', label: 'کوردی' },
@@ -72,6 +83,12 @@ const HUB_COPY: Record<
     filterOpen: string;
     filterExpress: string;
     soonBadge: string;
+    installChip: string;
+    installDismissAria: string;
+    iosModalTitle: string;
+    iosStep1: string;
+    iosStep2: string;
+    iosModalClose: string;
     headline: string;
     subtitle: string;
     deliveryNote: string;
@@ -82,17 +99,22 @@ const HUB_COPY: Record<
     notifyCta: string;
     notifySuccess: string;
     notifyClose: string;
-    enterGroceryHint: string;
   }
 > = {
   ku: {
     cityBadge: 'هەولێر',
-    searchPlaceholder: 'گەڕان لە سوپەرمارکێت، ئاو، خواردن، دەرمانخانە، گوڵ...',
+    searchPlaceholder: 'گەڕان لە سوپەرمارکێت، خواردن، دەرمانخانە، گوڵ...',
     searchAction: 'گەڕان',
     filterAll: 'هەموو ١٢',
     filterOpen: 'کراوەن ئێستا',
     filterExpress: 'خێرا ٢٥ خولەک',
     soonBadge: 'بەم زووانە',
+    installChip: 'دابەزاندنی ئەپ',
+    installDismissAria: 'شاردنەوەی دابەزاندن',
+    iosModalTitle: 'دابەزاندنی Suppermart لەسەر مۆبایل',
+    iosStep1: '١. دوگمەی Share (↑) لە خوارەوەی براوزەرەکەت دابگرە.',
+    iosStep2: '٢. "Add to Home Screen" هەڵبژێرە و پاشان Add دابگرە.',
+    iosModalClose: 'باشە، تێگەیشتم',
     headline: 'هەموو ١٢ بەشەکانی هەولێر لە یەک شوێن',
     subtitle:
       'لە سوپەرمارکێت و ئاو و غازەوە تا دەرمانخانە، گوڵ، خواردن، جلوبەرگ، جوانکاری و ئەلیکترۆنیات — بە گەیاندنی خێرا.',
@@ -103,18 +125,24 @@ const HUB_COPY: Record<
       'ئاگادارم بکەرەوە کاتێک ئەم بەشە دەکرێتەوە + ٢,٥٠٠ دینار خەڵاتی بانکی کاش وەربگرە!',
     notifyPhonePlaceholder: 'ژمارەی واتسئەپ (بۆ نموونە 07501234567)',
     notifyCta: 'ئاگادارم بکەرەوە + ٢,٥٠٠ دینار',
-    notifySuccess: 'تۆمارکرا! ٢,٥٠٠ دینار خەڵاتی بانکی کاشت لە کاتی کرانەوەدا بۆ هەژمار دەکرێت.',
+    notifySuccess:
+      'تۆمارکرا! ٢,٥٠٠ دینار خەڵاتی بانکی کاشت لە کاتی کرانەوەدا بۆ هەژمار دەکرێت.',
     notifyClose: 'داخستن',
-    enterGroceryHint: 'گەڕان لە سوپەرمارکێت',
   },
   ar: {
     cityBadge: 'أربيل',
-    searchPlaceholder: 'ابحث في السوبرماركت، المياه، الطعام، الصيدلية، الزهور...',
+    searchPlaceholder: 'ابحث في السوبرماركت، الطعام، الصيدلية، الزهور...',
     searchAction: 'بحث',
     filterAll: 'الكل ١٢',
     filterOpen: 'مفتوح الآن',
     filterExpress: 'سريع ٢٥ د',
     soonBadge: 'قريباً',
+    installChip: 'تثبيت التطبيق',
+    installDismissAria: 'إخفاء زر التثبيت',
+    iosModalTitle: 'تثبيت Suppermart على هاتفك',
+    iosStep1: '١. اضغط على زر المشاركة Share (↑) أسفل المتصفح.',
+    iosStep2: '٢. اختر "إضافة إلى الشاشة الرئيسية" ثم اضغط إضافة.',
+    iosModalClose: 'حسناً، فهمت',
     headline: 'جميع أقسام أربيل الـ ١٢ في شاشة واحدة',
     subtitle:
       'من السوبرماركت والمياه والغاز إلى الصيدلية والزهور والمطاعم والأزياء والتجميل والإلكترونيات — بتوصيل سريع في أربيل.',
@@ -125,18 +153,24 @@ const HUB_COPY: Record<
       'أشعرني عند الافتتاح + احصل على ٢,٥٠٠ د.ع هدية في كاش بنك!',
     notifyPhonePlaceholder: 'رقم واتساب (مثال: 07501234567)',
     notifyCta: 'أشعرني + ٢,٥٠٠ د.ع كاش بنك',
-    notifySuccess: 'تم التسجيل! ستحصل على ٢,٥٠٠ د.ع في كاش بنك عند افتتاح القسم.',
+    notifySuccess:
+      'تم التسجيل! ستحصل على ٢,٥٠٠ د.ع في كاش بنك عند افتتاح القسم.',
     notifyClose: 'إغلاق',
-    enterGroceryHint: 'ابحث في السوبرماركت',
   },
   en: {
     cityBadge: 'Erbil',
-    searchPlaceholder: 'Search Grocery, Water, Food, Pharmacy, Flowers...',
+    searchPlaceholder: 'Search Grocery, Food, Pharmacy, Flowers...',
     searchAction: 'Search',
     filterAll: 'All 12',
     filterOpen: 'Open Now',
     filterExpress: 'Express 25m',
     soonBadge: 'Soon',
+    installChip: 'Install App',
+    installDismissAria: 'Dismiss install button',
+    iosModalTitle: 'Install Suppermart on Your Phone',
+    iosStep1: '1. Tap the Share (↑) icon in your browser bar.',
+    iosStep2: '2. Choose "Add to Home Screen" and tap Add.',
+    iosModalClose: 'Got it',
     headline: 'All 12 Erbil Departments, One Tap Away.',
     subtitle:
       'From Grocery & Water & Gas to Pharmacy, Flowers, Restaurants, Fashion, Cosmetics, and Electronics — fast delivery straight to your door.',
@@ -147,9 +181,9 @@ const HUB_COPY: Record<
       'Notify Me at launch + unlock 2,500 IQD Cash Bank bonus!',
     notifyPhonePlaceholder: 'WhatsApp number (e.g. 07501234567)',
     notifyCta: 'Notify Me + 2,500 IQD Cash Bank',
-    notifySuccess: 'You are on the list! 2,500 IQD Cash Bank reserved for launch day.',
+    notifySuccess:
+      'You are on the list! 2,500 IQD Cash Bank reserved for launch day.',
     notifyClose: 'Close',
-    enterGroceryHint: 'Search in Grocery',
   },
 };
 
@@ -159,7 +193,9 @@ function loadNotifiedDepartments(): Record<string, string> {
     const raw = window.localStorage.getItem(NOTIFY_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, string>)
+      : {};
   } catch {
     return {};
   }
@@ -196,7 +232,17 @@ export function RadialDepartmentHub({
   const [notifiedDepts, setNotifiedDepts] = useState<Record<string, string>>(() =>
     loadNotifiedDepartments()
   );
+  const [installChipDismissed, setInstallChipDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem(INSTALL_CHIP_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
 
+  const pwaInstall = usePwaInstall();
   const bellContainerRef = useRef<HTMLDivElement | null>(null);
   const { tapHint, handleSecretLogoTap } = useSecretLogoTap(10, 3000);
   const exitTimerRef = useRef<number | null>(null);
@@ -210,7 +256,7 @@ export function RadialDepartmentHub({
   }, []);
 
   useEffect(() => {
-    if (!bellOpen && !comingSoonDept) return;
+    if (!bellOpen && !comingSoonDept && !iosGuideOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       if (
         bellOpen &&
@@ -224,6 +270,7 @@ export function RadialDepartmentHub({
       if (event.key === 'Escape') {
         setBellOpen(false);
         setComingSoonDept(null);
+        setIosGuideOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -232,10 +279,34 @@ export function RadialDepartmentHub({
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [bellOpen, comingSoonDept]);
+  }, [bellOpen, comingSoonDept, iosGuideOpen]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const copy = HUB_COPY[language] ?? HUB_COPY.ku;
+  const showInstallChip =
+    !pwaInstall.isInstalled &&
+    !installChipDismissed &&
+    (pwaInstall.canInstall || pwaInstall.isIos);
+
+  const handleInstallChipClick = async () => {
+    if (pwaInstall.canInstall) {
+      const outcome = await pwaInstall.triggerInstall();
+      if (outcome === 'accepted') {
+        setInstallChipDismissed(true);
+      }
+      return;
+    }
+    setIosGuideOpen(true);
+  };
+
+  const handleDismissInstallChip = () => {
+    setInstallChipDismissed(true);
+    try {
+      window.sessionStorage.setItem(INSTALL_CHIP_DISMISSED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const matchingDeptIds = useMemo(() => {
     const set = new Set<DepartmentId>();
@@ -266,7 +337,7 @@ export function RadialDepartmentHub({
     setExiting(true);
     exitTimerRef.current = window.setTimeout(() => {
       onSelectDepartment(dept.id);
-    }, 280);
+    }, 300);
   };
 
   const handleLaunchGroceryDirect = () => {
@@ -283,7 +354,6 @@ export function RadialDepartmentHub({
     const trimmed = searchQuery.trim();
     if (!trimmed) return;
 
-    // If exactly one active department matches, launch directly into it
     const activeMatches = departments.filter(
       (d) => d.isActive && matchesDepartmentHubQuery(d.id, trimmed)
     );
@@ -322,13 +392,13 @@ export function RadialDepartmentHub({
     <div
       className={
         variant === 'mobile'
-          ? 'mx-auto flex w-full max-w-md flex-col gap-2 px-3 pt-2 lg:hidden'
+          ? 'mx-auto flex w-full max-w-[440px] shrink-0 flex-col gap-1.5 px-3 pt-2 lg:hidden'
           : 'flex w-full max-w-lg flex-col gap-2.5'
       }
     >
       <form onSubmit={handleSearchSubmit} className="relative flex items-center">
         <Search
-          className="pointer-events-none absolute start-3.5 h-4 w-4 text-emerald-700/70"
+          className="pointer-events-none absolute start-3.5 h-3.5 w-3.5 text-emerald-700/75"
           aria-hidden="true"
         />
         <input
@@ -337,7 +407,7 @@ export function RadialDepartmentHub({
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder={copy.searchPlaceholder}
           data-testid={`hub-search-input-${variant}`}
-          className="h-10 w-full rounded-full border border-emerald-200/80 bg-white/95 ps-9 pe-20 text-xs font-medium text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/25 sm:text-sm"
+          className="h-9 w-full rounded-full border border-emerald-200/80 bg-white/95 ps-9 pe-20 text-xs font-medium text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-500/25 sm:h-10 sm:text-sm"
         />
         {searchQuery.trim().length > 0 ? (
           <div className="absolute end-1.5 flex items-center gap-1">
@@ -345,7 +415,7 @@ export function RadialDepartmentHub({
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -360,12 +430,12 @@ export function RadialDepartmentHub({
         ) : null}
       </form>
 
-      {/* Slim 1-Row Quick Filter Strip */}
+      {/* Slim 1-Row Quick Filter Strip + Optional Temporary Install Chip */}
       <div
         role="tablist"
         aria-label="Department filters"
         data-testid={`hub-filter-strip-${variant}`}
-        className="flex items-center justify-center gap-1.5 lg:justify-start"
+        className="flex items-center justify-center gap-1.5 overflow-x-auto no-scrollbar lg:justify-start"
       >
         {(
           [
@@ -383,7 +453,7 @@ export function RadialDepartmentHub({
               aria-selected={active}
               data-testid={`hub-filter-${tab.id}-${variant}`}
               onClick={() => setFilterMode(tab.id)}
-              className={`min-h-[30px] rounded-full px-3 text-[11px] font-bold whitespace-nowrap transition-all active:scale-95 sm:text-xs ${
+              className={`min-h-[28px] shrink-0 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition-all active:scale-95 sm:min-h-[30px] sm:px-3 sm:text-xs ${
                 active
                   ? 'bg-[#059669] text-white shadow-sm shadow-emerald-700/25'
                   : 'border border-emerald-200/80 bg-white/90 text-slate-700 hover:border-emerald-400 hover:text-emerald-800'
@@ -393,6 +463,30 @@ export function RadialDepartmentHub({
             </button>
           );
         })}
+
+        {showInstallChip && (
+          <div
+            data-testid={`hub-install-chip-${variant}`}
+            className="inline-flex shrink-0 items-center overflow-hidden rounded-full border border-emerald-400/70 bg-emerald-100/90 text-emerald-900 shadow-xs"
+          >
+            <button
+              type="button"
+              onClick={() => void handleInstallChipClick()}
+              className="inline-flex min-h-[28px] items-center gap-1 ps-2.5 pe-1.5 text-[11px] font-extrabold whitespace-nowrap transition-transform active:scale-95"
+            >
+              <Download className="h-3 w-3 shrink-0 text-[#059669]" aria-hidden="true" />
+              <span>{copy.installChip}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissInstallChip}
+              aria-label={copy.installDismissAria}
+              className="flex h-7 w-6 items-center justify-center text-emerald-700 hover:bg-emerald-200/70"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -400,9 +494,9 @@ export function RadialDepartmentHub({
   return (
     <div
       data-testid="radial-hub-root"
-      className="flex h-[100dvh] w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-emerald-50/40"
+      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-emerald-50/40 pb-[82px] lg:pb-0"
     >
-      {/* COMPACT TOP BAR: Brand Wordmark (10-tap secret login preserved), Erbil Badge, Language Switcher, Bell & Desktop Cart */}
+      {/* COMPACT TOP BAR: Brand Wordmark (10-tap secret login preserved), Erbil Pill, Language Switcher, Bell & Desktop Cart */}
       <header
         data-testid="hub-top-header"
         className="safe-area-top relative z-30 w-full shrink-0 border-b border-emerald-600/15 bg-gradient-to-b from-[#059669] to-[#047857] text-white shadow-sm"
@@ -425,7 +519,7 @@ export function RadialDepartmentHub({
 
             <span
               data-testid="hub-erbil-badge"
-              className="hidden items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs xs:inline-flex sm:inline-flex"
+              className="hidden items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs sm:inline-flex"
             >
               <MapPin className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
               <span>{copy.cityBadge}</span>
@@ -443,7 +537,6 @@ export function RadialDepartmentHub({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Compact Erbil badge on narrow phones */}
             <span className="inline-flex items-center gap-0.5 rounded-full border border-white/20 bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white sm:hidden">
               <MapPin className="h-2.5 w-2.5 shrink-0 text-amber-300" aria-hidden="true" />
               <span>{copy.cityBadge}</span>
@@ -464,7 +557,7 @@ export function RadialDepartmentHub({
                     data-testid={`hub-lang-${opt.code}`}
                     aria-pressed={active}
                     onClick={() => onChangeLanguage(opt.code)}
-                    className={`min-h-[28px] rounded-full px-2 text-[10px] font-bold whitespace-nowrap transition-colors active:scale-95 sm:min-h-[32px] sm:px-2.5 sm:text-xs ${
+                    className={`min-h-[26px] rounded-full px-2 text-[10px] font-bold whitespace-nowrap transition-colors active:scale-95 sm:min-h-[30px] sm:px-2.5 sm:text-xs ${
                       active
                         ? 'bg-white text-emerald-800 shadow-xs'
                         : 'text-white/90 hover:text-white'
@@ -649,20 +742,18 @@ export function RadialDepartmentHub({
       {/* MOBILE COMPACT SEARCH + QUICK FILTER STRIP */}
       {renderSearchAndFilters('mobile')}
 
-      {/* MAIN ZERO-SCROLL STAGE */}
+      {/* MAIN FULL-VIEWPORT SCATTERED BUBBLE STAGE */}
       <div
         data-testid="radial-department-hub"
-        className={`hub-stage-shell relative mx-auto flex min-h-0 flex-1 w-full max-w-[1280px] flex-col justify-between overflow-hidden px-2 pb-2 pt-1 sm:px-6 lg:px-8 ${
-          exiting ? 'hub-stage-exit' : ''
-        }`}
+        className="relative mx-auto flex min-h-0 w-full max-w-[1280px] flex-1 flex-col overflow-hidden px-1 sm:px-6 lg:px-8"
       >
-        {/* Ambient soft emerald glow behind orbit */}
+        {/* Ambient soft emerald glow behind constellation */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[320px] w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/12 blur-3xl lg:left-[66%] lg:h-[480px] lg:w-[480px]"
+          className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400/12 blur-3xl lg:left-[68%] lg:h-[500px] lg:w-[500px]"
         />
 
-        <main className="relative z-10 grid min-h-0 flex-1 grid-cols-1 items-center lg:grid-cols-12 lg:gap-8">
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-12 lg:items-center lg:gap-8">
           {/* DESKTOP START COLUMN: Headline, Search, Quick Filters & Primary CTA */}
           <section
             data-testid="hub-desktop-hero-copy"
@@ -704,35 +795,47 @@ export function RadialDepartmentHub({
             </button>
           </section>
 
-          {/* DUAL-RING 12-DEPARTMENT CIRCULAR ORBITAL STAGE */}
-          <div className="col-span-1 flex h-full min-h-0 items-center justify-center lg:col-span-7">
+          {/* FULL-VIEWPORT ORGANIC 12-DEPARTMENT FLOATING BUBBLE CONSTELLATION */}
+          <div className="flex min-h-0 flex-1 items-stretch justify-center lg:col-span-7 lg:items-center">
             <div
               dir="ltr"
               data-testid="radial-orbit-stage"
-              className="dual-orbit-stage relative mx-auto flex h-[392px] w-[374px] items-center justify-center sm:h-[490px] sm:w-[490px] lg:h-[552px] lg:w-[552px] xl:h-[584px] xl:w-[584px]"
+              className="relative mx-auto my-1 w-full max-w-[440px] flex-1 lg:h-[600px] lg:max-w-[540px] lg:flex-none xl:h-[640px] xl:max-w-[580px]"
             >
-              {/* Concentric Mint Orbit Guide Rings */}
-              <div
+              {/* Soft Emerald Radar Pulse Ripples Behind Compact Center Logo */}
+              <span
                 aria-hidden="true"
-                className="pointer-events-none absolute h-[184px] w-[184px] rounded-full border border-emerald-200/60 sm:h-[236px] sm:w-[236px] lg:h-[268px] lg:w-[268px] xl:h-[288px] xl:w-[288px]"
+                style={{
+                  top: `${CENTER_LOGO_TOP_PCT}%`,
+                  left: `${CENTER_LOGO_LEFT_PCT}%`,
+                }}
+                className="animate-center-pulse-ring pointer-events-none absolute z-0 h-[66px] w-[66px] rounded-full border-2 border-emerald-400/70 bg-emerald-400/20 sm:h-[76px] sm:w-[76px]"
               />
-              <div
+              <span
                 aria-hidden="true"
-                className="pointer-events-none absolute h-[310px] w-[310px] rounded-full border border-dashed border-emerald-200/70 sm:h-[396px] sm:w-[396px] lg:h-[448px] lg:w-[448px] xl:h-[476px] xl:w-[476px]"
+                style={{
+                  top: `${CENTER_LOGO_TOP_PCT}%`,
+                  left: `${CENTER_LOGO_LEFT_PCT}%`,
+                  animationDelay: '1.6s',
+                }}
+                className="animate-center-pulse-ring pointer-events-none absolute z-0 h-[66px] w-[66px] rounded-full border border-emerald-300/80 bg-emerald-300/15 sm:h-[76px] sm:w-[76px]"
               />
 
-              {/* CENTER GLOWING EMERALD SUPPERMART MEDALLION (10-tap secret login preserved) */}
+              {/* CENTER SUPPERMART LOGO — Intentionally Compact (66px mobile / 76px sm) so ALL 12 Bubbles are BIGGER */}
               <button
                 type="button"
                 data-testid="hub-center-logo"
                 aria-label={APP_CONFIG.brandName}
                 onClick={handleSecretLogoTap}
-                className="animate-hub-logo-spring relative z-10 flex h-[74px] w-[74px] cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#059669] shadow-[0_12px_32px_rgba(5,150,105,0.42)] ring-4 ring-white transition-transform duration-150 hover:scale-[1.05] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 sm:h-[96px] sm:w-[96px] lg:h-[112px] lg:w-[112px]"
+                style={{
+                  top: `${CENTER_LOGO_TOP_PCT}%`,
+                  left: `${CENTER_LOGO_LEFT_PCT}%`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute z-10 flex h-[66px] w-[66px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-[3px] border-white bg-[#059669] shadow-[0_10px_28px_rgba(5,150,105,0.40)] transition-all duration-300 hover:scale-105 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 sm:h-[76px] sm:w-[76px] ${
+                  exiting ? 'opacity-0 scale-75' : 'opacity-100'
+                }`}
               >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-emerald-300/40"
-                />
                 <img
                   src={logoIconUrl?.trim() || APP_CONFIG.logoUrl}
                   alt={APP_CONFIG.brandName}
@@ -740,139 +843,147 @@ export function RadialDepartmentHub({
                 />
               </button>
 
-              {/* ALL 12 DEPARTMENTS (6 Inner Flagship + 6 Outer Staggered) */}
-              {departments.map((dept) => {
+              {/* ALL 12 GREEN-RINGED FLOATING DEPARTMENT BUBBLES (Every single one bigger than center logo!) */}
+              {departments.map((dept, index) => {
+                const spec = getHubBubbleSpec(dept.id, index);
                 const isGrocery = dept.id === 'grocery';
-                const isInner = dept.orbitRing === 'inner';
                 const isSelected = selectedDeptId === dept.id;
+                const isOtherExiting = exiting && !isSelected;
                 const isMatched = matchingDeptIds.has(dept.id);
                 const label = getDepartmentLabel(dept, language);
                 const imgSrc =
                   !failedImages[dept.id] && dept.imageUrl
                     ? dept.imageUrl
                     : getDepartmentFallbackSvgDataUri(dept.id);
+                const circleSizeClasses = getBubbleSizeClasses(spec.tier);
+                const floatClass =
+                  spec.floatVariant === 'a'
+                    ? 'animate-gentle-float-a'
+                    : 'animate-gentle-float-b';
 
                 return (
                   <div
                     key={dept.id}
-                    className={`dual-orbit-node dual-orbit-node-${dept.orbitIndex} ${
+                    style={{
+                      top: `${spec.topPct}%`,
+                      left: `${spec.leftPct}%`,
+                      animationDelay: `${spec.popDelayMs}ms`,
+                    }}
+                    className={`animate-bubble-pop-in absolute ${
                       isSelected
-                        ? 'dual-orbit-node-selected z-40'
-                        : isInner
-                          ? 'z-20'
-                          : 'z-10'
+                        ? 'z-40'
+                        : isGrocery
+                          ? 'z-30'
+                          : spec.tier === 'inner'
+                            ? 'z-20'
+                            : 'z-10'
                     }`}
                   >
-                    <button
-                      type="button"
-                      data-testid={`hub-dept-${dept.id}`}
-                      data-dept-ring={dept.orbitRing}
-                      data-dept-active={dept.isActive ? 'true' : 'false'}
-                      onClick={() => triggerDepartmentLaunch(dept)}
-                      className={`group relative flex cursor-pointer flex-col items-center transition-opacity duration-200 focus-visible:outline-none ${
-                        isFiltered && !isMatched ? 'opacity-25 scale-90' : 'opacity-100'
-                      }`}
+                    <div
+                      style={{
+                        animationDuration: `${spec.floatDurationSec}s`,
+                        animationDelay: `${spec.floatDelaySec}s`,
+                      }}
+                      className={
+                        exiting
+                          ? ''
+                          : `${floatClass} hover:[animation-play-state:paused] focus-within:[animation-play-state:paused]`
+                      }
                     >
-                      {/* Top Emerald "Open" pill on Grocery */}
-                      {isGrocery && (
-                        <span
-                          dir="auto"
-                          data-testid="hub-grocery-open-badge"
-                          className="absolute -top-4 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#059669] px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-white shadow-sm ring-2 ring-white sm:-top-5 sm:px-2.5 sm:text-[10px]"
-                        >
-                          {t.hub.openBadge}
-                        </span>
-                      )}
-
-                      {/* Circle Container: Emerald green border on ALL 12 departments */}
-                      <div className="relative flex items-center justify-center">
-                        {dept.isActive && (
-                          <span
-                            aria-hidden="true"
-                            className={`pointer-events-none absolute -inset-1 rounded-full ${
-                              isGrocery
-                                ? 'animate-grocery-halo bg-emerald-400/35 blur-xs'
-                                : 'bg-emerald-400/15 blur-[2px]'
-                            }`}
-                          />
-                        )}
-
-                        <span
-                          style={{
-                            width: isInner
-                              ? 'clamp(62px, 16vw, 96px)'
-                              : 'clamp(54px, 13.5vw, 82px)',
-                            height: isInner
-                              ? 'clamp(62px, 16vw, 96px)'
-                              : 'clamp(54px, 13.5vw, 82px)',
-                          }}
-                          className={`relative flex items-center justify-center overflow-hidden rounded-full border-[2.5px] border-[#059669] bg-white shadow-md shadow-emerald-900/10 transition-all duration-200 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-emerald-600/25 group-active:scale-90 ${
-                            isSelected
-                              ? 'shadow-2xl ring-4 ring-emerald-400/60'
-                              : isGrocery
-                                ? 'ring-2 ring-emerald-400/50 shadow-emerald-600/25'
-                                : ''
-                          }`}
-                        >
-                          <img
-                            src={imgSrc}
-                            alt={label}
-                            loading="eager"
-                            decoding="async"
-                            onError={() =>
-                              setFailedImages((prev) => ({
-                                ...prev,
-                                [dept.id]: true,
-                              }))
-                            }
-                            className="h-[86%] w-[86%] rounded-full object-contain"
-                          />
-                        </span>
-
-                        {/* Compact corner "Soon" pill nestled on circle rim (never collides with adjacent labels) */}
-                        {!isGrocery && !dept.isActive && (
-                          <span
-                            dir="auto"
-                            data-testid={`hub-soon-badge-${dept.id}`}
-                            className="absolute -top-1 -right-1.5 z-30 whitespace-nowrap rounded-full bg-amber-400 px-1.5 py-0.5 text-[8px] font-extrabold leading-none tracking-tight text-slate-950 shadow-xs ring-1.5 ring-white sm:-top-1.5 sm:-right-2 sm:px-2 sm:text-[9px]"
-                          >
-                            {copy.soonBadge}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Bold dark legible label directly below each circle */}
-                      <span
-                        dir="auto"
-                        className={`mt-1 max-w-[96px] text-center font-display text-[11px] font-extrabold leading-tight line-clamp-1 sm:max-w-[126px] sm:text-sm ${
-                          isGrocery ? 'text-emerald-900' : 'text-slate-900'
+                      <button
+                        type="button"
+                        data-testid={`hub-dept-${dept.id}`}
+                        data-dept-tier={spec.tier}
+                        data-dept-active={dept.isActive ? 'true' : 'false'}
+                        onClick={() => triggerDepartmentLaunch(dept)}
+                        className={`group relative flex cursor-pointer flex-col items-center transition-all duration-300 ease-out focus-visible:outline-none ${
+                          isSelected
+                            ? 'scale-[1.28] z-30'
+                            : isOtherExiting
+                              ? 'pointer-events-none scale-75 opacity-0'
+                              : isFiltered && !isMatched
+                                ? 'scale-90 opacity-25'
+                                : 'opacity-100'
                         }`}
                       >
-                        {label}
-                      </span>
-                    </button>
+                        {/* Floating Emerald "Open" pill above Grocery Hero */}
+                        {isGrocery && (
+                          <span
+                            dir="auto"
+                            data-testid="hub-grocery-open-badge"
+                            className="absolute -top-3.5 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#059669] px-2.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white shadow-sm ring-2 ring-white sm:-top-4 sm:text-[10px]"
+                          >
+                            {t.hub.openBadge}
+                          </span>
+                        )}
+
+                        {/* Bubble Circle with Crisp Emerald Green Ring on ALL 12 Departments */}
+                        <div className="relative flex items-center justify-center">
+                          {dept.isActive && (
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -inset-1.5 rounded-full ${
+                                isGrocery
+                                  ? 'animate-grocery-halo bg-emerald-400/40 blur-sm'
+                                  : 'bg-emerald-400/18 blur-[3px]'
+                              }`}
+                            />
+                          )}
+
+                          <span
+                            data-testid={`hub-dept-circle-${dept.id}`}
+                            className={`relative flex items-center justify-center overflow-hidden rounded-full border-[2.5px] border-[#059669] bg-white shadow-lg shadow-emerald-900/10 transition-all duration-200 group-hover:scale-110 group-hover:shadow-emerald-600/25 group-active:scale-90 ${circleSizeClasses} ${
+                              isSelected
+                                ? 'shadow-2xl ring-4 ring-emerald-400/60'
+                                : isGrocery
+                                  ? 'ring-2 ring-emerald-400/55 shadow-emerald-600/25'
+                                  : ''
+                            }`}
+                          >
+                            <img
+                              src={imgSrc}
+                              alt={label}
+                              loading="eager"
+                              decoding="async"
+                              onError={() =>
+                                setFailedImages((prev) => ({
+                                  ...prev,
+                                  [dept.id]: true,
+                                }))
+                              }
+                              className="h-[88%] w-[88%] rounded-full object-contain"
+                            />
+                          </span>
+
+                          {/* Compact corner "Soon" pill nestled neatly on circle bottom-right rim */}
+                          {!isGrocery && !dept.isActive && (
+                            <span
+                              dir="auto"
+                              data-testid={`hub-soon-badge-${dept.id}`}
+                              className="absolute -bottom-1 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-400 px-1.5 py-0.5 text-[8px] font-extrabold leading-none tracking-tight text-slate-950 shadow-xs ring-1.5 ring-white sm:px-2 sm:text-[9px]"
+                            >
+                              {copy.soonBadge}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Crisp Dark Bold Label Directly Underneath */}
+                        <span
+                          dir="auto"
+                          className={`mt-1.5 max-w-[108px] rounded-full bg-white/80 px-1.5 py-0.5 text-center font-display text-[10.5px] font-extrabold leading-none backdrop-blur-[2px] whitespace-nowrap sm:max-w-[132px] sm:text-xs ${
+                            isGrocery ? 'text-emerald-900' : 'text-slate-900'
+                          }`}
+                        >
+                          {label}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
         </main>
-
-        {/* MOBILE BOTTOM PRIMARY CTA (Zero scroll, fits snugly at bottom) */}
-        <footer className="safe-area-bottom relative z-20 mx-auto w-full max-w-md shrink-0 px-2 pb-1 pt-1 lg:hidden">
-          <button
-            type="button"
-            data-testid="hub-enter-supermarket-btn"
-            onClick={handleLaunchGroceryDirect}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#059669] px-5 py-2.5 font-display text-sm font-extrabold text-white shadow-lg shadow-emerald-600/30 transition-transform duration-150 hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-          >
-            <span>{t.hub.enterSupermarket}</span>
-            <ArrowRight
-              className="h-4 w-4 shrink-0 rtl:rotate-180"
-              aria-hidden="true"
-            />
-          </button>
-        </footer>
       </div>
 
       {/* COMING SOON + 2,500 IQD CASH BANK NOTIFY MODAL */}
@@ -908,7 +1019,7 @@ export function RadialDepartmentHub({
                     : getDepartmentFallbackSvgDataUri(comingSoonDept.id)
                 }
                 alt={getDepartmentLabel(comingSoonDept, language)}
-                className="h-[86%] w-[86%] rounded-full object-contain"
+                className="h-[88%] w-[88%] rounded-full object-contain"
               />
             </div>
 
@@ -964,6 +1075,61 @@ export function RadialDepartmentHub({
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* iOS 2-STEP "ADD TO HOME SCREEN" VISUAL GUIDE MODAL */}
+      {iosGuideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="hub-ios-install-modal"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-4 backdrop-blur-xs sm:items-center"
+          onClick={() => setIosGuideOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-emerald-200 bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-extrabold text-slate-900">
+                {copy.iosModalTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIosGuideOpen(false)}
+                aria-label={copy.iosModalClose}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <Share className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-xs font-bold leading-snug text-slate-800">
+                  {copy.iosStep1}
+                </p>
+              </div>
+              <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#059669] text-white">
+                  <PlusSquare className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-xs font-bold leading-snug text-slate-800">
+                  {copy.iosStep2}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIosGuideOpen(false)}
+              className="mt-4 flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#059669] text-xs font-extrabold text-white shadow-md"
+            >
+              {copy.iosModalClose}
+            </button>
           </div>
         </div>
       )}

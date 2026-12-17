@@ -341,6 +341,169 @@ h1, h2, h3, .font-display {
   animation: dept-page-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* --- Fun CSS Animation Engine (GPU-accelerated transform & opacity only) --- */
+@keyframes bubblePopIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.animate-bubble-pop-in {
+  animation: bubblePopIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes gentleFloatA {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.2deg);
+  }
+}
+
+@keyframes gentleFloatB {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-1.2deg);
+  }
+}
+
+.animate-gentle-float-a {
+  animation-name: gentleFloatA;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.animate-gentle-float-b {
+  animation-name: gentleFloatB;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes centerPulseRing {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+
+.animate-center-pulse-ring {
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  animation: centerPulseRing 3.2s cubic-bezier(0.2, 0.7, 0.3, 1) infinite both;
+  will-change: transform, opacity;
+}
+
+@keyframes basketJiggle {
+  0% {
+    transform: scale(1, 1);
+  }
+  25% {
+    transform: scale(1.16, 0.88);
+  }
+  52% {
+    transform: scale(0.92, 1.1);
+  }
+  78% {
+    transform: scale(1.04, 0.96);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+.animate-basket-jiggle {
+  animation: basketJiggle 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+@keyframes navIconPop {
+  0% {
+    transform: scale(0.85) translateY(0px);
+  }
+  60% {
+    transform: scale(1.2) translateY(-3px);
+  }
+  100% {
+    transform: scale(1.08) translateY(-2px);
+  }
+}
+
+.animate-nav-icon-pop {
+  animation: navIconPop 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes centerLogoWiggle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  30% {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  65% {
+    transform: rotate(10deg) scale(1.08);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.animate-center-logo-wiggle {
+  animation: centerLogoWiggle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+@keyframes onboardingSlideNext {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes onboardingSlidePrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-onboarding-slide-next {
+  animation: onboardingSlideNext 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-onboarding-slide-prev {
+  animation: onboardingSlidePrev 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 /* Smooth motorcycle marker glide on live delivery tracker map */
 .suppermart-live-driver-map .leaflet-marker-icon {
   transition: transform 1.2s linear;
