@@ -407,87 +407,20 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.id == productId &&
-        (!('itemCode' in data) || (data.itemCode is string && data.itemCode.size() <= 32)) &&
-        (!('sku' in data) || (data.sku is string && data.sku.size() <= 32)) &&
         isValidId(data.categoryId) &&
-        (data.subcategoryId is string && data.subcategoryId.size() <= 64) &&
         data.nameKu is string && data.nameKu.size() >= 1 && data.nameKu.size() <= 120 &&
         data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
         data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
         data.size is string && data.size.size() >= 1 && data.size.size() <= 40 &&
         data.ourPrice is number && data.ourPrice > 0 && data.ourPrice <= 10000000 &&
         data.marketPrice is number && data.marketPrice >= 0 && data.marketPrice <= 10000000 &&
-        (!('marketPriceNote' in data) || (data.marketPriceNote is string && data.marketPriceNote.size() <= 200)) &&
-        (!('marketPriceUpdatedAt' in data) || (data.marketPriceUpdatedAt == null || (data.marketPriceUpdatedAt is string && data.marketPriceUpdatedAt.size() <= 40))) &&
         data.imageUrl is string && data.imageUrl.size() <= 90000 &&
         data.section in ['deals', 'popular', 'new', 'recommended'] &&
-        (!('inStock' in data) || data.inStock is bool) &&
-        (!('showInDeals' in data) || data.showInDeals is bool) &&
-        (!('showInPopular' in data) || data.showInPopular is bool) &&
-        (!('isNew' in data) || data.isNew is bool) &&
         data.isActive is bool &&
-        (!('departmentId' in data) || isValidDepartmentId(data.departmentId)) &&
-        (!('restaurantName' in data) || (data.restaurantName is string && data.restaurantName.size() <= 100)) &&
-        (!('prepTime' in data) || (data.prepTime is string && data.prepTime.size() <= 30)) &&
-        (!('descriptionKu' in data) || (data.descriptionKu is string && data.descriptionKu.size() <= 300)) &&
-        (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 300)) &&
-        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 300)) &&
-        (!('addons' in data) || (
-          data.addons is list &&
-          data.addons.size() <= 12 &&
-          (data.addons.size() == 0 || data.addons[0] is map)
-        )) &&
-        (!('brand' in data) || (data.brand is string && data.brand.size() <= 80)) &&
-        (!('warranty' in data) || (data.warranty is string && data.warranty.size() <= 80)) &&
-        (!('sizes' in data) || (
-          data.sizes is list &&
-          data.sizes.size() <= 12 &&
-          (data.sizes.size() == 0 || (data.sizes[0] is string && data.sizes[0].size() <= 24))
-        )) &&
-        (!('colors' in data) || (
-          data.colors is list &&
-          data.colors.size() <= 12 &&
-          (data.colors.size() == 0 || (data.colors[0] is string && data.colors[0].size() <= 32))
-        )) &&
-        (!('variants' in data) || (
-          data.variants is list &&
-          data.variants.size() <= 12 &&
-          (data.variants.size() == 0 || (data.variants[0] is string && data.variants[0].size() <= 64))
-        )) &&
-        (!('material' in data) || (data.material is string && data.material.size() <= 100)) &&
-        (!('dimensions' in data) || (data.dimensions is string && data.dimensions.size() <= 80)) &&
-        (!('isFragile' in data) || data.isFragile is bool) &&
-        (!('colorSwatches' in data) || (
-          data.colorSwatches is list &&
-          data.colorSwatches.size() <= 8 &&
-          (data.colorSwatches.size() == 0 || (data.colorSwatches[0] is string && data.colorSwatches[0].size() <= 40))
-        )) &&
-        (!('stock' in data) || (data.stock is number && data.stock >= 0 && data.stock <= 100000)) &&
-        (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 10000000)) &&
-        (!('referencePrice' in data) || (data.referencePrice is number && data.referencePrice >= 0 && data.referencePrice <= 10000000)) &&
-        (!('otherShopPrice' in data) || (data.otherShopPrice is number && data.otherShopPrice >= 0 && data.otherShopPrice <= 10000000)) &&
-        (!('verifiedAt' in data) || (data.verifiedAt == null || (data.verifiedAt is string && data.verifiedAt.size() <= 40))) &&
-        (!('cashbackBoostIqd' in data) || (data.cashbackBoostIqd is number && data.cashbackBoostIqd >= 0 && data.cashbackBoostIqd <= 50000)) &&
-        (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 40)) &&
-        (!('zoneId' in data) || (data.zoneId is string && data.zoneId.size() <= 40)) &&
         (!('ownerType' in data) || data.ownerType in ['suppermart', 'fba_merchant', 'investor_lot']) &&
-        (!('partnerId' in data) || data.partnerId == null || (data.partnerId is string && data.partnerId.size() <= 64)) &&
-        (!('isPerishable' in data) || data.isPerishable is bool) &&
-        (!('isPerishable' in data) || data.isPerishable != true || !('ownerType' in data) || data.ownerType == 'suppermart') &&
-        (!('shelfSlot' in data) || (data.shelfSlot is string && data.shelfSlot.size() <= 32)) &&
+        (!('isPerishable' in data) || data.isPerishable != true || data.get('ownerType', 'suppermart') == 'suppermart') &&
+        (!('stock' in data) || (data.stock is number && data.stock >= 0 && data.stock <= 100000)) &&
         (!('qtyOnShelf' in data) || (data.qtyOnShelf is number && data.qtyOnShelf >= 0 && data.qtyOnShelf <= 100000)) &&
-        (!('qtyInitial' in data) || (data.qtyInitial is number && data.qtyInitial >= 0 && data.qtyInitial <= 100000)) &&
-        (!('wholesaleCost' in data) || (data.wholesaleCost is number && data.wholesaleCost >= 0 && data.wholesaleCost <= 10000000)) &&
-        (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000)) &&
-        (!('shelfRentMonthlyUsd' in data) || (data.shelfRentMonthlyUsd is number && data.shelfRentMonthlyUsd >= 0 && data.shelfRentMonthlyUsd <= 10000)) &&
-        (!('commissionPct' in data) || (data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 100)) &&
-        (!('profitSharePct' in data) || (data.profitSharePct is number && data.profitSharePct >= 0 && data.profitSharePct <= 100)) &&
-        (!('receivedDate' in data) || data.receivedDate == null || (data.receivedDate is string && data.receivedDate.size() <= 40)) &&
-        (!('expiryDate' in data) || data.expiryDate == null || (data.expiryDate is string && data.expiryDate.size() <= 40)) &&
-        (!('bnplEligible' in data) || data.bnplEligible is bool) &&
-        (!('highMargin' in data) || data.highMargin is bool) &&
-        (!('vipWholesaleBundle' in data) || data.vipWholesaleBundle is bool) &&
-        (!('isDaily250Deal' in data) || data.isDaily250Deal is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -620,75 +553,22 @@ service cloud.firestore {
 
     function isValidOrderItem(item) {
       return item is map &&
-        item.keys().hasOnly([
-          'productId', 'itemCode', 'sku', 'imageUrl', 'nameKu', 'nameAr', 'nameEn', 'size', 'quantity', 'ourPrice', 'marketPrice', 'lineTotal',
-          'restaurantName', 'brand', 'warranty', 'selectedSize', 'selectedColor',
-          'selectedVariant', 'selectedOptionLabel', 'selectedAddons', 'kitchenNote', 'isFragile'
-        ]) &&
         item.productId is string && item.productId.size() <= 128 &&
-        (!('itemCode' in item) || item.itemCode == null || (item.itemCode is string && item.itemCode.size() <= 64)) &&
-        (!('sku' in item) || item.sku == null || (item.sku is string && item.sku.size() <= 64)) &&
-        (!('imageUrl' in item) || item.imageUrl == null || (item.imageUrl is string && item.imageUrl.size() <= 90000)) &&
-        (!('nameKu' in item) || (item.nameKu is string && item.nameKu.size() <= 200)) &&
-        (!('nameAr' in item) || (item.nameAr is string && item.nameAr.size() <= 200)) &&
-        (!('nameEn' in item) || (item.nameEn is string && item.nameEn.size() <= 200)) &&
-        (!('size' in item) || item.size == null || (item.size is string && item.size.size() <= 64)) &&
         item.quantity is number && item.quantity >= 1 && item.quantity <= 50 &&
         item.ourPrice is number && item.ourPrice >= 0 &&
-        (!('marketPrice' in item) || (item.marketPrice is number && item.marketPrice >= 0)) &&
         item.lineTotal is number && item.lineTotal >= 0 &&
-        (!('kitchenNote' in item) || item.kitchenNote == null || (item.kitchenNote is string && item.kitchenNote.size() <= 300)) &&
-        (!('isFragile' in item) || item.isFragile == null || item.isFragile is bool) &&
-        (!('selectedAddons' in item) || item.selectedAddons == null || (item.selectedAddons is list && item.selectedAddons.size() <= 20));
-    }
-
-    function isValidOrderFlexFields(data) {
-      return (!('paymentMethod' in data) || data.paymentMethod in ['cod', 'flex_70_30']) &&
-        (!('flexEligibleSubtotalIqd' in data) || (data.flexEligibleSubtotalIqd is number && data.flexEligibleSubtotalIqd >= 0 && data.flexEligibleSubtotalIqd <= 50000000)) &&
-        (!('flexExcludedSubtotalIqd' in data) || (data.flexExcludedSubtotalIqd is number && data.flexExcludedSubtotalIqd >= 0 && data.flexExcludedSubtotalIqd <= 50000000)) &&
-        (!('flexUpfront70Iqd' in data) || (data.flexUpfront70Iqd is number && data.flexUpfront70Iqd >= 0 && data.flexUpfront70Iqd <= 50000000)) &&
-        (!('flexDeferred30Iqd' in data) || (data.flexDeferred30Iqd is number && data.flexDeferred30Iqd >= 0 && data.flexDeferred30Iqd <= 5000000)) &&
-        (!('flexSettlePreviousAmountIqd' in data) || (data.flexSettlePreviousAmountIqd is number && data.flexSettlePreviousAmountIqd >= 0 && data.flexSettlePreviousAmountIqd <= 5000000)) &&
-        (!('flexCollectNowIqd' in data) || (data.flexCollectNowIqd is number && data.flexCollectNowIqd >= 0 && data.flexCollectNowIqd <= 55000000)) &&
-        (!('flexLedgerSynced' in data) || data.flexLedgerSynced == null || data.flexLedgerSynced is bool) &&
-        (!('flexUpfrontCollectedIqd' in data) || data.flexUpfrontCollectedIqd == null || (data.flexUpfrontCollectedIqd is number && data.flexUpfrontCollectedIqd >= 0 && data.flexUpfrontCollectedIqd <= 55000000));
-    }
-
-    function isValidOrderClubFields(data) {
-      return (!('membershipTierAtOrder' in data) || data.membershipTierAtOrder == null || data.membershipTierAtOrder in ['silver', 'gold', 'platinum']) &&
-        (!('membershipFeeUpgradeTier' in data) || data.membershipFeeUpgradeTier == null || data.membershipFeeUpgradeTier in ['gold', 'platinum']) &&
-        (!('membershipFeeIqd' in data) || (data.membershipFeeIqd is number && data.membershipFeeIqd >= 0 && data.membershipFeeIqd <= 250000)) &&
-        (!('clubDiscountIqd' in data) || (data.clubDiscountIqd is number && data.clubDiscountIqd >= 0 && data.clubDiscountIqd <= 5000000)) &&
-        (!('clubDeliveryFeeSavedIqd' in data) || (data.clubDeliveryFeeSavedIqd is number && data.clubDeliveryFeeSavedIqd >= 0 && data.clubDeliveryFeeSavedIqd <= 50000)) &&
-        (!('clubTotalSavingsIqd' in data) || (data.clubTotalSavingsIqd is number && data.clubTotalSavingsIqd >= 0 && data.clubTotalSavingsIqd <= 5000000)) &&
-        (!('warehousePriorityPick' in data) || data.warehousePriorityPick == null || data.warehousePriorityPick is bool) &&
-        (!('warehouseMysteryGift' in data) || data.warehouseMysteryGift == null || data.warehouseMysteryGift is bool) &&
-        (!('salaryWeekBonusEligible' in data) || data.salaryWeekBonusEligible == null || data.salaryWeekBonusEligible is bool) &&
-        (!('clubRewardsSettled' in data) || data.clubRewardsSettled == null || data.clubRewardsSettled is bool);
-    }
-
-    function isValidOrderViralFields(data) {
-      return (!('promoCode' in data) || data.promoCode == null || (data.promoCode is string && data.promoCode.size() <= 32)) &&
-        (!('promoCodeType' in data) || data.promoCodeType == null || data.promoCodeType in ['referral', 'campaign']) &&
-        (!('promoDiscountIqd' in data) || (data.promoDiscountIqd is number && data.promoDiscountIqd >= 0 && data.promoDiscountIqd <= 5000000)) &&
-        (!('referrerUid' in data) || data.referrerUid == null || (data.referrerUid is string && data.referrerUid.size() <= 128)) &&
-        (!('referralRewardSettled' in data) || data.referralRewardSettled == null || data.referralRewardSettled is bool) &&
-        (!('hasDaily250Deal' in data) || data.hasDaily250Deal == null || data.hasDaily250Deal is bool) &&
-        (!('daily250DealProductId' in data) || data.daily250DealProductId == null || (data.daily250DealProductId is string && data.daily250DealProductId.size() <= 80));
+        (!('imageUrl' in item) || item.imageUrl == null || (item.imageUrl is string && item.imageUrl.size() <= 90000));
     }
 
     function isValidOrderCreate(data) {
       let walletUsed = data.get('walletUsed', 0);
       let cashbackEarned = data.get('cashbackEarned', 0);
       let codTotal = data.get('codTotal', 0);
-      let grossMarginIqd = data.get('grossMarginIqd', 0);
-      let oneSignalSub = data.get('oneSignalSubscriptionId', null);
       return data.keys().hasOnly([
           'orderNumber', 'orderCode', 'userId', 'customerName', 'phoneDisplay', 'phoneNormalized',
           'addressText', 'buildingNotes', 'gps', 'location', 'googleMapsUrl', 'items',
           'subtotal', 'totalSavings', 'deliveryFee', 'grandTotal', 'status',
-          'departmentId', 'customerLanguage', 'customerFcmToken', 'customerPushToken',
-          'pushSubscription', 'pushEnabled', 'oneSignalSubscriptionId',
+          'departmentId', 'customerLanguage',
           'cityId', 'zoneId', 'deliverySlot', 'landmarkNote', 'whatsappOptIn',
           'walletUsed', 'cashbackEarned', 'codTotal', 'grossMarginIqd',
           'cashbackCredited', 'walletRefunded', 'customerStatsSynced',
@@ -704,105 +584,39 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
-        (!('orderCode' in data) || data.orderCode is string) &&
-        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
-        data.phoneDisplay is string && data.phoneDisplay.size() >= 9 && data.phoneDisplay.size() <= 24 &&
         isValidIraqiPhone(data.phoneNormalized) &&
-        data.addressText is string && data.addressText.size() <= 240 &&
-        data.buildingNotes is string && data.buildingNotes.size() <= 200 &&
         isValidGps(data.gps) &&
-        (!('location' in data) || isValidGps(data.location)) &&
-        data.googleMapsUrl is string && data.googleMapsUrl.size() <= 240 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
         isValidOrderItem(data.items[0]) &&
         data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000000 &&
-        data.totalSavings is number && data.totalSavings >= 0 && data.totalSavings <= 50000000 &&
         data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 500000 &&
         data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= data.subtotal + data.deliveryFee + data.get('membershipFeeIqd', 0) + 250 &&
         data.status in ['New', 'Pending'] &&
-        isValidOrderDepartmentId(data.get('departmentId', 'grocery')) &&
-        data.get('customerLanguage', 'ku') in ['ku', 'ar', 'en'] &&
-        (!('customerFcmToken' in data) || data.customerFcmToken is string) &&
-        (!('customerPushToken' in data) || data.customerPushToken is string) &&
-        (!('pushSubscription' in data) || isValidPushSubscription(data.pushSubscription)) &&
-        data.get('pushEnabled', false) is bool &&
-        (oneSignalSub == null || oneSignalSub is string) &&
-        data.get('cityId', '') is string &&
-        data.get('zoneId', '') is string &&
-        data.get('deliverySlot', '') is string &&
-        data.get('landmarkNote', '') is string &&
-        data.get('whatsappOptIn', false) is bool &&
         walletUsed is number && walletUsed >= 0 && walletUsed <= data.grandTotal &&
         cashbackEarned is number && cashbackEarned >= 0 && cashbackEarned <= 100000 &&
         codTotal is number && codTotal >= 0 && codTotal <= data.grandTotal &&
-        grossMarginIqd is number && grossMarginIqd >= 0 && grossMarginIqd <= 50000000 &&
+        data.get('paymentMethod', 'cod') in ['cod', 'flex_70_30'] &&
+        data.get('flexDeferred30Iqd', 0) <= 5000000 &&
+        data.get('membershipFeeIqd', 0) <= 250000 &&
+        data.get('clubDiscountIqd', 0) <= 5000000 &&
+        data.get('promoDiscountIqd', 0) <= 5000000 &&
         data.get('cashbackCredited', false) == false &&
         data.get('walletRefunded', false) == false &&
         data.get('customerStatsSynced', false) == false &&
         data.get('flexLedgerSynced', false) == false &&
         data.get('clubRewardsSettled', false) == false &&
-        data.get('referralRewardSettled', false) == false &&
-        isValidOrderFlexFields(data) &&
-        isValidOrderClubFields(data) &&
-        isValidOrderViralFields(data);
-    }
-
-    function isValidOrderPackingTelemetry(data) {
-      return (!('packingStartedAt' in data) || data.packingStartedAt == null || data.packingStartedAt is timestamp) &&
-        (!('packingCompletedAt' in data) || data.packingCompletedAt == null || data.packingCompletedAt is timestamp) &&
-        (!('packingDurationSeconds' in data) || data.packingDurationSeconds == null || (data.packingDurationSeconds is number && data.packingDurationSeconds >= 0 && data.packingDurationSeconds <= 604800)) &&
-        (!('packingDurationMinutes' in data) || data.packingDurationMinutes == null || (data.packingDurationMinutes is number && data.packingDurationMinutes >= 0 && data.packingDurationMinutes <= 10080)) &&
-        (!('packedById' in data) || data.packedById == null || (data.packedById is string && data.packedById.size() <= 80)) &&
-        (!('packedByName' in data) || data.packedByName == null || (data.packedByName is string && data.packedByName.size() <= 100)) &&
-        (!('collectedProductIds' in data) || data.collectedProductIds == null || (data.collectedProductIds is list && data.collectedProductIds.size() <= 120));
+        data.get('referralRewardSettled', false) == false;
     }
 
     function isValidOrder(data) {
-      let oneSignalSub = data.get('oneSignalSubscriptionId', null);
       return data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40 &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
         data.status in ['Pending', 'New', 'Called', 'Confirmed', 'Packing', 'Ready for Pickup', 'Bought', 'Accepted', 'On the Way', 'Delivered', 'Cancelled', 'Fake'] &&
-        (!('customerPushToken' in data) || data.customerPushToken == null || (data.customerPushToken is string && data.customerPushToken.size() <= 512)) &&
-        (!('pushSubscription' in data) || isValidPushSubscription(data.pushSubscription)) &&
-        (!('pushEnabled' in data) || data.pushEnabled == null || data.pushEnabled is bool) &&
-        (oneSignalSub == null || (oneSignalSub is string && oneSignalSub.size() <= 160)) &&
-        (!('cashbackCredited' in data) || data.cashbackCredited == null || data.cashbackCredited is bool) &&
-        (!('walletRefunded' in data) || data.walletRefunded == null || data.walletRefunded is bool) &&
-        (!('customerStatsSynced' in data) || data.customerStatsSynced == null || data.customerStatsSynced is bool) &&
-        (!('partnerInventorySynced' in data) || data.partnerInventorySynced == null || data.partnerInventorySynced is bool) &&
-        (!('partnerInventoryRestored' in data) || data.partnerInventoryRestored == null || data.partnerInventoryRestored is bool) &&
-        isValidOrderFlexFields(data) &&
-        isValidOrderClubFields(data) &&
-        isValidOrderViralFields(data) &&
-        isValidOrderPackingTelemetry(data) &&
-        isValidOrderDriverTelemetry(data) &&
+        (!('driverLocation' in data) || isValidDriverLocation(data.driverLocation)) &&
         (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp) &&
         data.updatedAt is timestamp;
-    }
-
-    function isValidOrderDriverTelemetry(data) {
-      return (!('driverName' in data) || data.driverName == null || (data.driverName is string && data.driverName.size() <= 100)) &&
-        (!('driverPhone' in data) || data.driverPhone == null || (data.driverPhone is string && data.driverPhone.size() <= 32)) &&
-        (!('assignedDriverId' in data) || data.assignedDriverId == null || (data.assignedDriverId is string && data.assignedDriverId.size() <= 128)) &&
-        (!('orderCode' in data) || data.orderCode == null || (data.orderCode is string && data.orderCode.size() <= 40)) &&
-        (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
-        (!('pickedUpAt' in data) || data.pickedUpAt == null || data.pickedUpAt is timestamp) &&
-        (!('deliveredAt' in data) || data.deliveredAt == null || data.deliveredAt is timestamp) &&
-        (!('actualDurationMinutes' in data) || data.actualDurationMinutes == null || data.actualDurationMinutes is number) &&
-        (!('targetDurationMinutes' in data) || data.targetDurationMinutes == null || data.targetDurationMinutes is number) &&
-        (!('timeVarianceMinutes' in data) || data.timeVarianceMinutes == null || data.timeVarianceMinutes is number) &&
-        (!('earlyMinutes' in data) || data.earlyMinutes == null || data.earlyMinutes is number) &&
-        (!('delayMinutes' in data) || data.delayMinutes == null || data.delayMinutes is number) &&
-        (!('timingStatus' in data) || data.timingStatus == null || data.timingStatus in ['Early / On-Time', 'Delayed']) &&
-        (!('distanceKm' in data) || data.distanceKm == null || data.distanceKm is number) &&
-        (!('feePerOrderIqd' in data) || data.feePerOrderIqd == null || data.feePerOrderIqd is number) &&
-        (!('estimatedDeliveryMinutes' in data) || data.estimatedDeliveryMinutes == null || data.estimatedDeliveryMinutes is number) &&
-        (!('estimatedArrivalAt' in data) || data.estimatedArrivalAt == null || data.estimatedArrivalAt is number) &&
-        (!('liveDistanceKm' in data) || data.liveDistanceKm == null || (data.liveDistanceKm is number && data.liveDistanceKm >= 0 && data.liveDistanceKm <= 500)) &&
-        (!('liveEtaMinutes' in data) || data.liveEtaMinutes == null || (data.liveEtaMinutes is number && data.liveEtaMinutes >= 1 && data.liveEtaMinutes <= 300)) &&
-        (!('driverLocation' in data) || isValidDriverLocation(data.driverLocation));
     }
 
     function isValidOrderAdminNote(data) {
