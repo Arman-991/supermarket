@@ -24,6 +24,8 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  CreditCard,
+  Crown,
   ExternalLink,
   FileSpreadsheet,
   KeyRound,
@@ -1061,6 +1063,14 @@ export default function DriverApp() {
                 typeof d.promoDiscountIqd === 'number' ? d.promoDiscountIqd : undefined,
               referrerUid: typeof d.referrerUid === 'string' ? d.referrerUid : undefined,
               referralRewardSettled: d.referralRewardSettled === true ? true : undefined,
+              containsMembershipCard: d.containsMembershipCard === true ? true : undefined,
+              membershipPlanId:
+                typeof d.membershipPlanId === 'string' ? d.membershipPlanId : undefined,
+              isVipOrder: d.isVipOrder === true ? true : undefined,
+              membershipCode:
+                typeof d.membershipCode === 'string' ? d.membershipCode : undefined,
+              vipDiscountAmount:
+                typeof d.vipDiscountAmount === 'number' ? d.vipDiscountAmount : undefined,
               status: (d.status as OrderStatus) || 'New',
               customerLanguage:
                 d.customerLanguage === 'ku' ||
@@ -2197,6 +2207,16 @@ export default function DriverApp() {
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <span>{formatDisplayOrderCode(ord)}</span>
+                        {ord.isVipOrder && (
+                          <span className="rounded-md bg-amber-300 px-1.5 py-0.5 font-sans text-[10px] font-black text-slate-950">
+                            VIP
+                          </span>
+                        )}
+                        {ord.containsMembershipCard && (
+                          <span className="rounded-md bg-emerald-700 px-1.5 py-0.5 font-sans text-[10px] font-black text-amber-200">
+                            VIP CARD
+                          </span>
+                        )}
                         {(ord.paymentMethod === 'flex_70_30' ||
                           (ord.flexDeferred30Iqd ?? 0) > 0) && (
                           <span className="rounded-md bg-amber-500 px-1.5 py-0.5 font-sans text-[10px] font-black text-white">
@@ -2323,6 +2343,30 @@ export default function DriverApp() {
                           {displayCode}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
+                          {order.isVipOrder && (
+                            <span
+                              data-testid="driver-vip-member-badge"
+                              className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 to-yellow-400 px-3 py-1 text-xs font-black text-slate-950 shadow-2xs"
+                            >
+                              <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>VIP MEMBER</span>
+                            </span>
+                          )}
+                          {order.containsMembershipCard && (
+                            <span
+                              data-testid="driver-physical-vip-card-badge"
+                              className="inline-flex items-center gap-1 rounded-xl border border-amber-300/70 bg-emerald-950 px-3 py-1 text-xs font-black text-amber-300 shadow-2xs"
+                            >
+                              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                {language === 'ku'
+                                  ? 'کارتی فیزیکی VIP بگەیەنە'
+                                  : language === 'ar'
+                                    ? 'تسليم بطاقة VIP الفعلية'
+                                    : 'DELIVER PHYSICAL VIP CARD'}
+                              </span>
+                            </span>
+                          )}
                           {isFlexOrder && (
                             <span
                               data-testid="driver-flex-header-badge"

@@ -5,6 +5,7 @@ import {
   getDocFromServer,
   getFirestore,
 } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
@@ -17,6 +18,17 @@ export const app =
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+let cachedStorage: FirebaseStorage | null = null;
+export function getFirebaseStorage(): FirebaseStorage | null {
+  if (cachedStorage) return cachedStorage;
+  try {
+    cachedStorage = getStorage(app);
+    return cachedStorage;
+  } catch {
+    return null;
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
+import {
+  readCachedAppSplashConfig,
+  subscribeAppSplashConfig,
+} from '../services/storeConfigService';
 import type { Language } from '../types/grocery';
 import {
   SPLASH_DURATION_BUFFER_MS,
@@ -9,29 +13,17 @@ import {
   shouldStartupGuardAdvance,
 } from '../utils/splashPlaybackLogic';
 import {
+  DEFAULT_SPLASH_VIDEO_PATH,
+  resolveSplashPlaybackUrl,
+} from '../utils/storeConfigEngine';
+import {
   DEFAULT_THEME_COLOR,
   syncDocumentThemeColor,
 } from '../utils/themeColor';
 
 const LANGUAGE_STORAGE_KEY = 'suppermart_lang_v2';
 const LEGACY_LANGUAGE_STORAGE_KEY = 'bazar_fresh_lang_v2';
-const BRANDING_CACHE_KEY = 'suppermart_branding_v1';
 const SPLASH_THEME_COLOR = '#0B8B4E';
-
-function readCachedSplashVideoUrl(): string {
-  if (typeof window === 'undefined') return APP_CONFIG.splashVideoUrl;
-  try {
-    const raw = window.localStorage.getItem(BRANDING_CACHE_KEY);
-    if (!raw) return APP_CONFIG.splashVideoUrl;
-    const parsed = JSON.parse(raw) as { splashVideoUrl?: string };
-    if (typeof parsed.splashVideoUrl === 'string' && parsed.splashVideoUrl.trim()) {
-      return parsed.splashVideoUrl.trim();
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return APP_CONFIG.splashVideoUrl;
-}
 
 function readInitialLanguage(): Language {
   if (typeof window === 'undefined') return 'ku';
@@ -59,6 +51,10 @@ export function shouldShowSplashOnLaunch(): boolean {
   if (params.get('splash') === '0' || params.get('autostart') === '1') {
     return false;
   }
+  const cached = readCachedAppSplashConfig();
+  if (!cached.splashEnabled) {
+    return false;
+  }
   return true;
 }
 
@@ -71,18 +67,30 @@ export function VideoSplashScreen({
   onFinish,
   splashVideoUrl: splashVideoUrlProp,
 }: VideoSplashScreenProps) {
+  const initialConfig = readCachedAppSplashConfig();
   const [fadingOut, setFadingOut] = useState(false);
-  const [resolvedVideoUrl] = useState<string>(
-    () => splashVideoUrlProp?.trim() || readCachedSplashVideoUrl() || '/splash.mp4'
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(() => {
+    if (splashVideoUrlProp?.trim()) {
+      return resolveSplashPlaybackUrl({
+        splashVideoUrl: splashVideoUrlProp.trim(),
+        splashVideoVersion: initialConfig.splashVideoVersion,
+      });
+    }
+    return resolveSplashPlaybackUrl(initialConfig);
+  });
+  const [maxDurationSec, setMaxDurationSec] = useState<number>(
+    initialConfig.splashMaxDurationSec
   );
   const [language] = useState<Language>(readInitialLanguage);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const onFinishRef = useRef(onFinish);
   const finishedRef = useRef(false);
+  const fallbackAttemptedRef = useRef(false);
   const hasStartedPlayingRef = useRef(false);
   const startupTimerRef = useRef<number | null>(null);
   const durationGuardTimerRef = useRef<number | null>(null);
+  const maxDurationTimerRef = useRef<number | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
 
   onFinishRef.current = onFinish;
@@ -99,6 +107,10 @@ export function VideoSplashScreen({
       window.clearTimeout(durationGuardTimerRef.current);
       durationGuardTimerRef.current = null;
     }
+    if (maxDurationTimerRef.current !== null) {
+      window.clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
   }, []);
 
   const handleComplete = useCallback(() => {
@@ -111,6 +123,23 @@ export function VideoSplashScreen({
       onFinishRef.current();
     }, SPLASH_FADE_OUT_MS);
   }, [clearGuardTimers]);
+
+  // Listen to live settings/appConfig to refresh local cache and respect admin disable toggle
+  useEffect(() => {
+    const unsub = subscribeAppSplashConfig((liveConfig) => {
+      setMaxDurationSec(liveConfig.splashMaxDurationSec);
+      if (!liveConfig.splashEnabled && !finishedRef.current) {
+        handleComplete();
+        return;
+      }
+      // If playback hasn't started yet and owner changed the video URL, hot-swap source
+      if (!hasStartedPlayingRef.current && !splashVideoUrlProp) {
+        const nextUrl = resolveSplashPlaybackUrl(liveConfig);
+        setResolvedVideoUrl((prev) => (prev === nextUrl ? prev : nextUrl));
+      }
+    });
+    return () => unsub();
+  }, [handleComplete, splashVideoUrlProp]);
 
   const scheduleDynamicDurationGuard = useCallback(() => {
     if (finishedRef.current || !hasStartedPlayingRef.current) return;
@@ -146,15 +175,33 @@ export function VideoSplashScreen({
     scheduleDynamicDurationGuard();
   }, [scheduleDynamicDurationGuard]);
 
+  const handleVideoError = useCallback(() => {
+    // If a custom remote splash video fails to load, gracefully fall back once to bundled /splash.mp4
+    if (
+      !fallbackAttemptedRef.current &&
+      !resolvedVideoUrl.startsWith(DEFAULT_SPLASH_VIDEO_PATH)
+    ) {
+      fallbackAttemptedRef.current = true;
+      setResolvedVideoUrl(DEFAULT_SPLASH_VIDEO_PATH);
+      return;
+    }
+    handleComplete();
+  }, [handleComplete, resolvedVideoUrl]);
+
   useEffect(() => {
     syncDocumentThemeColor(SPLASH_THEME_COLOR);
 
-    // Startup guard: advance after 4s ONLY if playback never started (e.g. autoplay blocked or broken file)
+    // Startup guard: advance after 4s ONLY if playback never started
     startupTimerRef.current = window.setTimeout(() => {
       if (shouldStartupGuardAdvance(hasStartedPlayingRef.current)) {
         handleComplete();
       }
     }, SPLASH_STARTUP_GUARD_MS);
+
+    // Admin-configured max fallback duration guard
+    maxDurationTimerRef.current = window.setTimeout(() => {
+      handleComplete();
+    }, Math.max(4000, maxDurationSec * 1000));
 
     const videoEl = videoRef.current;
     if (videoEl) {
@@ -163,7 +210,7 @@ export function VideoSplashScreen({
       const playPromise = videoEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // Autoplay blocked (e.g. iOS Low Power Mode): 4s startup guard will advance smoothly
+          // Autoplay blocked (e.g. iOS Low Power Mode): startup guard will advance smoothly
         });
       }
     }
@@ -175,7 +222,7 @@ export function VideoSplashScreen({
         fadeTimerRef.current = null;
       }
     };
-  }, [clearGuardTimers, handleComplete]);
+  }, [clearGuardTimers, handleComplete, maxDurationSec, resolvedVideoUrl]);
 
   return (
     <div
@@ -199,7 +246,7 @@ export function VideoSplashScreen({
         onLoadedMetadata={scheduleDynamicDurationGuard}
         onDurationChange={scheduleDynamicDurationGuard}
         onEnded={handleComplete}
-        onError={handleComplete}
+        onError={handleVideoError}
         className="h-full w-full object-cover sm:max-w-[520px] sm:object-contain"
       />
 

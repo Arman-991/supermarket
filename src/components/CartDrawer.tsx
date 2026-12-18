@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 
 import { useCartContext } from '../context/CartContext';
+import { useStoreConfig } from '../context/StoreConfigContext';
 import type { OrderSubmitErrorCode } from '../hooks/useOrders';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -43,6 +44,7 @@ import type {
   RewardRulesConfig,
   StoreSettings,
   UserProfile,
+  VipMembershipProfile,
 } from '../types/grocery';
 import {
   lookupPromoCodeByCode,
@@ -65,6 +67,10 @@ import {
   calculateCartCashBankBreakdown,
   calculateCartTierProgress,
 } from '../utils/rewardEngine';
+import {
+  calculateVipCheckoutBenefits,
+  isPhysicalMembershipCardProduct,
+} from '../utils/storeConfigEngine';
 import {
   DAILY_250_MIN_NON_DEAL_IQD,
   REFERRAL_DISCOUNT_IQD,
@@ -109,6 +115,11 @@ export interface CheckoutSubmissionOptions {
   referrerUid: string | null;
   hasDaily250Deal: boolean;
   daily250DealProductId: string | null;
+  containsMembershipCard?: boolean;
+  membershipPlanId?: string;
+  isVipOrder?: boolean;
+  membershipCode?: string;
+  vipDiscountAmount?: number;
 }
 
 interface CartDrawerProps {
@@ -126,6 +137,8 @@ interface CartDrawerProps {
   capturedRefCode?: string | null;
   isFirstOrder?: boolean;
   profile: UserProfile | null;
+  activeVip?: VipMembershipProfile | null;
+  onOpenMembership?: () => void;
   isOnline: boolean;
   isSubmitting: boolean;
   submitErrorCode: OrderSubmitErrorCode | null;
@@ -439,6 +452,8 @@ export function CartDrawer({
   capturedRefCode = null,
   isFirstOrder = true,
   profile,
+  activeVip = null,
+  onOpenMembership,
   isOnline,
   isSubmitting,
   submitErrorCode,
@@ -451,6 +466,7 @@ export function CartDrawer({
   onViewOrders,
   onResetConfirmation,
 }: CartDrawerProps) {
+  const { storeConfig } = useStoreConfig();
   const {
     cartItems,
     lines,
@@ -636,11 +652,28 @@ export function CartDrawer({
   );
 
   // Soft Overdue Lock + SupperMart Club tier delivery rules
-  const effectiveDeliveryFeeIqd = clubConfig.enabled
+  const baseEffectiveDeliveryFeeIqd = clubConfig.enabled
     ? clubBreakdown.effectiveDeliveryFeeIqd
     : flexStatus.flexOverdue
       ? effectiveRules.defaultDeliveryFeeIqd
       : tierProgress.effectiveDeliveryFeeIqd;
+
+  const containsMembershipCard = useMemo(
+    () => lines.some((l) => isPhysicalMembershipCardProduct(l.product.id)),
+    [lines]
+  );
+
+  const merchandiseSubtotalForVip = useMemo(
+    () =>
+      lines.reduce(
+        (sum, l) =>
+          isPhysicalMembershipCardProduct(l.product.id) ? sum : sum + l.lineTotal,
+        0
+      ),
+    [lines]
+  );
+
+  const effectiveVipProfile = activeVip ?? profile?.vipMembership ?? null;
 
   const walletBalance = clubBreakdown.availableWalletIqd;
 
@@ -649,13 +682,13 @@ export function CartDrawer({
       calculateCartCashBankBreakdown({
         lines,
         subtotalIqd: summary.subtotal,
-        deliveryFeeIqd: effectiveDeliveryFeeIqd,
+        deliveryFeeIqd: baseEffectiveDeliveryFeeIqd,
         availableWalletIqd: walletBalance,
         useWallet: useWalletBalance,
         rules: effectiveRules,
       }),
     [
-      effectiveDeliveryFeeIqd,
+      baseEffectiveDeliveryFeeIqd,
       effectiveRules,
       lines,
       summary.subtotal,
@@ -663,6 +696,32 @@ export function CartDrawer({
       walletBalance,
     ]
   );
+
+  const baseEstimatedCashbackIqd = clubConfig.enabled
+    ? clubBreakdown.estimatedCashbackIqd
+    : cashBankBreakdown.totalCashbackEarnedIqd;
+
+  const vipBenefits = useMemo(
+    () =>
+      calculateVipCheckoutBenefits({
+        merchandiseSubtotalIqd: merchandiseSubtotalForVip,
+        baseDeliveryFeeIqd: baseEffectiveDeliveryFeeIqd,
+        baseCashbackIqd: baseEstimatedCashbackIqd,
+        vip: effectiveVipProfile,
+        planConfig: storeConfig.membership,
+      }),
+    [
+      baseEffectiveDeliveryFeeIqd,
+      baseEstimatedCashbackIqd,
+      effectiveVipProfile,
+      merchandiseSubtotalForVip,
+      storeConfig.membership,
+    ]
+  );
+
+  const effectiveDeliveryFeeIqd = vipBenefits.isVipActive
+    ? vipBenefits.effectiveDeliveryFeeIqd
+    : baseEffectiveDeliveryFeeIqd;
 
   const activeWalletAppliedIqd = clubConfig.enabled
     ? clubBreakdown.walletAppliedIqd
@@ -672,9 +731,9 @@ export function CartDrawer({
     ? clubBreakdown.maxRedeemableWalletIqd
     : cashBankBreakdown.maxWalletRedeemableIqd;
 
-  const activeEstimatedCashbackIqd = clubConfig.enabled
-    ? clubBreakdown.estimatedCashbackIqd
-    : cashBankBreakdown.totalCashbackEarnedIqd;
+  const activeEstimatedCashbackIqd = vipBenefits.isVipActive
+    ? vipBenefits.boostedCashbackIqd
+    : baseEstimatedCashbackIqd;
 
   const flexSplit = useMemo(
     () =>
@@ -720,13 +779,19 @@ export function CartDrawer({
     ]
   );
 
-  // Final payable rounded neatly to nearest 250 IQD (including Club discount, Promo/Referral discount, COD upgrade fee, FIFO wallet, & Flex split)
+  // Final payable rounded neatly to nearest 250 IQD (including Club discount, VIP Card discount/free delivery, Promo/Referral discount, COD upgrade fee, FIFO wallet, & Flex split)
   const prePromoCodPayableIqd = clubConfig.enabled
     ? clubBreakdown.finalPayableRounded250Iqd
     : roundNearest250Iqd(cashBankBreakdown.codToPayDriverIqd);
 
   const finalCodPayableIqd = roundNearest250Iqd(
-    Math.max(0, prePromoCodPayableIqd - activePromoDiscountIqd)
+    Math.max(
+      0,
+      prePromoCodPayableIqd -
+        vipBenefits.vipDiscountAmountIqd -
+        vipBenefits.vipDeliverySavedIqd -
+        activePromoDiscountIqd
+    )
   );
 
   const finalCollectNowIqd = roundNearest250Iqd(
@@ -807,12 +872,34 @@ export function CartDrawer({
       clubConfig,
       flexConfig,
     });
-    const liveDeliveryFee = clubConfig.enabled
+    const liveBaseDeliveryFee = clubConfig.enabled
       ? liveClub.effectiveDeliveryFeeIqd
-      : effectiveDeliveryFeeIqd;
+      : baseEffectiveDeliveryFeeIqd;
     const liveWalletUsed = clubConfig.enabled
       ? liveClub.walletAppliedIqd
       : cashBankBreakdown.walletAppliedIqd;
+
+    const liveContainsMembershipCard = liveLines.some((l) =>
+      isPhysicalMembershipCardProduct(l.product.id)
+    );
+    const liveMerchSubtotal = liveLines.reduce(
+      (sum, l) =>
+        isPhysicalMembershipCardProduct(l.product.id) ? sum : sum + l.lineTotal,
+      0
+    );
+    const liveBaseCashback = clubConfig.enabled
+      ? liveClub.estimatedCashbackIqd
+      : cashBankBreakdown.totalCashbackEarnedIqd;
+    const liveVip = calculateVipCheckoutBenefits({
+      merchandiseSubtotalIqd: liveMerchSubtotal,
+      baseDeliveryFeeIqd: liveBaseDeliveryFee,
+      baseCashbackIqd: liveBaseCashback,
+      vip: effectiveVipProfile,
+      planConfig: storeConfig.membership,
+    });
+    const liveDeliveryFee = liveVip.isVipActive
+      ? liveVip.effectiveDeliveryFeeIqd
+      : liveBaseDeliveryFee;
 
     const liveSplit = calculateFlexCheckoutSplit({
       lines: liveLines,
@@ -842,7 +929,11 @@ export function CartDrawer({
         0,
         (clubConfig.enabled
           ? liveClub.finalPayableRounded250Iqd
-          : roundNearest250Iqd(Math.max(0, liveSubtotal + liveDeliveryFee - liveWalletUsed))) -
+          : roundNearest250Iqd(
+              Math.max(0, liveSubtotal + liveBaseDeliveryFee - liveWalletUsed)
+            )) -
+          liveVip.vipDiscountAmountIqd -
+          liveVip.vipDeliverySavedIqd -
           livePromoDiscount
       )
     );
@@ -861,9 +952,9 @@ export function CartDrawer({
         whatsappOptIn,
         useWalletBalance,
         walletUsedIqd: liveWalletUsed,
-        cashbackEarnedIqd: clubConfig.enabled
-          ? liveClub.estimatedCashbackIqd
-          : cashBankBreakdown.totalCashbackEarnedIqd,
+        cashbackEarnedIqd: liveVip.isVipActive
+          ? liveVip.boostedCashbackIqd
+          : liveBaseCashback,
         effectiveDeliveryFeeIqd: liveDeliveryFee,
         grossMarginIqd: cashBankBreakdown.estimatedGrossMarginIqd,
         paymentMethod: liveSplit.paymentMethod,
@@ -880,7 +971,7 @@ export function CartDrawer({
         clubDeliveryFeeSavedIqd: liveClub.deliveryFeeSavedIqd,
         clubTotalSavingsIqd: liveClub.totalClubSavingsIqd,
         grandTotalOverride: liveGrandTotal,
-        warehousePriorityPick: liveClub.warehousePriorityPick,
+        warehousePriorityPick: liveClub.warehousePriorityPick || liveVip.isVipActive,
         warehouseMysteryGift: liveClub.warehouseMysteryGift,
         salaryWeekBonusEligible: liveClub.salaryWeekBonusEligible,
         promoCode: livePromoEval?.valid ? livePromoEval.code : null,
@@ -889,6 +980,16 @@ export function CartDrawer({
         referrerUid: livePromoEval?.valid ? livePromoEval.referrerUid : null,
         hasDaily250Deal: dailyDealEval.hasDealInCart,
         daily250DealProductId: dailyDealEval.primaryDealProductId,
+        containsMembershipCard: liveContainsMembershipCard,
+        membershipPlanId: liveContainsMembershipCard
+          ? storeConfig.membership.planId
+          : undefined,
+        isVipOrder: liveVip.isVipActive,
+        membershipCode:
+          liveVip.isVipActive && effectiveVipProfile?.code
+            ? effectiveVipProfile.code
+            : undefined,
+        vipDiscountAmount: liveVip.vipDiscountAmountIqd,
       },
       liveLines
     );
@@ -1232,6 +1333,68 @@ export function CartDrawer({
                     </button>
                   )}
                 </div>
+              )}
+
+              {/* Physical VIP Card Active Badge OR Non-VIP Savings Upsell */}
+              {vipBenefits.isVipActive ? (
+                <div
+                  data-testid="cart-vip-active-banner"
+                  className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 px-3.5 py-2.5 text-white shadow-sm"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-amber-200">
+                        {language === 'ku'
+                          ? 'کارتی VIP چالاکە ✓'
+                          : language === 'ar'
+                            ? 'عضوية VIP مفعّلة ✓'
+                            : 'VIP Member Active ✓'}
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-100 tabular-nums">
+                        {language === 'ku'
+                          ? `پاشەکەوتی VIP لەم سەبەتەیەدا: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`
+                          : language === 'ar'
+                            ? `وفّرت مع VIP في هذه السلة: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`
+                            : `VIP savings on this cart: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`}
+                      </p>
+                    </div>
+                  </div>
+                  {effectiveVipProfile?.code && (
+                    <span
+                      dir="ltr"
+                      className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200"
+                    >
+                      {effectiveVipProfile.code}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                storeConfig.membership.enabled &&
+                !containsMembershipCard &&
+                vipBenefits.potentialSavingsIfVipIqd > 0 &&
+                onOpenMembership && (
+                  <button
+                    type="button"
+                    data-testid="cart-vip-upsell-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenMembership();
+                    }}
+                    className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 px-3.5 py-2.5 text-start transition hover:brightness-95 active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Crown className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span className="text-xs font-extrabold text-amber-950 tabular-nums">
+                        {language === 'ku'
+                          ? `${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} پاشەکەوت بکە لەم داواکارییە بە کارتی VIP سوپەرمارت ←`
+                          : language === 'ar'
+                            ? `وفّر ${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} على هذا الطلب مع بطاقة VIP سوبرمارت ←`
+                            : `Save ${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} on this order with Suppermart VIP Card →`}
+                      </span>
+                    </div>
+                  </button>
+                )
               )}
 
               {/* Cash Bank Earned Preview */}
@@ -1986,6 +2149,26 @@ export function CartDrawer({
                     </dt>
                     <dd className="font-extrabold tabular-nums">
                       -{formatIqd(clubBreakdown.clubDiscountIqd, language)}
+                    </dd>
+                  </div>
+                )}
+                {vipBenefits.isVipActive && vipBenefits.vipDiscountAmountIqd > 0 && (
+                  <div
+                    data-testid="cart-vip-savings-row"
+                    className="flex items-center justify-between text-[#15803D]"
+                  >
+                    <dt className="inline-flex items-center gap-1 font-bold">
+                      <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                      <span>
+                        {language === 'ku'
+                          ? `داشکاندنی کارتی VIP (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}٪)`
+                          : language === 'ar'
+                            ? `خصم عضوية VIP (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}%)`
+                            : `VIP Membership Savings (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}%)`}
+                      </span>
+                    </dt>
+                    <dd className="font-extrabold tabular-nums">
+                      -{formatIqd(vipBenefits.vipDiscountAmountIqd, language)}
                     </dd>
                   </div>
                 )}

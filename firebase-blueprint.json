@@ -1375,6 +1375,67 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["eventName", "sessionId", "createdAtMs", "createdAt"]
+    },
+    "AppSplashConfig": {
+      "title": "AppSplashConfig",
+      "description": "Dynamic startup splash screen video configuration stored in settings/appConfig.",
+      "type": "object",
+      "properties": {
+        "splashVideoUrl": { "type": "string", "maxLength": 1000 },
+        "splashVideoVersion": { "type": "number" },
+        "splashEnabled": { "type": "boolean" },
+        "splashMaxDurationSec": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "StoreMasterConfig": {
+      "title": "StoreMasterConfig",
+      "description": "Master real-time store controls (fees, thresholds, Cash Bank %, flash banners, contact info, working hours, warehouse timers, onboarding toggle, and physical VIP membership card defaults) stored in settings/storeConfig.",
+      "type": "object",
+      "properties": {
+        "deliveryFeeIqd": { "type": "number" },
+        "freeDeliveryThresholdIqd": { "type": "number" },
+        "minimumOrderIqd": { "type": "number" },
+        "cashBankPercent": { "type": "number" },
+        "flashBannerEnabled": { "type": "boolean" },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "isStoreOpen": { "type": "boolean" },
+        "warehouseLateMinutes": { "type": "number" },
+        "onboardingEnabled": { "type": "boolean" },
+        "membership": { "type": "object" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "MembershipCode": {
+      "title": "MembershipCode",
+      "description": "Single-use printed physical VIP Membership Card activation code (SM-VIP-XXXX) redeemed atomically by a customer.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["unused", "active", "expired", "revoked"] },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "maxLength": 100 },
+        "priceIqd": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "freeDelivery": { "type": "boolean" },
+        "cashbackMultiplier": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "linkedOrderId": { "type": "string", "maxLength": 128 },
+        "activatedByUid": { "type": "string", "maxLength": 128 },
+        "activatedByName": { "type": "string", "maxLength": 120 },
+        "activatedByPhone": { "type": "string", "maxLength": 40 },
+        "activatedAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": [
+        "code", "status", "planId", "planName", "priceIqd",
+        "validityDays", "discountPercent", "freeDelivery", "cashbackMultiplier"
+      ]
     }
   },
   "firestore": {
@@ -1412,7 +1473,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, departments, rewardRules, flexConfig, clubConfig, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
+      "description": "Storefront global configuration (document IDs: store, storeConfig, appConfig, departments, rewardRules, flexConfig, clubConfig, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/DriverAccount" },
@@ -1513,6 +1574,10 @@
     "/funnelEvents/{eventId}": {
       "schema": { "$ref": "#/entities/FunnelEvent" },
       "description": "Append-only conversion funnel events readable strictly by Owner for CEO Command Center analytics."
+    },
+    "/membershipCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/MembershipCode" },
+      "description": "Printed physical VIP Membership Card activation codes redeemed atomically via runTransaction."
     }
   }
 }

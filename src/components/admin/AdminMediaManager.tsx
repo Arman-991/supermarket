@@ -21,6 +21,7 @@ import {
   DEFAULT_HERO_BANNERS,
 } from '../../data/categories';
 import type {
+  AppSplashConfig,
   Banner,
   BrandingSettings,
   Category,
@@ -28,6 +29,16 @@ import type {
 } from '../../types/grocery';
 import { compressMediaToWebpDataUrl } from '../../utils/imageCompress';
 import { mergeBrandingSettings } from '../../utils/storefrontCatalogLogic';
+import {
+  DEFAULT_SPLASH_VIDEO_PATH,
+  resolveSplashPlaybackUrl,
+} from '../../utils/storeConfigEngine';
+import {
+  fetchAppSplashConfig,
+  readCachedAppSplashConfig,
+  saveAppSplashConfigAdmin,
+  uploadSplashVideoToStorage,
+} from '../../services/storeConfigService';
 import {
   deleteBannerAdmin,
   reorderBannersAdmin,
@@ -217,6 +228,15 @@ export function AdminMediaManager({
 }: AdminMediaManagerProps) {
   const copy = COPY[language] ?? COPY.en;
 
+  // Section 0: Dedicated Splash Screen Video Manager (`settings/appConfig`)
+  const [splashDraft, setSplashDraft] = useState<AppSplashConfig>(() =>
+    readCachedAppSplashConfig()
+  );
+  const [savingSplash, setSavingSplash] = useState(false);
+  const [uploadingSplash, setUploadingSplash] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const splashFileRef = useRef<HTMLInputElement | null>(null);
+
   // Section 1: Branding state
   const [brandingDraft, setBrandingDraft] = useState<BrandingSettings>(() =>
     mergeBrandingSettings(branding)
@@ -244,6 +264,16 @@ export function AdminMediaManager({
   const logoIconFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    let active = true;
+    void fetchAppSplashConfig().then((cfg) => {
+      if (active) setSplashDraft(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     setBrandingDraft(mergeBrandingSettings(branding));
   }, [branding]);
 
@@ -261,6 +291,89 @@ export function AdminMediaManager({
     window.setTimeout(() => {
       setNotice((prev) => (prev === msg ? null : prev));
     }, 3500);
+  };
+
+  // --- Section 0 Handlers (Splash Screen Video) ---
+  const handleUploadSplashVideoFile = async (file: File | null) => {
+    if (!file) return;
+    if (file.size > 40 * 1024 * 1024) {
+      setErrorMsg(
+        language === 'ku'
+          ? 'قەبارەی ڤیدیۆ دەبێت کەمتر بێت لە ٤٠ مێگابایت.'
+          : language === 'ar'
+            ? 'يجب أن يكون حجم الفيديو أقل من ٤٠ ميغابايت.'
+            : 'Video file must be smaller than 40 MB.'
+      );
+      return;
+    }
+    setUploadingSplash(true);
+    setUploadProgress(5);
+    setErrorMsg(null);
+    try {
+      const downloadUrl = await uploadSplashVideoToStorage(file, (pct) => {
+        setUploadProgress(pct);
+      });
+      const saved = await saveAppSplashConfigAdmin(actor, {
+        ...splashDraft,
+        splashVideoUrl: downloadUrl,
+      });
+      setSplashDraft(saved);
+      setBrandingDraft((prev) => ({ ...prev, splashVideoUrl: downloadUrl }));
+      showToast(copy.savedOk);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Storage upload failed. Paste a direct .mp4 URL below instead.'
+      );
+    } finally {
+      setUploadingSplash(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleSaveSplashConfig = async () => {
+    setSavingSplash(true);
+    setErrorMsg(null);
+    try {
+      const saved = await saveAppSplashConfigAdmin(actor, splashDraft);
+      setSplashDraft(saved);
+      setBrandingDraft((prev) => ({
+        ...prev,
+        splashVideoUrl: saved.splashVideoUrl,
+      }));
+      showToast(copy.savedOk);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to save splash video settings'
+      );
+    } finally {
+      setSavingSplash(false);
+    }
+  };
+
+  const handleResetSplashToDefault = async () => {
+    setSavingSplash(true);
+    setErrorMsg(null);
+    try {
+      const saved = await saveAppSplashConfigAdmin(actor, {
+        splashVideoUrl: DEFAULT_SPLASH_VIDEO_PATH,
+        splashEnabled: true,
+        splashMaxDurationSec: 12,
+      });
+      setSplashDraft(saved);
+      setBrandingDraft((prev) => ({
+        ...prev,
+        splashVideoUrl: DEFAULT_SPLASH_VIDEO_PATH,
+      }));
+      showToast(copy.savedOk);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to reset splash video'
+      );
+    } finally {
+      setSavingSplash(false);
+    }
   };
 
   // --- Section 1 Handlers ---
@@ -495,6 +608,256 @@ export function AdminMediaManager({
           {errorMsg}
         </div>
       )}
+
+      {/* SECTION 0: DEDICATED SPLASH SCREEN VIDEO MANAGER */}
+      <section
+        data-testid="media-section-splash-video"
+        className="space-y-4 rounded-2xl border border-emerald-200 bg-white p-5 shadow-2xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-display text-base font-extrabold text-[#141A15]">
+              <Film className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? 'ڤیدیۆی سەرەتای ئەپ (Splash Screen Video)'
+                  : language === 'ar'
+                    ? 'فيديو شاشة البداية (Splash Screen Video)'
+                    : 'Splash Screen Video Manager'}
+              </span>
+            </h3>
+            <p className="mt-0.5 text-xs text-[#5B665D]">
+              {language === 'ku'
+                ? 'فایلی MP4/WebM باربکە یان بەستەری ڤیدیۆ بنووسە. بە خۆکاری گەڕانەوە بۆ /splash.mp4 لە کاتی هەڵەدا.'
+                : language === 'ar'
+                  ? 'ارفع ملف MP4/WebM إلى Firebase Storage أو الصق رابط الفيديو المباشر مع رجوع تلقائي إلى /splash.mp4.'
+                  : 'Upload a new .mp4 / .webm video to Firebase Storage or paste a direct video URL. Automatically falls back to /splash.mp4.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="splash-reset-default-btn"
+              disabled={savingSplash || uploadingSplash}
+              onClick={() => void handleResetSplashToDefault()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? 'گەڕاندنەوە بۆ /splash.mp4'
+                  : language === 'ar'
+                    ? 'استعادة /splash.mp4'
+                    : 'Reset to Default /splash.mp4'}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="splash-save-btn"
+              disabled={savingSplash || uploadingSplash}
+              onClick={() => void handleSaveSplashConfig()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-xs font-extrabold text-white hover:bg-[#047857] disabled:opacity-60"
+            >
+              {savingSplash ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {savingSplash
+                  ? copy.saving
+                  : language === 'ku'
+                    ? 'پاشەکەوتکردنی ڤیدیۆ'
+                    : language === 'ar'
+                      ? 'حفظ إعدادات الفيديو'
+                      : 'Save Splash Video'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Controls */}
+          <div className="space-y-3 lg:col-span-7">
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <input
+                ref={splashFileRef}
+                type="file"
+                accept="video/mp4,video/webm,.mp4,.webm"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  void handleUploadSplashVideoFile(file);
+                }}
+              />
+              <button
+                type="button"
+                data-testid="splash-upload-file-btn"
+                disabled={uploadingSplash}
+                onClick={() => splashFileRef.current?.click()}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                {uploadingSplash ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {uploadingSplash
+                    ? `${uploadProgress}%`
+                    : language === 'ku'
+                      ? 'بارکردنی ڤیدیۆ (.mp4 / .webm)'
+                      : language === 'ar'
+                        ? 'رفع ملف فيديو (.mp4 / .webm)'
+                        : 'Upload .mp4 / .webm Video'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="splash-toggle-enabled-btn"
+                onClick={() =>
+                  setSplashDraft((prev) => ({
+                    ...prev,
+                    splashEnabled: !prev.splashEnabled,
+                  }))
+                }
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-extrabold transition-colors ${
+                  splashDraft.splashEnabled
+                    ? 'border-emerald-300 bg-emerald-600 text-white'
+                    : 'border-slate-300 bg-slate-200 text-slate-700'
+                }`}
+              >
+                {splashDraft.splashEnabled ? (
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {splashDraft.splashEnabled
+                    ? language === 'ku'
+                      ? 'ڤیدیۆی سەرەتا: چالاک'
+                      : language === 'ar'
+                        ? 'فيديو البداية: مفعل'
+                        : 'Splash Video: ON'
+                    : language === 'ku'
+                      ? 'ڤیدیۆی سەرەتا: ناچالاک'
+                      : language === 'ar'
+                        ? 'فيديو البداية: متوقف'
+                        : 'Splash Video: OFF'}
+                </span>
+              </button>
+            </div>
+
+            {uploadingSplash && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-bold text-emerald-800">
+                  <span>Uploading to Firebase Storage…</span>
+                  <span className="tabular-nums">{uploadProgress}%</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-600 transition-all"
+                    style={{ width: `${Math.max(4, uploadProgress)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="splash-config-url-input"
+                className="block text-xs font-bold text-slate-800"
+              >
+                {language === 'ku'
+                  ? 'یان بەستەری ڕاستەوخۆی ڤیدیۆ بنووسە (.mp4 URL)'
+                  : language === 'ar'
+                    ? 'أو الصق رابط الفيديو المباشر (.mp4 URL)'
+                    : 'Direct Video URL (.mp4 / .webm)'}
+              </label>
+              <input
+                id="splash-config-url-input"
+                data-testid="splash-url-input"
+                type="text"
+                dir="ltr"
+                value={splashDraft.splashVideoUrl}
+                onChange={(e) =>
+                  setSplashDraft((prev) => ({
+                    ...prev,
+                    splashVideoUrl: e.target.value,
+                  }))
+                }
+                placeholder="/splash.mp4 or https://..."
+                className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="splash-max-duration-input"
+                  className="block text-xs font-bold text-slate-700"
+                >
+                  {language === 'ku'
+                    ? 'زۆرترین ماوەی چاوەڕوانی (چرکە)'
+                    : language === 'ar'
+                      ? 'الحد الأقصى للمدة (ثانية)'
+                      : 'Max Fallback Duration (seconds)'}
+                </label>
+                <input
+                  id="splash-max-duration-input"
+                  type="number"
+                  min={3}
+                  max={30}
+                  dir="ltr"
+                  value={splashDraft.splashMaxDurationSec}
+                  onChange={(e) =>
+                    setSplashDraft((prev) => ({
+                      ...prev,
+                      splashMaxDurationSec: Math.max(
+                        3,
+                        Math.min(30, Number(e.target.value) || 12)
+                      ),
+                    }))
+                  }
+                  className="min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold tabular-nums text-slate-900"
+                />
+              </div>
+              <div className="flex flex-col justify-end rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Cache Version
+                </span>
+                <span className="font-mono text-xs font-bold tabular-nums text-slate-800">
+                  ?v={splashDraft.splashVideoVersion}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Preview */}
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-950 p-3 lg:col-span-5">
+            <div className="relative aspect-[9/16] max-h-[260px] w-full max-w-[160px] overflow-hidden rounded-xl bg-black ring-1 ring-white/15">
+              <video
+                key={resolveSplashPlaybackUrl(splashDraft)}
+                src={resolveSplashPlaybackUrl(splashDraft)}
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <p className="mt-2 text-center text-[11px] font-medium text-slate-300">
+              {language === 'ku'
+                ? 'پێشبینینی ڕاستەوخۆی ڤیدیۆی سەرەتا'
+                : language === 'ar'
+                  ? 'معاينة مباشرة لفيديو البداية'
+                  : 'Live Splash Video Preview'}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* SECTION 1: LOGOS & VIDEOS */}
       <section

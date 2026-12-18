@@ -9,8 +9,10 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
+  Crown,
   ExternalLink,
   Globe,
   Loader2,
@@ -47,8 +49,10 @@ import type {
   StoryClaimRecord,
   StreakRecord,
   UserProfile,
+  VipMembershipProfile,
   ZoneConfig,
 } from '../types/grocery';
+import { isVipMembershipActive } from '../utils/storeConfigEngine';
 import {
   DEFAULT_CITIES,
   DEFAULT_REWARD_RULES,
@@ -109,6 +113,8 @@ interface ProfilePageProps {
   storyClaims?: StoryClaimRecord[];
   storeWhatsappPhone?: string;
   onStoryClaimSubmitted?: (claim: StoryClaimRecord) => void;
+  activeVip?: VipMembershipProfile | null;
+  onOpenMembership?: () => void;
 }
 
 const LANGUAGES: Language[] = ['ku', 'ar', 'en'];
@@ -202,6 +208,8 @@ export function ProfilePage({
   storyClaims = [],
   storeWhatsappPhone = APP_CONFIG.supportWhatsappPhone,
   onStoryClaimSubmitted,
+  activeVip = null,
+  onOpenMembership,
 }: ProfilePageProps) {
   const versionTapTrackerRef = useRef(createSecretTapTracker(5, 3000));
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
@@ -328,6 +336,58 @@ export function ProfilePage({
           {t.profile.subtitle}
         </p>
       </div>
+
+      {/* Physical Suppermart VIP Membership Card Banner */}
+      {onOpenMembership && (
+        <button
+          type="button"
+          data-testid="profile-vip-card-banner"
+          onClick={onOpenMembership}
+          className="group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl border border-amber-300/70 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-900 p-4 text-start text-white shadow-lg transition hover:brightness-105 active:scale-[0.99]"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -end-8 -top-8 h-28 w-28 rounded-full bg-amber-300/20 blur-2xl"
+          />
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-300/50 bg-amber-400/20 text-amber-300">
+              <Crown className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-display text-sm font-black text-white sm:text-base">
+                  {language === 'ku'
+                    ? 'کارتی فیزیکی VIP سوپەرمارت'
+                    : language === 'ar'
+                      ? 'بطاقة VIP الفعلية من سوبرمارت'
+                      : 'Suppermart VIP Card'}
+                </span>
+                {isVipMembershipActive(activeVip) && (
+                  <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
+                    {language === 'ku'
+                      ? 'چالاکە ✓'
+                      : language === 'ar'
+                        ? 'مفعّلة ✓'
+                        : 'ACTIVE ✓'}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] font-medium text-emerald-100/90 sm:text-xs">
+                {isVipMembershipActive(activeVip) && activeVip
+                  ? `${activeVip.code} · ${activeVip.discountPercent}% OFF · ${activeVip.cashbackMultiplier}x Cash Bank`
+                  : language === 'ku'
+                    ? 'داوای کارتی فیزیکی بکە یان کۆدی سەر کارتەکەت چالاک بکە بۆ گەیاندنی خۆڕایی و داشکاندن!'
+                    : language === 'ar'
+                      ? 'اطلب بطاقتك الفعلية أو فعّل الكود المطبوع للحصول على توصيل مجاني وخصم فوري!'
+                      : 'Order your physical VIP card or enter your printed code to unlock Free Delivery & instant discounts!'}
+              </p>
+            </div>
+          </div>
+          <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-amber-300 transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5">
+            <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+          </span>
+        </button>
+      )}
 
       {/* SupperMart Club Digital Membership Card */}
       <SupperMartClubCard

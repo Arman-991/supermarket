@@ -48,6 +48,8 @@ export interface WarehouseOrderView {
   membershipTierAtOrder?: MembershipTier;
   warehousePriorityPick?: boolean;
   warehouseMysteryGift?: boolean;
+  isVipOrder?: boolean;
+  containsMembershipCard?: boolean;
   items: WarehouseOrderItemView[];
 }
 
@@ -347,6 +349,8 @@ export function projectOrderForWarehouse(
       : {}),
     ...(order.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
     ...(order.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
+    ...(order.isVipOrder ? { isVipOrder: true } : {}),
+    ...(order.containsMembershipCard ? { containsMembershipCard: true } : {}),
     items,
   };
 }

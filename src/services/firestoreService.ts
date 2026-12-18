@@ -1038,6 +1038,34 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
           ? Math.max(0, Math.floor(d.flexLateRepayments))
           : 0,
       flexOverdue: Boolean(d.flexOverdue),
+      vipMembership:
+        d.vipMembership &&
+        typeof d.vipMembership === 'object' &&
+        typeof (d.vipMembership as { code?: unknown }).code === 'string' &&
+        typeof (d.vipMembership as { expiresAt?: unknown }).expiresAt === 'number'
+          ? {
+              active: Boolean((d.vipMembership as { active?: unknown }).active),
+              code: String((d.vipMembership as { code?: unknown }).code),
+              planName: String(
+                (d.vipMembership as { planName?: unknown }).planName ||
+                  'Suppermart VIP Card'
+              ),
+              discountPercent: Number(
+                (d.vipMembership as { discountPercent?: unknown }).discountPercent || 0
+              ),
+              freeDelivery: Boolean(
+                (d.vipMembership as { freeDelivery?: unknown }).freeDelivery ?? true
+              ),
+              cashbackMultiplier: Number(
+                (d.vipMembership as { cashbackMultiplier?: unknown }).cashbackMultiplier || 1
+              ),
+              activatedAt:
+                typeof (d.vipMembership as { activatedAt?: unknown }).activatedAt === 'number'
+                  ? (d.vipMembership as { activatedAt: number }).activatedAt
+                  : null,
+              expiresAt: Number((d.vipMembership as { expiresAt: number }).expiresAt),
+            }
+          : null,
       createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
       updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
     };
@@ -1441,6 +1469,11 @@ export async function placeCashOnDeliveryOrder(params: {
   referrerUid?: string | null;
   hasDaily250Deal?: boolean;
   daily250DealProductId?: string | null;
+  containsMembershipCard?: boolean;
+  membershipPlanId?: string | null;
+  isVipOrder?: boolean;
+  membershipCode?: string | null;
+  vipDiscountAmount?: number;
   onOrderIdAllocated?: (orderId: string) => void;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
@@ -1714,9 +1747,33 @@ export async function placeCashOnDeliveryOrder(params: {
     params.daily250DealProductId.trim().length > 0
       ? params.daily250DealProductId.trim().slice(0, 80)
       : null;
+  const safeVipDiscount =
+    typeof params.vipDiscountAmount === 'number' &&
+    Number.isFinite(params.vipDiscountAmount)
+      ? Math.max(0, Math.min(safeSubtotal, Math.round(params.vipDiscountAmount)))
+      : 0;
+  const safeContainsMembershipCard = Boolean(params.containsMembershipCard);
+  const safeMembershipPlanId =
+    safeContainsMembershipCard &&
+    typeof params.membershipPlanId === 'string' &&
+    params.membershipPlanId.trim().length > 0
+      ? params.membershipPlanId.trim().slice(0, 60)
+      : null;
+  const safeIsVipOrder = Boolean(params.isVipOrder);
+  const safeMembershipCode =
+    safeIsVipOrder &&
+    typeof params.membershipCode === 'string' &&
+    params.membershipCode.trim().length > 0
+      ? params.membershipCode.trim().toUpperCase().slice(0, 32)
+      : null;
   const rawComputedGrandTotal = Math.max(
     0,
-    safeSubtotal - safeClubDiscount - safePromoDiscount + effectiveDeliveryFee + safeMembershipFee
+    safeSubtotal -
+      safeClubDiscount -
+      safePromoDiscount -
+      safeVipDiscount +
+      effectiveDeliveryFee +
+      safeMembershipFee
   );
   const effectiveGrandTotal =
     typeof params.grandTotalOverride === 'number' &&
@@ -1882,6 +1939,21 @@ export async function placeCashOnDeliveryOrder(params: {
               : {}),
           }
         : {}),
+      ...(safeContainsMembershipCard
+        ? {
+            containsMembershipCard: true,
+            ...(safeMembershipPlanId
+              ? { membershipPlanId: safeMembershipPlanId }
+              : {}),
+          }
+        : {}),
+      ...(safeIsVipOrder
+        ? {
+            isVipOrder: true,
+            ...(safeMembershipCode ? { membershipCode: safeMembershipCode } : {}),
+            ...(safeVipDiscount > 0 ? { vipDiscountAmount: safeVipDiscount } : {}),
+          }
+        : {}),
       clubRewardsSettled: false,
       cashbackCredited: false,
       walletRefunded: false,
@@ -2035,6 +2107,21 @@ export async function placeCashOnDeliveryOrder(params: {
             : {}),
         }
       : {}),
+    ...(safeContainsMembershipCard
+      ? {
+          containsMembershipCard: true,
+          ...(safeMembershipPlanId
+            ? { membershipPlanId: safeMembershipPlanId }
+            : {}),
+        }
+      : {}),
+    ...(safeIsVipOrder
+      ? {
+          isVipOrder: true,
+          ...(safeMembershipCode ? { membershipCode: safeMembershipCode } : {}),
+          ...(safeVipDiscount > 0 ? { vipDiscountAmount: safeVipDiscount } : {}),
+        }
+      : {}),
     clubRewardsSettled: false,
     cashbackCredited: false,
     walletRefunded: false,
@@ -2160,6 +2247,19 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
     ...(typeof d.hasDaily250Deal === 'boolean' ? { hasDaily250Deal: d.hasDaily250Deal } : {}),
     ...(typeof d.daily250DealProductId === 'string' && d.daily250DealProductId.trim()
       ? { daily250DealProductId: d.daily250DealProductId.trim() }
+      : {}),
+    ...(typeof d.containsMembershipCard === 'boolean'
+      ? { containsMembershipCard: d.containsMembershipCard }
+      : {}),
+    ...(typeof d.membershipPlanId === 'string' && d.membershipPlanId.trim()
+      ? { membershipPlanId: d.membershipPlanId.trim() }
+      : {}),
+    ...(typeof d.isVipOrder === 'boolean' ? { isVipOrder: d.isVipOrder } : {}),
+    ...(typeof d.membershipCode === 'string' && d.membershipCode.trim()
+      ? { membershipCode: d.membershipCode.trim() }
+      : {}),
+    ...(typeof d.vipDiscountAmount === 'number'
+      ? { vipDiscountAmount: Math.max(0, Math.round(d.vipDiscountAmount)) }
       : {}),
     ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),

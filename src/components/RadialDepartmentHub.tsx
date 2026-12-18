@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Crown,
   Download,
   Gift,
   MapPin,
@@ -48,6 +49,8 @@ interface RadialDepartmentHubProps {
   onOpenCart: () => void;
   onSelectDepartment: (departmentId: DepartmentId) => void;
   onSearchGrocery?: (query: string) => void;
+  isVipActive?: boolean;
+  onOpenMembership?: () => void;
   logoTextUrl?: string;
   logoIconUrl?: string;
 }
@@ -201,6 +204,8 @@ export function RadialDepartmentHub({
   onOpenCart,
   onSelectDepartment,
   onSearchGrocery,
+  isVipActive = false,
+  onOpenMembership,
   logoTextUrl,
   logoIconUrl,
 }: RadialDepartmentHubProps) {
@@ -433,6 +438,34 @@ export function RadialDepartmentHub({
             </button>
           );
         })}
+
+        {onOpenMembership && (
+          <button
+            type="button"
+            data-testid={`hub-vip-chip-${variant}`}
+            onClick={onOpenMembership}
+            className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-extrabold whitespace-nowrap shadow-xs transition-all active:scale-95 sm:min-h-[30px] sm:px-3 sm:text-xs ${
+              isVipActive
+                ? 'border-amber-400 bg-gradient-to-r from-emerald-800 to-teal-800 text-amber-300'
+                : 'border-amber-300 bg-gradient-to-r from-amber-100 to-amber-50 text-amber-950 hover:from-amber-200'
+            }`}
+          >
+            <Crown className="h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />
+            <span>
+              {isVipActive
+                ? language === 'ku'
+                  ? 'VIP چالاک ✓'
+                  : language === 'ar'
+                    ? 'VIP مفعل ✓'
+                    : 'VIP Active ✓'
+                : language === 'ku'
+                  ? 'کارتی VIP'
+                  : language === 'ar'
+                    ? 'بطاقة VIP'
+                    : 'VIP Card'}
+            </span>
+          </button>
+        )}
 
         {showInstallChip && (
           <div

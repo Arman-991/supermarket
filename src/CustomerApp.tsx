@@ -23,6 +23,7 @@ import {
 import { RadialDepartmentHub } from './components/RadialDepartmentHub';
 import { MarketPage } from './pages/MarketPage';
 import { CartProvider, useCartContext } from './context/CartContext';
+import { useStoreConfig } from './context/StoreConfigContext';
 import { DEPARTMENT_DEFAULT_IMAGES } from './data/departmentAssets';
 import { useAuthProfile } from './hooks/useAuthProfile';
 import { useCatalog } from './hooks/useCatalog';
@@ -155,6 +156,21 @@ const OnboardingWizard = lazyWithRetry(
     })),
   'OnboardingWizard'
 );
+const MembershipPage = lazyWithRetry(
+  () =>
+    import('./components/MembershipPage').then((m) => ({
+      default: m.MembershipPage,
+    })),
+  'MembershipPage'
+);
+import {
+  readCachedVipMembership,
+  writeCachedVipMembership,
+} from './services/storeConfigService';
+import {
+  buildPhysicalMembershipCardProduct,
+  isVipMembershipActive,
+} from './utils/storeConfigEngine';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
 import {
   getDepartmentThemeColor,
@@ -175,8 +191,10 @@ import type {
   ProfileFormInput,
   RewardRulesConfig,
   SavedWeeklyList,
+  StoreSettings,
   StoryClaimRecord,
   SurpriseScratchCard,
+  VipMembershipProfile,
   ZoneConfig,
 } from './types/grocery';
 import type { TranslationDictionary } from './i18n/translations';
@@ -230,9 +248,27 @@ export function CustomerApp({ splashDone = true }: { splashDone?: boolean }) {
   const isOnline = useOnlineStatus();
   const authProfile = useAuthProfile(language, setLanguage);
   const catalog = useCatalog();
+  const { storeConfig } = useStoreConfig();
   const ordersHook = useOrders(
     authProfile.user?.uid ?? null,
     authProfile.authReady
+  );
+
+  const effectiveSettings: StoreSettings = useMemo(
+    () => ({
+      ...catalog.settings,
+      deliveryFee: storeConfig.deliveryFeeIqd,
+      freeDeliveryThreshold: storeConfig.freeDeliveryThresholdIqd,
+      minimumOrder: storeConfig.minimumOrderIqd,
+      whatsappPhone: storeConfig.whatsappNumber || catalog.settings.whatsappPhone,
+      isStoreOpen: storeConfig.isStoreOpen,
+      deliveryHoursText: {
+        ku: storeConfig.workingHoursKu,
+        ar: storeConfig.workingHoursAr,
+        en: storeConfig.workingHoursEn,
+      },
+    }),
+    [catalog.settings, storeConfig]
   );
 
   const t = useMemo(
@@ -243,16 +279,16 @@ export function CustomerApp({ splashDone = true }: { splashDone?: boolean }) {
   // Apply live brand primary color & WCAG-safe text color via CSS custom properties
   useEffect(() => {
     const primary =
-      catalog.settings.primaryColor || catalog.settings.themeColor || '#15663C';
+      effectiveSettings.primaryColor || effectiveSettings.themeColor || '#15663C';
     const fg = getAccessibleContrastText(primary);
     document.documentElement.style.setProperty('--brand-primary', primary);
     document.documentElement.style.setProperty('--brand-primary-fg', fg);
-  }, [catalog.settings.primaryColor, catalog.settings.themeColor]);
+  }, [effectiveSettings.primaryColor, effectiveSettings.themeColor]);
 
   return (
     <CartProvider
       productsById={catalog.productsById}
-      settings={catalog.settings}
+      settings={effectiveSettings}
       uid={authProfile.user?.uid ?? null}
       profile={authProfile.profile}
       orders={ordersHook.orders}
@@ -267,6 +303,7 @@ export function CustomerApp({ splashDone = true }: { splashDone?: boolean }) {
         isOnline={isOnline}
         authProfile={authProfile}
         catalog={catalog}
+        effectiveSettings={effectiveSettings}
         ordersHook={ordersHook}
       />
     </CartProvider>
@@ -281,6 +318,7 @@ interface CustomerAppShellProps {
   isOnline: boolean;
   authProfile: ReturnType<typeof useAuthProfile>;
   catalog: ReturnType<typeof useCatalog>;
+  effectiveSettings: StoreSettings;
   ordersHook: ReturnType<typeof useOrders>;
 }
 
@@ -292,8 +330,10 @@ function CustomerAppShell({
   isOnline,
   authProfile,
   catalog,
+  effectiveSettings,
   ordersHook,
 }: CustomerAppShellProps) {
+  const { storeConfig } = useStoreConfig();
   const cart = useCartContext();
   const favorites = useFavorites(
     authProfile.user?.uid ?? null,
@@ -400,17 +440,51 @@ function CustomerAppShell({
     }
   });
   const [replayInstallGuideOpen, setReplayInstallGuideOpen] = useState(false);
+  const [localVipOverride, setLocalVipOverride] =
+    useState<VipMembershipProfile | null>(() => readCachedVipMembership());
+
+  const activeVip = useMemo<VipMembershipProfile | null>(
+    () => authProfile.profile?.vipMembership ?? localVipOverride,
+    [authProfile.profile?.vipMembership, localVipOverride]
+  );
+
+  const isVipActive = useMemo(
+    () => isVipMembershipActive(activeVip),
+    [activeVip]
+  );
+
+  const effectiveRewardRules = useMemo<RewardRulesConfig>(
+    () => ({
+      ...rewardRules,
+      minOrderIqd: storeConfig.minimumOrderIqd,
+      defaultDeliveryFeeIqd: storeConfig.deliveryFeeIqd,
+      freeDeliveryThresholdIqd: storeConfig.freeDeliveryThresholdIqd,
+      baseCashbackPercent: storeConfig.cashBankPercent,
+    }),
+    [rewardRules, storeConfig]
+  );
+
+  const flashBannerText = useMemo(() => {
+    if (!storeConfig.flashBannerEnabled) return '';
+    return language === 'ku'
+      ? storeConfig.flashBannerKu
+      : language === 'ar'
+        ? storeConfig.flashBannerAr
+        : storeConfig.flashBannerEn;
+  }, [language, storeConfig]);
 
   const hasSavedCustomerProfile = Boolean(
     authProfile.profile?.phoneNormalized || authProfile.profile?.onboardingCompleted
   );
 
-  const shouldShowFirstTimeOnboarding = shouldTriggerFirstTimeOnboarding({
-    splashDone,
-    profileLoading: authProfile.profileLoading,
-    hasSavedProfile: hasSavedCustomerProfile,
-    skippedThisSession: onboardingDismissed,
-  });
+  const shouldShowFirstTimeOnboarding =
+    storeConfig.onboardingEnabled &&
+    shouldTriggerFirstTimeOnboarding({
+      splashDone,
+      profileLoading: authProfile.profileLoading,
+      hasSavedProfile: hasSavedCustomerProfile,
+      skippedThisSession: onboardingDismissed,
+    });
 
   useEffect(() => {
     setDeptSearchQuery('');
@@ -1069,7 +1143,7 @@ function CustomerAppShell({
       const created = await ordersHook.placeOrder({
         profile: authProfile.profile,
         lines: linesAtClick,
-        settings: catalog.settings,
+        settings: effectiveSettings,
         departmentId: activeDepartment ?? 'grocery',
         cityId: authProfile.profile?.cityId,
         zoneId: authProfile.profile?.zoneId,
@@ -1103,6 +1177,11 @@ function CustomerAppShell({
         referrerUid: options?.referrerUid,
         hasDaily250Deal: options?.hasDaily250Deal,
         daily250DealProductId: options?.daily250DealProductId,
+        containsMembershipCard: options?.containsMembershipCard,
+        membershipPlanId: options?.membershipPlanId,
+        isVipOrder: options?.isVipOrder,
+        membershipCode: options?.membershipCode,
+        vipDiscountAmount: options?.vipDiscountAmount,
         onOrderIdAllocated: (allocatedId) => {
           clearedOrderIdsRef.current.add(allocatedId);
           persistStringsToStorage(CLEARED_ORDERS_STORAGE_KEY, [allocatedId]);
@@ -1135,11 +1214,79 @@ function CustomerAppShell({
       authProfile.profile,
       authProfile.user?.uid,
       cart,
-      catalog.settings,
+      effectiveSettings,
       handleClearPendingUpgrade,
       language,
       ordersHook,
     ]
+  );
+
+  const handleOpenMembership = useCallback(() => {
+    setActiveDepartment('grocery');
+    setActiveView('membership');
+  }, []);
+
+  const handleOrderPhysicalCardToCart = useCallback(() => {
+    const cardProduct = buildPhysicalMembershipCardProduct(storeConfig.membership);
+    if (cart.getQuantity(cardProduct.id) === 0) {
+      cart.increment(cardProduct);
+    }
+    setIsCartOpen(true);
+  }, [cart, storeConfig.membership]);
+
+  const handleQuickOrderPhysicalCardCod = useCallback(async () => {
+    if (!authProfile.profile) {
+      handleOrderPhysicalCardToCart();
+      return;
+    }
+    const cardProduct = buildPhysicalMembershipCardProduct(storeConfig.membership);
+    const cardLine = {
+      product: cardProduct,
+      quantity: 1,
+      lineTotal: cardProduct.ourPrice,
+      lineSavings: 0,
+    };
+    const created = await ordersHook.placeOrder({
+      profile: authProfile.profile,
+      lines: [cardLine],
+      settings: effectiveSettings,
+      departmentId: 'grocery',
+      cityId: authProfile.profile.cityId,
+      zoneId: authProfile.profile.zoneId,
+      deliveryFeeOverride: 0,
+      grandTotalOverride: cardProduct.ourPrice,
+      containsMembershipCard: true,
+      membershipPlanId: storeConfig.membership.planId,
+      isVipOrder: isVipActive,
+      membershipCode: isVipActive ? activeVip?.code : undefined,
+      vipDiscountAmount: 0,
+    });
+    if (created) {
+      setOrderCompleteOrder(created);
+    }
+  }, [
+    activeVip?.code,
+    authProfile.profile,
+    effectiveSettings,
+    handleOrderPhysicalCardToCart,
+    isVipActive,
+    ordersHook,
+    storeConfig.membership,
+  ]);
+
+  const handleVipActivated = useCallback(
+    (vip: VipMembershipProfile) => {
+      setLocalVipOverride(vip);
+      writeCachedVipMembership(vip);
+      setToastMessage(
+        language === 'ku'
+          ? 'کارتی VIP سوپەرمارت چالاک کرا! داشکاندن و گەیاندنی خۆڕایی ئێستا کار دەکات.'
+          : language === 'ar'
+            ? 'تم تفعيل بطاقة VIP سوبرمارت بنجاح!'
+            : 'Suppermart VIP Card activated! Free delivery & instant discounts are now live.'
+      );
+    },
+    [language]
   );
 
   const handleOrderAgain = useCallback(
@@ -1275,8 +1422,8 @@ function CustomerAppShell({
             t={t}
             language={language}
             categories={catalog.allDepartmentsCategories}
-            settings={catalog.settings}
-            rewardRules={rewardRules}
+            settings={effectiveSettings}
+            rewardRules={effectiveRewardRules}
             flexConfig={flexConfig}
             clubConfig={clubConfig}
             pendingUpgradeTier={pendingUpgradeTier}
@@ -1285,6 +1432,8 @@ function CustomerAppShell({
             capturedRefCode={pendingRefCode}
             isFirstOrder={isFirstOrder}
             profile={authProfile.profile}
+            activeVip={activeVip}
+            onOpenMembership={handleOpenMembership}
             isOnline={isOnline}
             isSubmitting={ordersHook.isSubmitting}
             submitErrorCode={ordersHook.submitErrorCode}
@@ -1432,6 +1581,8 @@ function CustomerAppShell({
           onOpenCart={handleOpenCart}
           onSelectDepartment={handleSelectDepartment}
           onSearchGrocery={handleHubSearchGrocery}
+          isVipActive={isVipActive}
+          onOpenMembership={handleOpenMembership}
           logoTextUrl={catalog.branding.logoTextUrl}
           logoIconUrl={catalog.branding.logoIconUrl}
         />
@@ -1534,7 +1685,7 @@ function CustomerAppShell({
         <Footer
           t={t}
           language={language}
-          settings={catalog.settings}
+          settings={effectiveSettings}
         />
 
         <MobileBottomNav
@@ -1576,6 +1727,15 @@ function CustomerAppShell({
         onOpenCart={handleOpenCart}
         onOpenHub={handleOpenHub}
       />
+
+      {flashBannerText && (
+        <div
+          data-testid="global-flash-sale-banner"
+          className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 px-3 py-1.5 text-center text-xs font-black text-slate-950 shadow-xs"
+        >
+          {flashBannerText}
+        </div>
+      )}
 
       {primaryActiveOrder &&
         activeView !== 'orders' &&
@@ -1643,7 +1803,7 @@ function CustomerAppShell({
             <MarketPage
               t={t}
               language={language}
-              settings={catalog.settings}
+              settings={effectiveSettings}
               logoTextUrl={catalog.branding.logoTextUrl}
               banners={catalog.banners}
               categories={catalog.categories}
@@ -1651,7 +1811,7 @@ function CustomerAppShell({
               orders={ordersHook.orders}
               favoriteIds={favorites.favoriteIds}
               profile={authProfile.profile}
-              rewardRules={rewardRules}
+              rewardRules={effectiveRewardRules}
               clubConfig={clubConfig}
               cartSubtotalIqd={cart.summary.subtotal}
               pendingUpgradeTier={pendingUpgradeTier}
@@ -1777,6 +1937,19 @@ function CustomerAppShell({
             />
           )}
 
+          {activeView === 'membership' && (
+            <MembershipPage
+              language={language}
+              uid={authProfile.user?.uid ?? null}
+              profile={authProfile.profile}
+              activeVip={activeVip}
+              onBack={() => setActiveDepartment(null)}
+              onOrderPhysicalCardToCart={handleOrderPhysicalCardToCart}
+              onQuickOrderPhysicalCardCod={handleQuickOrderPhysicalCardCod}
+              onVipActivated={handleVipActivated}
+            />
+          )}
+
           {activeView === 'profile' && (
             <ProfilePage
               t={t}
@@ -1790,11 +1963,11 @@ function CustomerAppShell({
               uid={authProfile.user?.uid ?? null}
               isVerifiedAdmin={isVerifiedAdmin}
               anonymousDisabled={authProfile.anonymousDisabled}
-              contactLinks={catalog.settings.contactLinks ?? []}
+              contactLinks={effectiveSettings.contactLinks ?? []}
               lifetimeSavings={lifetimeSavings}
               deliveredOrderCount={deliveredOrderCount}
               orders={ordersHook.orders}
-              rewardRules={rewardRules}
+              rewardRules={effectiveRewardRules}
               flexConfig={flexConfig}
               clubConfig={clubConfig}
               pendingUpgradeTier={pendingUpgradeTier}
@@ -1824,9 +1997,11 @@ function CustomerAppShell({
               }}
               onOpenInstallGuide={() => setReplayInstallGuideOpen(true)}
               onOpenAdminPanel={() => navigateAppRoute('/admin')}
+              activeVip={activeVip}
+              onOpenMembership={handleOpenMembership}
               referralStats={referralStats}
               storyClaims={storyClaims}
-              storeWhatsappPhone={catalog.settings.whatsappPhone}
+              storeWhatsappPhone={effectiveSettings.whatsappPhone}
               onStoryClaimSubmitted={(claim) =>
                 setStoryClaims((prev) => [claim, ...prev.filter((c) => c.id !== claim.id)])
               }
@@ -1846,7 +2021,7 @@ function CustomerAppShell({
       <Footer
         t={t}
         language={language}
-        settings={catalog.settings}
+        settings={effectiveSettings}
       />
 
       <MobileBottomNav

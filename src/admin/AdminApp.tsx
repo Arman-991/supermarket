@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ClipboardList,
   CreditCard,
+  Crown,
   FolderTree,
   Gauge,
   Image as ImageIcon,
@@ -23,7 +24,9 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
   Store,
+  Tag,
   Users,
   X,
 } from 'lucide-react';
@@ -125,10 +128,13 @@ import { FlexReceivablesTab } from './tabs/FlexReceivablesTab';
 import { GrowthPromosTab } from './tabs/GrowthPromosTab';
 import { HomeEditorTab } from './tabs/HomeEditorTab';
 import { InvestorsTab } from './tabs/InvestorsTab';
+import { MembershipCardsTab } from './tabs/MembershipCardsTab';
 import { OrdersTab } from './tabs/OrdersTab';
 import { ProductsTab } from './tabs/ProductsTab';
+import { QuickPriceEditorTab } from './tabs/QuickPriceEditorTab';
 import { ReportsTab } from './tabs/ReportsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { StoreControlTab } from './tabs/StoreControlTab';
 import { DEFAULT_CLUB_CONFIG } from '../utils/clubEngine';
 import { fetchClubConfig } from '../services/clubFirestoreService';
 import {
@@ -199,6 +205,9 @@ const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
   ceo: Gauge,
   orders: ClipboardList,
   warehouse: PackageCheck,
+  storeControl: Sliders,
+  quickPrices: Tag,
+  membership: Crown,
   products: Package,
   investors: Briefcase,
   flex: CreditCard,
@@ -1053,6 +1062,37 @@ export default function AdminApp() {
                 onToast={(msg) => setBackupToast(msg)}
               />
             </Suspense>
+          )}
+
+          {activeTab === 'storeControl' && adminUser.role === 'owner' && (
+            <StoreControlTab
+              language={language}
+              actor={actor}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'quickPrices' && adminUser.role === 'owner' && (
+            <QuickPriceEditorTab
+              language={language}
+              actor={actor}
+              products={products}
+              categories={categories}
+              loading={dataLoading}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'membership' && adminUser.role === 'owner' && (
+            <MembershipCardsTab
+              language={language}
+              actor={actor}
+              orders={orders}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
           )}
 
           {activeTab === 'products' && (

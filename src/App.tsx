@@ -5,6 +5,7 @@ import {
 } from './components/VideoSplashScreen';
 import { APP_CONFIG } from './config/appConfig';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
+import { StoreConfigProvider } from './context/StoreConfigContext';
 import {
   APP_NAVIGATE_EVENT,
   TEAM_LOGIN_MODAL_EVENT,
@@ -192,7 +193,7 @@ export default function App() {
 
   if (isAdminRoute) {
     return (
-      <>
+      <StoreConfigProvider>
         {ownerQuickSwitchBar}
         <Suspense
           fallback={
@@ -204,13 +205,13 @@ export default function App() {
           <AdminApp />
         </Suspense>
         {teamLoginModal}
-      </>
+      </StoreConfigProvider>
     );
   }
 
   if (isDriverRoute) {
     return (
-      <>
+      <StoreConfigProvider>
         {ownerQuickSwitchBar}
         <Suspense
           fallback={
@@ -222,13 +223,13 @@ export default function App() {
           <DriverApp />
         </Suspense>
         {teamLoginModal}
-      </>
+      </StoreConfigProvider>
     );
   }
 
   if (isWarehouseRoute) {
     return (
-      <>
+      <StoreConfigProvider>
         {ownerQuickSwitchBar}
         <Suspense
           fallback={
@@ -240,13 +241,13 @@ export default function App() {
           <WarehouseApp />
         </Suspense>
         {teamLoginModal}
-      </>
+      </StoreConfigProvider>
     );
   }
 
   if (isInvestorRoute) {
     return (
-      <>
+      <StoreConfigProvider>
         {ownerQuickSwitchBar}
         <Suspense
           fallback={
@@ -258,28 +259,30 @@ export default function App() {
           <InvestorPortalApp />
         </Suspense>
         {teamLoginModal}
-      </>
+      </StoreConfigProvider>
     );
   }
 
   return (
-    <FlyToBasketProvider>
-      {ownerQuickSwitchBar}
-      {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
-      <Suspense
-        fallback={
-          <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">
-            <img
-              src={APP_CONFIG.logoUrl}
-              alt={APP_CONFIG.brandName}
-              className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
-            />
-          </div>
-        }
-      >
-        <CustomerApp splashDone={!showSplash} />
-      </Suspense>
-      {teamLoginModal}
-    </FlyToBasketProvider>
+    <StoreConfigProvider>
+      <FlyToBasketProvider>
+        {ownerQuickSwitchBar}
+        {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
+        <Suspense
+          fallback={
+            <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">
+              <img
+                src={APP_CONFIG.logoUrl}
+                alt={APP_CONFIG.brandName}
+                className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
+              />
+            </div>
+          }
+        >
+          <CustomerApp splashDone={!showSplash} />
+        </Suspense>
+        {teamLoginModal}
+      </FlyToBasketProvider>
+    </StoreConfigProvider>
   );
 }

@@ -6,6 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
+  Crown,
   Eye,
   EyeOff,
   Gift,
@@ -31,6 +33,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { OrderPickingDrawer } from '../components/warehouse/OrderPickingDrawer';
+import { useStoreConfig } from '../context/StoreConfigContext';
 import { APP_CONFIG } from '../config/appConfig';
 import { SEED_PRODUCTS } from '../data/erbilSeedData';
 import {
@@ -334,6 +337,7 @@ function buildSeedVisualLookup(): Record<string, WarehouseProductVisualEntry> {
 }
 
 export default function WarehouseApp() {
+  const { storeConfig } = useStoreConfig();
   const [language, setLanguage] = useState<Language>(() => loadCachedLanguage());
   const [session, setSession] = useState<WarehouseSession | null>(() =>
     loadStoredWarehouseSession()
@@ -354,8 +358,14 @@ export default function WarehouseApp() {
     Record<string, WarehouseProductVisualEntry>
   >(() => buildSeedVisualLookup());
   const [lateMinutes, setLateMinutes] = useState<number>(
-    DEFAULT_WAREHOUSE_LATE_MINUTES
+    storeConfig.warehouseLateMinutes || DEFAULT_WAREHOUSE_LATE_MINUTES
   );
+
+  useEffect(() => {
+    if (storeConfig.warehouseLateMinutes >= 1) {
+      setLateMinutes(storeConfig.warehouseLateMinutes);
+    }
+  }, [storeConfig.warehouseLateMinutes]);
 
   // UI state
   const [filterMode, setFilterMode] = useState<QueueFilterMode>('all');
@@ -566,6 +576,8 @@ export default function WarehouseApp() {
                 : undefined,
             warehousePriorityPick: d.warehousePriorityPick === true ? true : undefined,
             warehouseMysteryGift: d.warehouseMysteryGift === true ? true : undefined,
+            isVipOrder: d.isVipOrder === true ? true : undefined,
+            containsMembershipCard: d.containsMembershipCard === true ? true : undefined,
             createdAtMs: tsToMs(d.createdAt),
             updatedAtMs: tsToMs(d.updatedAt),
           };
@@ -1393,9 +1405,36 @@ export default function WarehouseApp() {
                     </div>
                   </div>
 
-                  {/* Club Priority & Monthly Mystery Gift Picker Flags */}
-                  {(order.warehousePriorityPick || order.warehouseMysteryGift) && (
+                  {/* Club Priority, VIP Express, Physical VIP Card & Mystery Gift Picker Flags */}
+                  {(order.warehousePriorityPick ||
+                    order.warehouseMysteryGift ||
+                    order.isVipOrder ||
+                    order.containsMembershipCard) && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {order.isVipOrder && (
+                        <span
+                          data-testid={`warehouse-vip-express-badge-${order.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-1 text-xs font-black text-slate-950 shadow-2xs ring-1 ring-amber-500/40"
+                        >
+                          <Crown className="h-3.5 w-3.5 fill-amber-600 text-amber-800" aria-hidden="true" />
+                          <span>VIP EXPRESS</span>
+                        </span>
+                      )}
+                      {order.containsMembershipCard && (
+                        <span
+                          data-testid={`warehouse-pack-vip-card-badge-${order.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-800 px-2.5 py-1 text-xs font-black text-amber-300 shadow-2xs ring-1 ring-amber-400/50"
+                        >
+                          <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {language === 'ku'
+                              ? 'کارتی فیزیکی VIP ببەستە'
+                              : language === 'ar'
+                                ? 'جهّز بطاقة VIP الفعلية'
+                                : 'PACK PHYSICAL VIP CARD'}
+                          </span>
+                        </span>
+                      )}
                       {order.warehousePriorityPick && (
                         <span
                           data-testid={`warehouse-priority-badge-${order.id}`}

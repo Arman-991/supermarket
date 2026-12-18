@@ -442,6 +442,24 @@ service cloud.firestore {
         data.isActive is bool;
     }
 
+    function isValidVipMembership(m) {
+      return m == null || (
+        m is map &&
+        m.keys().hasOnly([
+          'active', 'code', 'planName', 'discountPercent',
+          'freeDelivery', 'cashbackMultiplier', 'activatedAt', 'expiresAt'
+        ]) &&
+        m.active is bool &&
+        m.code is string && m.code.size() >= 3 && m.code.size() <= 32 &&
+        m.planName is string && m.planName.size() <= 100 &&
+        m.discountPercent is number && m.discountPercent >= 0 && m.discountPercent <= 50 &&
+        m.freeDelivery is bool &&
+        m.cashbackMultiplier is number && m.cashbackMultiplier >= 1 && m.cashbackMultiplier <= 10 &&
+        m.activatedAt is number &&
+        m.expiresAt is number
+      );
+    }
+
     function isValidUserProfile(data, uid) {
       return data.keys().hasOnly([
           'uid', 'name', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
@@ -457,6 +475,7 @@ service cloud.firestore {
           'isFoundingMember', 'platinumMysteryGiftMonth', 'walletEntries',
           'flexEligible', 'flexCreditLimit', 'flexBalanceOwed', 'flexDueDate',
           'flexOnTimeRepayments', 'flexLateRepayments', 'flexOverdue',
+          'vipMembership',
           'createdAt', 'updatedAt'
         ]) &&
         data.uid == uid &&
@@ -492,6 +511,7 @@ service cloud.firestore {
         (!('savedLists' in data) || (data.savedLists is list && data.savedLists.size() <= 12)) &&
         (!('walletEntries' in data) || (data.walletEntries is list && data.walletEntries.size() <= 40)) &&
         (!('membershipTier' in data) || data.membershipTier in ['standard', 'silver', 'gold', 'platinum']) &&
+        (!('vipMembership' in data) || isValidVipMembership(data.vipMembership)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -515,7 +535,8 @@ service cloud.firestore {
           'uid', 'fullName', 'phone', 'phoneDisplay', 'phoneNormalized',
           'whatsappEnabled', 'verificationStatus', 'isVerified',
           'whatsappVerified', 'whatsappVerifiedAt', 'customerLocation',
-          'neighborhood', 'buildingNote', 'receiveWhatsappReceipts', 'updatedAt'
+          'neighborhood', 'buildingNote', 'receiveWhatsappReceipts',
+          'vipMembership', 'updatedAt'
         ]) &&
         data.uid == uid &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
@@ -531,6 +552,7 @@ service cloud.firestore {
         (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 240)) &&
         (!('buildingNote' in data) || (data.buildingNote is string && data.buildingNote.size() <= 200)) &&
         (!('receiveWhatsappReceipts' in data) || data.receiveWhatsappReceipts is bool) &&
+        (!('vipMembership' in data) || isValidVipMembership(data.vipMembership)) &&
         data.updatedAt is timestamp;
     }
 
@@ -581,6 +603,7 @@ service cloud.firestore {
           'clubRewardsSettled',
           'promoCode', 'promoCodeType', 'promoDiscountIqd', 'referrerUid',
           'referralRewardSettled', 'hasDaily250Deal', 'daily250DealProductId',
+          'containsMembershipCard', 'membershipPlanId', 'isVipOrder', 'membershipCode', 'vipDiscountAmount',
           'createdAt', 'updatedAt'
         ]) &&
         data.orderNumber is string && data.orderNumber.matches('^SM-[0-9]{4,6}$') &&
@@ -601,6 +624,7 @@ service cloud.firestore {
         data.get('membershipFeeIqd', 0) <= 250000 &&
         data.get('clubDiscountIqd', 0) <= 5000000 &&
         data.get('promoDiscountIqd', 0) <= 5000000 &&
+        data.get('vipDiscountAmount', 0) <= 5000000 &&
         data.get('cashbackCredited', false) == false &&
         data.get('walletRefunded', false) == false &&
         data.get('customerStatsSynced', false) == false &&
@@ -846,6 +870,80 @@ service cloud.firestore {
         (!('logoIconUrl' in data) || (data.logoIconUrl is string && data.logoIconUrl.size() <= 90000)) &&
         (!('splashVideoUrl' in data) || (data.splashVideoUrl is string && data.splashVideoUrl.size() <= 500)) &&
         (!('installVideoUrl' in data) || (data.installVideoUrl is string && data.installVideoUrl.size() <= 500)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasOnly([
+          'splashVideoUrl', 'splashVideoVersion', 'splashEnabled',
+          'splashMaxDurationSec', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        (!('splashVideoUrl' in data) || (data.splashVideoUrl is string && data.splashVideoUrl.size() <= 1000)) &&
+        (!('splashVideoVersion' in data) || (data.splashVideoVersion is number && data.splashVideoVersion >= 0)) &&
+        (!('splashEnabled' in data) || data.splashEnabled is bool) &&
+        (!('splashMaxDurationSec' in data) || (data.splashMaxDurationSec is number && data.splashMaxDurationSec >= 2 && data.splashMaxDurationSec <= 30)) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidStoreMasterConfig(data) {
+      return data.keys().hasOnly([
+          'deliveryFeeIqd', 'freeDeliveryThresholdIqd', 'minimumOrderIqd', 'cashBankPercent',
+          'currencyLabelKu', 'currencyLabelAr', 'currencyLabelEn',
+          'flashBannerEnabled', 'flashBannerKu', 'flashBannerAr', 'flashBannerEn',
+          'whatsappNumber', 'supportPhone', 'instagramUrl', 'facebookUrl',
+          'isStoreOpen', 'closedMessageKu', 'closedMessageAr', 'closedMessageEn',
+          'workingHoursKu', 'workingHoursAr', 'workingHoursEn',
+          'estimatedDeliveryTimeKu', 'estimatedDeliveryTimeAr', 'estimatedDeliveryTimeEn',
+          'warehouseLateMinutes', 'onboardingEnabled', 'membership',
+          'updatedAtMs', 'updatedAt'
+        ]) &&
+        (!('deliveryFeeIqd' in data) || (data.deliveryFeeIqd is number && data.deliveryFeeIqd >= 0 && data.deliveryFeeIqd <= 500000)) &&
+        (!('freeDeliveryThresholdIqd' in data) || (data.freeDeliveryThresholdIqd is number && data.freeDeliveryThresholdIqd >= 0 && data.freeDeliveryThresholdIqd <= 5000000)) &&
+        (!('minimumOrderIqd' in data) || (data.minimumOrderIqd is number && data.minimumOrderIqd >= 0 && data.minimumOrderIqd <= 5000000)) &&
+        (!('cashBankPercent' in data) || (data.cashBankPercent is number && data.cashBankPercent >= 0 && data.cashBankPercent <= 25)) &&
+        (!('flashBannerEnabled' in data) || data.flashBannerEnabled is bool) &&
+        (!('isStoreOpen' in data) || data.isStoreOpen is bool) &&
+        (!('warehouseLateMinutes' in data) || (data.warehouseLateMinutes is number && data.warehouseLateMinutes >= 1 && data.warehouseLateMinutes <= 180)) &&
+        (!('onboardingEnabled' in data) || data.onboardingEnabled is bool) &&
+        (!('membership' in data) || data.membership is map) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidMembershipCode(data, codeId) {
+      return data.keys().hasAll([
+          'code', 'status', 'planId', 'planName', 'priceIqd',
+          'validityDays', 'discountPercent', 'freeDelivery', 'cashbackMultiplier'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'status', 'planId', 'planName', 'priceIqd',
+          'validityDays', 'discountPercent', 'freeDelivery', 'cashbackMultiplier',
+          'note', 'linkedOrderId', 'activatedByUid', 'activatedByName', 'activatedByPhone',
+          'activatedAtMs', 'activatedAt', 'expiresAtMs', 'createdAtMs', 'createdAt',
+          'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.code == codeId &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 32 &&
+        data.status in ['unused', 'active', 'expired', 'revoked'] &&
+        data.planId is string && data.planId.size() <= 64 &&
+        data.planName is string && data.planName.size() <= 100 &&
+        data.priceIqd is number && data.priceIqd >= 0 && data.priceIqd <= 1000000 &&
+        data.validityDays is number && data.validityDays >= 1 && data.validityDays <= 730 &&
+        data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 50 &&
+        data.freeDelivery is bool &&
+        data.cashbackMultiplier is number && data.cashbackMultiplier >= 1 && data.cashbackMultiplier <= 10 &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 200)) &&
+        (!('linkedOrderId' in data) || data.linkedOrderId == null || (data.linkedOrderId is string && data.linkedOrderId.size() <= 128)) &&
+        (!('activatedByUid' in data) || data.activatedByUid == null || (data.activatedByUid is string && data.activatedByUid.size() <= 128)) &&
+        (!('activatedByName' in data) || data.activatedByName == null || (data.activatedByName is string && data.activatedByName.size() <= 120)) &&
+        (!('activatedByPhone' in data) || data.activatedByPhone == null || (data.activatedByPhone is string && data.activatedByPhone.size() <= 40)) &&
+        (!('activatedAtMs' in data) || data.activatedAtMs == null || data.activatedAtMs is number) &&
+        (!('expiresAtMs' in data) || data.expiresAtMs == null || data.expiresAtMs is number) &&
+        (!('createdAtMs' in data) || data.createdAtMs is number) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('activatedAt' in data) || data.activatedAt == null || data.activatedAt is timestamp) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -1353,6 +1451,8 @@ service cloud.firestore {
         settingId == 'flexConfig' ||
         settingId == 'clubConfig' ||
         settingId == 'app' ||
+        settingId == 'appConfig' ||
+        settingId == 'storeConfig' ||
         settingId == 'branding' ||
         settingId == 'catalogMeta' ||
         settingId == 'driverRates' ||
@@ -1377,6 +1477,12 @@ service cloud.firestore {
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'app' &&
             isValidAppSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'appConfig' &&
+            isValidAppConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'storeConfig' &&
+            isValidStoreMasterConfig(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'branding' &&
             isValidBrandingSettings(incoming()) &&
@@ -1442,6 +1548,12 @@ service cloud.firestore {
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'app' &&
             isValidAppSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'appConfig' &&
+            isValidAppConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'storeConfig' &&
+            isValidStoreMasterConfig(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'branding' &&
             isValidBrandingSettings(incoming()) &&
@@ -1628,12 +1740,17 @@ service cloud.firestore {
             ]) &&
             request.resource.data.walletBalance <= resource.data.get('walletBalance', 0) + 10000
           ) || (
+            isUserSelf(uid) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vipMembership', 'updatedAt']) &&
+            request.resource.data.vipMembership is map &&
+            getAfter(/databases/$(database)/documents/membershipCodes/$(request.resource.data.vipMembership.code)).data.activatedByUid == request.auth.uid
+          ) || (
             isAdmin() &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'cart', 'walletBalance', 'walletEntries', 'pendingCashback', 'walletExpiresAtMs',
               'totalOrders', 'totalSpentIqd', 'totalSavingsIqd',
               'isVerified', 'verificationStatus', 'whatsappEnabled', 'whatsappVerified', 'whatsappVerifiedAt',
-              'completedPaidOrders', 'membershipTier', 'membershipExpiry',
+              'completedPaidOrders', 'membershipTier', 'membershipExpiry', 'vipMembership',
               'monthlySpendIqd', 'monthlySpendKey', 'cumulativeSpendIqd',
               'isFoundingMember', 'platinumMysteryGiftMonth',
               'flexEligible', 'flexCreditLimit', 'flexBalanceOwed', 'flexDueDate',
@@ -1674,6 +1791,11 @@ service cloud.firestore {
         isValidCustomerProfile(incoming(), uid) &&
         incoming().updatedAt == request.time && (
           isAdmin() || (
+            isUserSelf(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['vipMembership', 'updatedAt']) &&
+            incoming().vipMembership is map &&
+            get(/databases/$(database)/documents/membershipCodes/$(incoming().vipMembership.code)).data.activatedByUid == request.auth.uid
+          ) || (
             isUserSelf(uid) && (
               (incoming().whatsappVerified == false &&
                incoming().get('isVerified', false) == false &&
@@ -1686,6 +1808,29 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(uid) && (isUserSelf(uid) || isOwner());
+    }
+
+    // membershipCodes: printed physical VIP card codes; owner creates/lists/manages, signed-in customer reads single code & redeems atomically once
+    match /membershipCodes/{codeId} {
+      allow get: if isValidId(codeId) && isSignedIn();
+      allow list: if isOwner();
+      allow create: if isValidId(codeId) &&
+        isOwner() &&
+        isValidMembershipCode(incoming(), codeId);
+      allow update: if isValidId(codeId) &&
+        isValidMembershipCode(incoming(), codeId) && (
+          isOwner() || (
+            isSignedIn() &&
+            existing().status == 'unused' &&
+            incoming().status == 'active' &&
+            incoming().activatedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'activatedByUid', 'activatedByName', 'activatedByPhone',
+              'activatedAtMs', 'activatedAt', 'expiresAtMs', 'updatedAtMs', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(codeId) && isOwner();
     }
 
     // orders: customer reads own / creates New or Pending; owner & staff, warehouse pickers, and drivers have strictly scoped update permissions

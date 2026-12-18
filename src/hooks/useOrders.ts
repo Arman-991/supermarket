@@ -91,6 +91,11 @@ export function useOrders(uid: string | null, authReady: boolean) {
       referrerUid?: string | null;
       hasDaily250Deal?: boolean;
       daily250DealProductId?: string | null;
+      containsMembershipCard?: boolean;
+      membershipPlanId?: string | null;
+      isVipOrder?: boolean;
+      membershipCode?: string | null;
+      vipDiscountAmount?: number;
       onOrderIdAllocated?: (orderId: string) => void;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
@@ -146,6 +151,11 @@ export function useOrders(uid: string | null, authReady: boolean) {
           referrerUid: params.referrerUid,
           hasDaily250Deal: params.hasDaily250Deal,
           daily250DealProductId: params.daily250DealProductId,
+          containsMembershipCard: params.containsMembershipCard,
+          membershipPlanId: params.membershipPlanId,
+          isVipOrder: params.isVipOrder,
+          membershipCode: params.membershipCode,
+          vipDiscountAmount: params.vipDiscountAmount,
           onOrderIdAllocated: params.onOrderIdAllocated,
         });
         return order;

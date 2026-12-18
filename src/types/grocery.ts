@@ -2,7 +2,13 @@ export type Language = 'ku' | 'ar' | 'en';
 
 export type TextDirection = 'ltr' | 'rtl';
 
-export type AppView = 'market' | 'categories' | 'quicklist' | 'orders' | 'profile';
+export type AppView =
+  | 'market'
+  | 'categories'
+  | 'quicklist'
+  | 'orders'
+  | 'profile'
+  | 'membership';
 
 export type DepartmentId =
   | 'grocery'
@@ -94,6 +100,9 @@ export type AdminTabId =
   | 'ceo'
   | 'orders'
   | 'warehouse'
+  | 'storeControl'
+  | 'quickPrices'
+  | 'membership'
   | 'products'
   | 'investors'
   | 'flex'
@@ -402,6 +411,8 @@ export interface UserProfile {
   flexOnTimeRepayments?: number;
   flexLateRepayments?: number;
   flexOverdue?: boolean;
+  // Physical VIP Membership Card activation record
+  vipMembership?: VipMembershipProfile | null;
   createdAt?: string | number | null;
   updatedAt?: string | number | null;
 }
@@ -585,6 +596,12 @@ export interface OrderRecord {
   referralRewardSettled?: boolean;
   hasDaily250Deal?: boolean;
   daily250DealProductId?: string | null;
+  // Physical VIP Membership Card order & active VIP checkout perks
+  containsMembershipCard?: boolean;
+  membershipPlanId?: string | null;
+  isVipOrder?: boolean;
+  membershipCode?: string | null;
+  vipDiscountAmount?: number;
   grossMarginIqd?: number;
   customerLanguage?: Language;
   createdAtMs: number;
@@ -1042,6 +1059,101 @@ export interface PromoCodeAnalyticsRow {
   totalDiscountGivenIqd: number;
 }
 
+// --- Splash Video App Config (`settings/appConfig`) ---
 
+export interface AppSplashConfig {
+  splashVideoUrl: string;
+  splashVideoVersion: number;
+  splashEnabled: boolean;
+  splashMaxDurationSec: number;
+  updatedAtMs?: number;
+}
 
+// --- Physical VIP Membership Card System ---
 
+export interface VipMembershipProfile {
+  active: boolean;
+  code: string;
+  planName: string;
+  discountPercent: number;
+  freeDelivery: boolean;
+  cashbackMultiplier: number;
+  activatedAt?: number | null;
+  expiresAt: number;
+}
+
+export type MembershipCodeStatus = 'unused' | 'active' | 'expired' | 'revoked';
+
+export interface MembershipCodeRecord {
+  code: string;
+  status: MembershipCodeStatus;
+  planId: string;
+  planName: string;
+  priceIqd: number;
+  validityDays: number;
+  discountPercent: number;
+  freeDelivery: boolean;
+  cashbackMultiplier: number;
+  note?: string;
+  linkedOrderId?: string | null;
+  activatedByUid?: string | null;
+  activatedByName?: string | null;
+  activatedByPhone?: string | null;
+  activatedAtMs?: number | null;
+  expiresAtMs?: number | null;
+  createdAtMs: number;
+  updatedAtMs?: number;
+}
+
+export interface MembershipPlanConfig {
+  enabled: boolean;
+  planId: string;
+  cardNameKu: string;
+  cardNameAr: string;
+  cardNameEn: string;
+  priceIqd: number;
+  validityDays: number;
+  discountPercent: number;
+  freeDelivery: boolean;
+  cashbackMultiplier: number;
+  benefitsKu: string[];
+  benefitsAr: string[];
+  benefitsEn: string[];
+}
+
+// --- Master Store Values & Rules (`settings/storeConfig`) ---
+
+export interface StoreMasterConfig {
+  // Pricing & Delivery Controls
+  deliveryFeeIqd: number;
+  freeDeliveryThresholdIqd: number;
+  minimumOrderIqd: number;
+  cashBankPercent: number;
+  currencyLabelKu: string;
+  currencyLabelAr: string;
+  currencyLabelEn: string;
+  flashBannerEnabled: boolean;
+  flashBannerKu: string;
+  flashBannerAr: string;
+  flashBannerEn: string;
+  // Operations & Contact Controls
+  whatsappNumber: string;
+  supportPhone: string;
+  instagramUrl: string;
+  facebookUrl: string;
+  isStoreOpen: boolean;
+  closedMessageKu: string;
+  closedMessageAr: string;
+  closedMessageEn: string;
+  workingHoursKu: string;
+  workingHoursAr: string;
+  workingHoursEn: string;
+  estimatedDeliveryTimeKu: string;
+  estimatedDeliveryTimeAr: string;
+  estimatedDeliveryTimeEn: string;
+  warehouseLateMinutes: number;
+  onboardingEnabled: boolean;
+  // Physical VIP Membership Card Plan
+  membership: MembershipPlanConfig;
+  updatedAtMs?: number;
+}
