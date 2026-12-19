@@ -55,9 +55,11 @@ import type {
   DriverRateConfig,
   FlexSettingsConfig,
   Language,
+  MembershipCardTierId,
   OrderRecord,
   OrderStatus,
 } from '../types/grocery';
+import { recordDeliveredPromoOrder } from '../services/promoService';
 import {
   DRIVER_GPS_THROTTLE_MS,
   buildDriverCopyLocationText,
@@ -1067,6 +1069,17 @@ export default function DriverApp() {
               membershipPlanId:
                 typeof d.membershipPlanId === 'string' ? d.membershipPlanId : undefined,
               isVipOrder: d.isVipOrder === true ? true : undefined,
+              membershipTierId:
+                d.membershipTierId === 'silver' ||
+                d.membershipTierId === 'gold' ||
+                d.membershipTierId === 'platinum' ||
+                d.membershipTierId === 'vip'
+                  ? (d.membershipTierId as MembershipCardTierId)
+                  : undefined,
+              priorityDispatchLabel:
+                typeof d.priorityDispatchLabel === 'string'
+                  ? d.priorityDispatchLabel
+                  : undefined,
               membershipCode:
                 typeof d.membershipCode === 'string' ? d.membershipCode : undefined,
               vipDiscountAmount:
@@ -1493,12 +1506,6 @@ export default function DriverApp() {
         driverName = String(d.name || 'Suppermart Driver');
         driverPhone = String(d.phone || phoneOrIdInput.trim());
         driverCode = String(d.driverCode || snap.id);
-      } else if (cleanId === 'driver1' && cleanPin === '1234') {
-        // Built-in default live test driver verified server-side by firestore.rules
-        driverId = 'driver1';
-        driverName = 'Karwan Driver';
-        driverPhone = '0750 123 4567';
-        driverCode = 'DRV-01';
       } else {
         setLoginError(c.invalidPin);
         return;
@@ -1794,6 +1801,12 @@ export default function DriverApp() {
         await settleOrderClubRewardsOnDelivery({
           order,
           clubConfig,
+        }).catch(() => undefined);
+
+        void recordDeliveredPromoOrder({
+          ...order,
+          status: 'Delivered',
+          deliveredAtMs,
         }).catch(() => undefined);
 
         await settleReferralRewardOnOrderStatusChange({
@@ -2207,14 +2220,22 @@ export default function DriverApp() {
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <span>{formatDisplayOrderCode(ord)}</span>
-                        {ord.isVipOrder && (
-                          <span className="rounded-md bg-amber-300 px-1.5 py-0.5 font-sans text-[10px] font-black text-slate-950">
-                            VIP
+                        {(ord.isVipOrder || ord.membershipTierId) && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-sans text-[10px] font-black uppercase ${
+                              ord.membershipTierId === 'platinum'
+                                ? 'bg-cyan-300 text-slate-950'
+                                : ord.membershipTierId === 'silver'
+                                  ? 'bg-slate-200 text-slate-900'
+                                  : 'bg-amber-300 text-slate-950'
+                            }`}
+                          >
+                            {(ord.membershipTierId || 'VIP').toUpperCase()}
                           </span>
                         )}
                         {ord.containsMembershipCard && (
                           <span className="rounded-md bg-emerald-700 px-1.5 py-0.5 font-sans text-[10px] font-black text-amber-200">
-                            VIP CARD
+                            CARD
                           </span>
                         )}
                         {(ord.paymentMethod === 'flex_70_30' ||
@@ -2343,30 +2364,50 @@ export default function DriverApp() {
                           {displayCode}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
-                          {order.isVipOrder && (
-                            <span
-                              data-testid="driver-vip-member-badge"
-                              className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-amber-300 to-yellow-400 px-3 py-1 text-xs font-black text-slate-950 shadow-2xs"
-                            >
-                              <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>VIP MEMBER</span>
-                            </span>
-                          )}
-                          {order.containsMembershipCard && (
-                            <span
-                              data-testid="driver-physical-vip-card-badge"
-                              className="inline-flex items-center gap-1 rounded-xl border border-amber-300/70 bg-emerald-950 px-3 py-1 text-xs font-black text-amber-300 shadow-2xs"
-                            >
-                              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>
-                                {language === 'ku'
-                                  ? 'کارتی فیزیکی VIP بگەیەنە'
-                                  : language === 'ar'
-                                    ? 'تسليم بطاقة VIP الفعلية'
-                                    : 'DELIVER PHYSICAL VIP CARD'}
+                          {(order.isVipOrder || order.membershipTierId) && (() => {
+                            const tId = order.membershipTierId ?? 'vip';
+                            const cls =
+                              tId === 'vip'
+                                ? 'bg-gradient-to-r from-emerald-950 to-slate-950 text-amber-300 ring-1 ring-amber-300/70'
+                                : tId === 'platinum'
+                                  ? 'bg-gradient-to-r from-cyan-200 to-slate-200 text-slate-950'
+                                  : tId === 'gold'
+                                    ? 'bg-gradient-to-r from-amber-300 to-yellow-400 text-slate-950'
+                                    : 'bg-gradient-to-r from-slate-200 to-slate-300 text-slate-900';
+                            return (
+                              <span
+                                data-testid="driver-vip-member-badge"
+                                className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-black shadow-2xs ${cls}`}
+                              >
+                                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{`${tId.toUpperCase()} MEMBER`}</span>
                               </span>
-                            </span>
-                          )}
+                            );
+                          })()}
+                          {order.containsMembershipCard && (() => {
+                            const cardTierRaw = (order.membershipPlanId || '')
+                              .replace(/^suppermart-/i, '')
+                              .replace(/^card-/i, '')
+                              .toUpperCase();
+                            const cardTierDisplay = ['SILVER', 'GOLD', 'PLATINUM', 'VIP'].includes(cardTierRaw)
+                              ? cardTierRaw
+                              : 'VIP';
+                            return (
+                              <span
+                                data-testid="driver-physical-vip-card-badge"
+                                className="inline-flex items-center gap-1 rounded-xl border border-amber-300/70 bg-emerald-950 px-3 py-1 text-xs font-black text-amber-300 shadow-2xs"
+                              >
+                                <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>
+                                  {language === 'ku'
+                                    ? `کارتی فیزیکی ${cardTierDisplay} بگەیەنە`
+                                    : language === 'ar'
+                                      ? `تسليم بطاقة ${cardTierDisplay} الفعلية`
+                                      : `DELIVER PHYSICAL ${cardTierDisplay} CARD`}
+                                </span>
+                              </span>
+                            );
+                          })()}
                           {isFlexOrder && (
                             <span
                               data-testid="driver-flex-header-badge"

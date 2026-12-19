@@ -1,4 +1,5 @@
-import { Award, CalendarClock, CheckCircle2, Sparkles } from 'lucide-react';
+import { Award, CalendarClock, CheckCircle2 } from 'lucide-react';
+import { CrownVipSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import type { ClubSettingsConfig, Language, UserProfile } from '../types/grocery';
 import {
@@ -108,7 +109,7 @@ export function ClubCampaignBanners({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#141A15] uppercase">
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <CrownVipSvg className="h-3 w-3" />
                   {c.foundingTitle}
                 </span>
                 <span className="rounded-md border border-amber-300/40 bg-white/10 px-2 py-0.5 text-[11px] font-extrabold text-amber-200 tabular-nums">

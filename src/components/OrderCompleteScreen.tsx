@@ -1,4 +1,5 @@
-import { CheckCircle2, MessageCircle, ShoppingBag, Sparkles, Wallet, X } from 'lucide-react';
+import { CheckCircle2, MessageCircle, ShoppingBag, Wallet, X } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import type { Language, OrderRecord, SurpriseScratchCard } from '../types/grocery';
 import { buildWhatsAppReceiptPayload } from '../utils/whatsappReceipt';
@@ -150,7 +151,7 @@ export function OrderCompleteScreen({
             />
           ) : (
             <div className="flex items-center gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/50 p-3 text-xs font-medium text-amber-900">
-              <Sparkles className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <HighlightBadgeSvg className="h-4 w-4 shrink-0 text-amber-600" />
               <span>{c.scratchHint}</span>
             </div>
           )}

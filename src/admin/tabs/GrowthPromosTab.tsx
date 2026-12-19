@@ -11,11 +11,11 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Sparkles,
   Trash2,
   X,
   XCircle,
 } from 'lucide-react';
+import { SponsoredTagSvg } from '../../components/icons/BrandIcons';
 import type {
   Language,
   OrderRecord,
@@ -607,7 +607,7 @@ export function GrowthPromosTab({
               : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <SponsoredTagSvg className="h-4 w-4" />
           <span>{copy.promosTab}</span>
           <span
             className={`rounded-md px-1.5 py-0.5 text-xs font-extrabold tabular-nums ${

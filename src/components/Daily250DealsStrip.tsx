@@ -1,4 +1,5 @@
-import { Check, Lock, Sparkles, Tag, Trash2 } from 'lucide-react';
+import { Check, Lock, Tag, Trash2 } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import type { Language, Product } from '../types/grocery';
 import {
@@ -230,7 +231,7 @@ export function Daily250DealsStrip({
                   >
                     {isUnlocked ? (
                       <>
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <HighlightBadgeSvg className="h-3.5 w-3.5" />
                         <span>{hasDealInCart ? c.replaceCta : c.addCta}</span>
                       </>
                     ) : (

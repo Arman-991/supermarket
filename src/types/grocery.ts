@@ -103,6 +103,8 @@ export type AdminTabId =
   | 'storeControl'
   | 'quickPrices'
   | 'membership'
+  | 'sponsoredAds'
+  | 'topPromoters'
   | 'products'
   | 'investors'
   | 'flex'
@@ -309,6 +311,11 @@ export interface Product {
   vipWholesaleBundle?: boolean;
   // Daily 250 IQD Loss-Leader Deal (max 3 active pinned staples, unlocked at 15,000 IQD non-deal cart)
   isDaily250Deal?: boolean;
+  // Paid Product Ranking & Sponsored Brand Fields
+  displayPriority?: number;
+  isSponsored?: boolean;
+  brandName?: string;
+  sponsorBadgeText?: string;
   createdAt?: string | number | null;
   updatedAt?: string | number | null;
 }
@@ -411,8 +418,11 @@ export interface UserProfile {
   flexOnTimeRepayments?: number;
   flexLateRepayments?: number;
   flexOverdue?: boolean;
-  // Physical VIP Membership Card activation record
+  // Physical VIP & 4-Tier Membership Card activation record
   vipMembership?: VipMembershipProfile | null;
+  membership?: CustomerCardMembership | null;
+  cashBankBalance?: number;
+  referredByPromoCode?: string | null;
   createdAt?: string | number | null;
   updatedAt?: string | number | null;
 }
@@ -596,9 +606,12 @@ export interface OrderRecord {
   referralRewardSettled?: boolean;
   hasDaily250Deal?: boolean;
   daily250DealProductId?: string | null;
-  // Physical VIP Membership Card order & active VIP checkout perks
+  // Physical 4-Tier Membership Card order & active tier checkout perks
   containsMembershipCard?: boolean;
   membershipPlanId?: string | null;
+  membershipTierId?: MembershipCardTierId | null;
+  memberDiscountIqd?: number;
+  priorityDispatchLabel?: string | null;
   isVipOrder?: boolean;
   membershipCode?: string | null;
   vipDiscountAmount?: number;
@@ -1069,15 +1082,72 @@ export interface AppSplashConfig {
   updatedAtMs?: number;
 }
 
-// --- Physical VIP Membership Card System ---
+// --- Luxury 4-Tier Membership Card System ---
 
-export interface VipMembershipProfile {
+export type MembershipCardTierId = 'silver' | 'gold' | 'platinum' | 'vip';
+
+export interface NormalUserBaselineRules {
+  freeDeliveryMinIqd: number;
+  discountPercent: number;
+  cashBankPercent: number;
+  baseDeliveryFeeIqd: number;
+  priorityLabelEn: string;
+  priorityLabelKu: string;
+  priorityLabelAr: string;
+}
+
+export interface MembershipTierRule {
+  tierId: MembershipCardTierId;
+  enabled: boolean;
+  codePrefix: string;
+  nameKu: string;
+  nameAr: string;
+  nameEn: string;
+  taglineKu: string;
+  taglineAr: string;
+  taglineEn: string;
+  priceIqd: number;
+  validityDays: number;
+  discountPercent: number;
+  freeDeliveryMinIqd: number; // 0 means Always Free Delivery
+  cashBankPercent: number;
+  priorityLevel: number; // 1 Silver, 2 Gold, 3 Platinum, 4 VIP
+  priorityLabelKu: string;
+  priorityLabelAr: string;
+  priorityLabelEn: string;
+  benefitsKu: string[];
+  benefitsAr: string[];
+  benefitsEn: string[];
+}
+
+export type MembershipTiersMap = Record<MembershipCardTierId, MembershipTierRule>;
+
+export interface CustomerCardMembership {
   active: boolean;
+  tierId: MembershipCardTierId;
   code: string;
   planName: string;
   discountPercent: number;
+  freeDeliveryMinIqd: number;
   freeDelivery: boolean;
+  cashBankPercent: number;
   cashbackMultiplier: number;
+  priorityLabel: string;
+  activatedAt: number;
+  expiresAt: number;
+}
+
+export interface VipMembershipProfile {
+  active: boolean;
+  tierId?: MembershipCardTierId;
+  code: string;
+  planName: string;
+  discountPercent: number;
+  freeDeliveryMinIqd?: number;
+  freeDelivery: boolean;
+  cashBankPercent?: number;
+  cashbackMultiplier: number;
+  priorityLabel?: string;
   activatedAt?: number | null;
   expiresAt: number;
 }
@@ -1087,13 +1157,17 @@ export type MembershipCodeStatus = 'unused' | 'active' | 'expired' | 'revoked';
 export interface MembershipCodeRecord {
   code: string;
   status: MembershipCodeStatus;
+  tierId?: MembershipCardTierId;
   planId: string;
   planName: string;
   priceIqd: number;
   validityDays: number;
   discountPercent: number;
+  freeDeliveryMinIqd?: number;
   freeDelivery: boolean;
+  cashBankPercent?: number;
   cashbackMultiplier: number;
+  priorityLabel?: string;
   note?: string;
   linkedOrderId?: string | null;
   activatedByUid?: string | null;
@@ -1119,6 +1193,113 @@ export interface MembershipPlanConfig {
   benefitsKu: string[];
   benefitsAr: string[];
   benefitsEn: string[];
+}
+
+// --- In-Feed Sponsored Brand Ads ---
+
+export interface SponsoredBrandAd {
+  id: string;
+  brandName: string;
+  headlineKu: string;
+  headlineAr: string;
+  headlineEn: string;
+  taglineKu: string;
+  taglineAr: string;
+  taglineEn: string;
+  logoUrl: string;
+  bannerImageUrl: string;
+  linkedProductIds: string[];
+  departmentId: DepartmentId | 'all';
+  active: boolean;
+  sortOrder: number;
+  clicksCount: number;
+  impressionsCount: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+// --- "Top Person Promo" Monthly Affiliate System ---
+
+export type PromoterRateMode = 'auto_tier' | 'fixed_250' | 'fixed_500' | 'custom';
+
+export interface PromoRulesConfig {
+  enabled: boolean;
+  minMonthlyOrderIqd: number; // default 30000
+  baseRewardPerPersonIqd: number; // default 250
+  topRewardPerPersonIqd: number; // default 500
+  topTierMinBuyers: number; // default 50
+  qualificationMode: 'single_or_cumulative';
+}
+
+export interface PromoterRecord {
+  code: string; // doc ID, uppercase e.g. ARMAN25
+  fullName: string;
+  phone: string;
+  phoneNormalized: string;
+  customerUid?: string | null;
+  rateMode: PromoterRateMode;
+  customRateIqd?: number | null;
+  active: boolean;
+  notes?: string;
+  createdAtMs: number;
+  updatedAtMs?: number;
+}
+
+export interface PromoterBuyerStat {
+  key: string;
+  name: string;
+  phone: string;
+  uid?: string | null;
+  totalDeliveredIqd: number;
+  orderCount: number;
+  qualified: boolean;
+  lastOrderId?: string;
+  lastOrderAtMs?: number;
+}
+
+export interface PromoMonthlyStatRecord {
+  id: string; // `${CODE}_${YYYY-MM}`
+  code: string;
+  monthKey: string; // YYYY-MM
+  buyers: Record<string, PromoterBuyerStat>;
+  processedOrderIds?: string[];
+  totalInvitedBuyers: number;
+  qualifiedBuyerCount: number;
+  totalDeliveredRevenueIqd: number;
+  effectiveRateIqd: number;
+  calculatedEarningsIqd: number;
+  updatedAtMs: number;
+}
+
+export type PromoPayoutStatus = 'pending' | 'paid_cash' | 'credited_cashbank';
+
+export interface PromoPayoutRecord {
+  id: string; // `${CODE}_${YYYY-MM}`
+  code: string;
+  monthKey: string;
+  promoterName: string;
+  promoterPhone: string;
+  customerUid?: string | null;
+  qualifiedBuyerCount: number;
+  ratePerPersonIqd: number;
+  amountIqd: number;
+  status: PromoPayoutStatus;
+  settledAtMs?: number | null;
+  settledBy?: string | null;
+  note?: string;
+  createdAtMs: number;
+  updatedAtMs?: number;
+}
+
+export interface CashBankTransactionRecord {
+  id: string;
+  uid: string;
+  type: 'promoter_payout' | 'order_cashback' | 'admin_credit' | 'redemption';
+  amountIqd: number;
+  referenceId: string;
+  note: string;
+  createdAtMs: number;
+  createdBy?: string | null;
 }
 
 // --- Master Store Values & Rules (`settings/storeConfig`) ---
@@ -1153,7 +1334,14 @@ export interface StoreMasterConfig {
   estimatedDeliveryTimeEn: string;
   warehouseLateMinutes: number;
   onboardingEnabled: boolean;
-  // Physical VIP Membership Card Plan
+  // Legacy VIP Membership Card Plan (synced with membershipTiers.vip)
   membership: MembershipPlanConfig;
+  // Normal User Baseline vs 4-Tier Membership Cards
+  normalUserRules: NormalUserBaselineRules;
+  membershipTiers: MembershipTiersMap;
+  // In-Feed Sponsored Brand Ad Injection Interval (6 or 7 items)
+  adInterval: number;
+  // Top Person Promo Monthly Affiliate Rules
+  promoRules: PromoRulesConfig;
   updatedAtMs?: number;
 }

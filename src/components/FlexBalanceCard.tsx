@@ -9,10 +9,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
-  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import type {
   FlexSettingsConfig,
@@ -245,7 +245,7 @@ export function FlexBalanceCard({
                 : 'bg-[#F59E0B] text-slate-950'
             }`}
           >
-            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <HighlightBadgeSvg className="h-3 w-3 shrink-0" />
             <span>
               +{formatIqd(flexConfig.repaymentBonusIqd, language)}
             </span>

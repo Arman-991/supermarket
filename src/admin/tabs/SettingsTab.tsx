@@ -9,12 +9,12 @@ import {
   Loader2,
   Power,
   Save,
-  Sparkles,
   Trash2,
   Video,
   Wallet,
   Zap,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from '../../components/icons/BrandIcons';
 import type {
   AppOnboardingSettings,
   CityConfig,
@@ -1538,7 +1538,7 @@ export function SettingsTab({
           <div className="space-y-3 rounded-xl border border-amber-300/70 bg-gradient-to-br from-amber-50/70 to-white p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                <HighlightBadgeSvg className="h-4 w-4 text-amber-600" />
                 <h4 className="text-sm font-extrabold text-[#141A15]">
                   {language === 'ku'
                     ? 'کەمپەینی یانەی دامەزرێنەرانی 500'

@@ -1083,7 +1083,7 @@ const CATEGORY_FALLBACK_EMOJI: Record<string, string> = {
   Coffee: '🫖',
   Sun: '🍯',
   Cookie: '🥜',
-  Sparkles: '🌶️',
+  Flame: '🌶️',
   Heart: '🧴',
   SprayCan: '🫧',
   Package: '🛒',

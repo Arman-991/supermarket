@@ -10,7 +10,6 @@ import {
   Package,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import type {
@@ -317,7 +316,7 @@ export function CeoCommandCenterTab({
 
   const alertIcons: Record<CeoAlertId, typeof AlertTriangle> = {
     unverified_first_orders: ShieldCheck,
-    pending_story_claims: Sparkles,
+    pending_story_claims: Megaphone,
     flex_day25_reminders: CreditCard,
     investor_restock: Package,
     investor_daily_reports: Megaphone,

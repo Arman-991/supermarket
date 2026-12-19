@@ -91,6 +91,7 @@ import {
   settleOrderClubRewardsOnDelivery,
 } from '../../services/clubFirestoreService';
 import { settleReferralRewardOnOrderStatusChange } from '../../services/viralFirestoreService';
+import { recordDeliveredPromoOrder } from '../../services/promoService';
 import { trackFunnelEvent } from '../../services/funnelService';
 
 function tsToMs(val: unknown): number {
@@ -579,6 +580,16 @@ function mapProduct(snap: QueryDocumentSnapshot<DocumentData>): Product {
     ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
     ...(typeof d.vipWholesaleBundle === 'boolean' ? { vipWholesaleBundle: d.vipWholesaleBundle } : {}),
     ...(typeof d.isDaily250Deal === 'boolean' ? { isDaily250Deal: d.isDaily250Deal } : {}),
+    ...(typeof d.displayPriority === 'number' && Number.isFinite(d.displayPriority)
+      ? { displayPriority: Math.round(d.displayPriority) }
+      : {}),
+    ...(typeof d.isSponsored === 'boolean' ? { isSponsored: d.isSponsored } : {}),
+    ...(typeof d.brandName === 'string' && d.brandName.trim()
+      ? { brandName: d.brandName.trim().slice(0, 80) }
+      : {}),
+    ...(typeof d.sponsorBadgeText === 'string' && d.sponsorBadgeText.trim()
+      ? { sponsorBadgeText: d.sponsorBadgeText.trim().slice(0, 40) }
+      : {}),
     createdAt: d.createdAt ? tsToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? tsToMs(d.updatedAt) : null,
   };
@@ -666,6 +677,13 @@ export async function updateOrderStatusAdmin(
     }
 
     if (nextStatus === 'Delivered') {
+      void recordDeliveredPromoOrder({
+        ...order,
+        status: 'Delivered',
+        deliveredAtMs: Date.now(),
+      }).catch((err) => {
+        console.warn('Top Person Promo delivery sync deferred:', err);
+      });
       void trackFunnelEvent('order_delivered_paid', {
         uid: order.userId || null,
         orderId: order.id,

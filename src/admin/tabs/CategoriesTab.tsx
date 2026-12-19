@@ -8,11 +8,11 @@ import {
   EyeOff,
   Loader2,
   Plus,
-  Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from '../../components/icons/BrandIcons';
 import { FALLBACK_CATEGORY_PHOTO } from '../../data/defaultCategories';
 import { getNameByLang } from '../../i18n/format';
 import type { Category, DepartmentId, Language, Subcategory } from '../../types/grocery';
@@ -197,7 +197,7 @@ export function CategoriesTab({
             {seedingDefaults ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <HighlightBadgeSvg className="h-4 w-4" />
             )}
             <span>
               {seedingDefaults

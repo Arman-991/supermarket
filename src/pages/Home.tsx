@@ -6,22 +6,29 @@ import {
   Flame,
   MapPin,
   RefreshCw,
-  Sparkles,
   Truck,
   WifiOff,
   X,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from '../components/icons/BrandIcons';
 import { Category35Carousel } from '../components/Category35Carousel';
 import { ClubCampaignBanners } from '../components/ClubCampaignBanners';
 import { Daily250DealsStrip } from '../components/Daily250DealsStrip';
 import { FastProductImage } from '../components/FastProductImage';
 import { ProductCard } from '../components/ProductCard';
 import { SavingsWalletCard } from '../components/SavingsWalletCard';
+import { SponsoredBrandAdCard } from '../components/SponsoredBrandAdCard';
 import { StreakCard } from '../components/StreakCard';
 import { SupperMartClubCard } from '../components/SupperMartClubCard';
 import { useCartContext } from '../context/CartContext';
 import { DEFAULT_HERO_BANNERS } from '../data/categories';
 import type { TranslationDictionary } from '../i18n/translations';
+import {
+  buildFallbackSponsoredAds,
+  chunkProductsWithSponsoredAds,
+  resolveSponsoredAdProducts,
+  sortProductsByDisplayPriority,
+} from '../services/adRankingService';
 import type {
   AsyncStatus,
   Banner,
@@ -32,6 +39,7 @@ import type {
   Product,
   ProductSection,
   RewardRulesConfig,
+  SponsoredBrandAd,
   StoreSettings,
   StreakRecord,
   UserProfile,
@@ -80,6 +88,8 @@ export interface HomePageProps {
   onOpenDetail: (product: Product) => void;
   onOpenCategoriesGrid: () => void;
   onOpenCart?: () => void;
+  sponsoredAds?: SponsoredBrandAd[];
+  adInterval?: number;
 }
 
 const HOME_COPY = {
@@ -176,6 +186,8 @@ export function Home({
   onOpenDetail,
   onOpenCategoriesGrid,
   onOpenCart,
+  sponsoredAds = [],
+  adInterval = 6,
 }: HomePageProps) {
   const { dailyDealEval, remove: removeCartItem } = useCartContext();
   const dir = language === 'en' ? 'ltr' : 'rtl';
@@ -185,6 +197,10 @@ export function Home({
     formatFlashCountdown(Date.now())
   );
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [activeBrandShowcase, setActiveBrandShowcase] = useState<{
+    ad: SponsoredBrandAd;
+    products: Product[];
+  } | null>(null);
   const heroCarouselRef = useRef<HTMLDivElement | null>(null);
 
   // Live ticking countdown for Flash Deals
@@ -246,10 +262,31 @@ export function Home({
         ? 'عنكاوا'
         : 'Ankawa';
 
-  const sourceProducts = useMemo(
-    () => (allActiveProducts.length > 0 ? allActiveProducts : visibleProducts),
-    [allActiveProducts, visibleProducts]
-  );
+  const sourceProducts = useMemo(() => {
+    const raw = allActiveProducts.length > 0 ? allActiveProducts : visibleProducts;
+    const catOrderMap = new Map<string, number>();
+    categories.forEach((cat, idx) => {
+      catOrderMap.set(cat.id, typeof cat.sortOrder === 'number' ? cat.sortOrder : idx);
+    });
+    return sortProductsByDisplayPriority(raw, catOrderMap);
+  }, [allActiveProducts, visibleProducts, categories]);
+
+  const effectiveSponsoredAds = useMemo(() => {
+    const activeLive = sponsoredAds.filter((ad) => ad.active);
+    return activeLive.length > 0
+      ? activeLive
+      : buildFallbackSponsoredAds(sourceProducts);
+  }, [sponsoredAds, sourceProducts]);
+
+  const masonryFeedChunks = useMemo(() => {
+    const activeSlice = sourceProducts.filter((p) => p.isActive).slice(0, 24);
+    return chunkProductsWithSponsoredAds(
+      activeSlice,
+      effectiveSponsoredAds,
+      adInterval,
+      'grocery'
+    );
+  }, [sourceProducts, effectiveSponsoredAds, adInterval]);
 
   // Flash Deals shelf: items with genuine discount (referencePrice > ourPrice or marketPrice > ourPrice)
   const flashDeals = useMemo(() => {
@@ -628,16 +665,16 @@ export function Home({
             />
           </section>
 
-          {/* 3.5 STAGGERED 2-COLUMN BIG-PHOTO MASONRY DISCOVERY FEED */}
+          {/* 3.5 STAGGERED 2-COLUMN BIG-PHOTO MASONRY DISCOVERY FEED WITH INTERLEAVED SPONSORED BRAND SHOWCASES */}
           {sourceProducts.length > 0 && (
             <section
               data-testid="home-masonry-feed"
               aria-labelledby="home-masonry-heading"
-              className="space-y-3"
+              className="space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#059669]" aria-hidden="true" />
+                  <HighlightBadgeSvg className="h-4 w-4 text-[#059669]" />
                   <h2
                     id="home-masonry-heading"
                     className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
@@ -650,25 +687,112 @@ export function Home({
                 </span>
               </div>
 
-              <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
-                {sourceProducts
-                  .filter((p) => p.isActive)
-                  .slice(0, 16)
-                  .map((product, idx) => (
-                    <ProductCard
-                      key={`masonry-${product.id}`}
-                      product={product}
-                      categories={categories}
-                      quantity={getQuantity(product.id)}
-                      language={language}
-                      t={t}
-                      layout="masonry"
-                      masonryIndex={idx}
-                      onIncrement={onIncrement}
-                      onDecrement={onDecrement}
-                      onOpenDetail={onOpenDetail}
-                    />
-                  ))}
+              {activeBrandShowcase && (
+                <div
+                  data-testid="brand-showcase-filter-panel"
+                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 shadow-xs space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {activeBrandShowcase.ad.logoUrl ? (
+                        <img
+                          src={activeBrandShowcase.ad.logoUrl}
+                          alt={activeBrandShowcase.ad.brandName}
+                          className="h-8 w-8 rounded-lg object-cover border border-emerald-200 bg-white"
+                        />
+                      ) : null}
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-emerald-950 truncate">
+                          {activeBrandShowcase.ad.brandName}
+                        </p>
+                        <p className="text-[11px] font-semibold text-emerald-700 truncate">
+                          {language === 'ku'
+                            ? activeBrandShowcase.ad.headlineKu || activeBrandShowcase.ad.headlineEn
+                            : language === 'ar'
+                              ? activeBrandShowcase.ad.headlineAr || activeBrandShowcase.ad.headlineEn
+                              : activeBrandShowcase.ad.headlineEn}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBrandShowcase(null)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-slate-600 shadow-xs hover:bg-slate-100"
+                      aria-label={copy.clearFilter}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                    {activeBrandShowcase.products.map((product, idx) => (
+                      <ProductCard
+                        key={`brand-showcase-${product.id}`}
+                        product={product}
+                        categories={categories}
+                        quantity={getQuantity(product.id)}
+                        language={language}
+                        t={t}
+                        layout="masonry"
+                        masonryIndex={idx}
+                        onIncrement={onIncrement}
+                        onDecrement={onDecrement}
+                        onOpenDetail={onOpenDetail}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-4">
+                {masonryFeedChunks.map((chunk, chunkIdx) => {
+                  const adProducts = chunk.adAfter
+                    ? resolveSponsoredAdProducts(chunk.adAfter, sourceProducts, 4)
+                    : [];
+                  const baseIdx = chunkIdx * Math.max(4, adInterval);
+                  return (
+                    <div key={`masonry-chunk-${chunkIdx}`} className="space-y-4">
+                      <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                        {chunk.products.map((product, idx) => (
+                          <ProductCard
+                            key={`masonry-${product.id}`}
+                            product={product}
+                            categories={categories}
+                            quantity={getQuantity(product.id)}
+                            language={language}
+                            t={t}
+                            layout="masonry"
+                            masonryIndex={baseIdx + idx}
+                            onIncrement={onIncrement}
+                            onDecrement={onDecrement}
+                            onOpenDetail={onOpenDetail}
+                          />
+                        ))}
+                      </div>
+
+                      {chunk.adAfter && adProducts.length > 0 && (
+                        <SponsoredBrandAdCard
+                          ad={chunk.adAfter}
+                          allProducts={sourceProducts}
+                          language={language}
+                          getQuantity={getQuantity}
+                          onIncrement={onIncrement}
+                          onOpenDetail={onOpenDetail}
+                          onShopBrand={(ad, matched) => {
+                            const fullBrandSet = resolveSponsoredAdProducts(
+                              ad,
+                              sourceProducts,
+                              24
+                            );
+                            setActiveBrandShowcase({
+                              ad,
+                              products: fullBrandSet.length > 0 ? fullBrandSet : matched,
+                            });
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -682,7 +806,7 @@ export function Home({
             >
               <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                  <HighlightBadgeSvg className="h-4 w-4 text-[#15803D]" />
                   <h2
                     id="home-popular-heading"
                     className="font-display text-base font-extrabold text-slate-900 sm:text-lg"

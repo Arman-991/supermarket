@@ -577,6 +577,19 @@ export default function WarehouseApp() {
             warehousePriorityPick: d.warehousePriorityPick === true ? true : undefined,
             warehouseMysteryGift: d.warehouseMysteryGift === true ? true : undefined,
             isVipOrder: d.isVipOrder === true ? true : undefined,
+            membershipTierId:
+              d.membershipTierId === 'silver' ||
+              d.membershipTierId === 'gold' ||
+              d.membershipTierId === 'platinum' ||
+              d.membershipTierId === 'vip'
+                ? d.membershipTierId
+                : undefined,
+            membershipPlanId:
+              typeof d.membershipPlanId === 'string' ? d.membershipPlanId : undefined,
+            priorityDispatchLabel:
+              typeof d.priorityDispatchLabel === 'string'
+                ? d.priorityDispatchLabel
+                : undefined,
             containsMembershipCard: d.containsMembershipCard === true ? true : undefined,
             createdAtMs: tsToMs(d.createdAt),
             updatedAtMs: tsToMs(d.updatedAt),
@@ -1405,19 +1418,38 @@ export default function WarehouseApp() {
                     </div>
                   </div>
 
-                  {/* Club Priority, VIP Express, Physical VIP Card & Mystery Gift Picker Flags */}
+                  {/* 4-Tier Membership Priority, Physical Card & Mystery Gift Picker Flags */}
                   {(order.warehousePriorityPick ||
                     order.warehouseMysteryGift ||
                     order.isVipOrder ||
-                    order.containsMembershipCard) && (
+                    order.membershipTierId ||
+                    order.containsMembershipCard) && (() => {
+                    const tierId = order.membershipTierId ?? (order.isVipOrder ? 'vip' : null);
+                    const tierBadgeStyle =
+                      tierId === 'vip'
+                        ? 'bg-gradient-to-r from-emerald-950 to-slate-950 text-amber-300 ring-1 ring-amber-400/70'
+                        : tierId === 'platinum'
+                          ? 'bg-gradient-to-r from-slate-800 to-cyan-950 text-cyan-200 ring-1 ring-cyan-400/50'
+                          : tierId === 'gold'
+                            ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 ring-1 ring-amber-500/40'
+                            : 'bg-gradient-to-r from-slate-200 to-slate-300 text-slate-900 ring-1 ring-slate-400/50';
+                    const tierLabel = tierId ? `${tierId.toUpperCase()} EXPRESS` : 'VIP EXPRESS';
+                    const cardTierRaw = (order.membershipPlanId || '')
+                      .replace(/^suppermart-/i, '')
+                      .replace(/^card-/i, '')
+                      .toUpperCase();
+                    const cardTierDisplay = ['SILVER', 'GOLD', 'PLATINUM', 'VIP'].includes(cardTierRaw)
+                      ? cardTierRaw
+                      : 'VIP';
+                    return (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {order.isVipOrder && (
+                      {tierId && (
                         <span
                           data-testid={`warehouse-vip-express-badge-${order.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-1 text-xs font-black text-slate-950 shadow-2xs ring-1 ring-amber-500/40"
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-black shadow-2xs ${tierBadgeStyle}`}
                         >
-                          <Crown className="h-3.5 w-3.5 fill-amber-600 text-amber-800" aria-hidden="true" />
-                          <span>VIP EXPRESS</span>
+                          <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{order.priorityDispatchLabel ? `${tierId.toUpperCase()} · ${order.priorityDispatchLabel}` : tierLabel}</span>
                         </span>
                       )}
                       {order.containsMembershipCard && (
@@ -1428,10 +1460,10 @@ export default function WarehouseApp() {
                           <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
                             {language === 'ku'
-                              ? 'کارتی فیزیکی VIP ببەستە'
+                              ? `کارتی فیزیکی ${cardTierDisplay} ببەستە`
                               : language === 'ar'
-                                ? 'جهّز بطاقة VIP الفعلية'
-                                : 'PACK PHYSICAL VIP CARD'}
+                                ? `جهّز بطاقة ${cardTierDisplay} الفعلية`
+                                : `PACK PHYSICAL ${cardTierDisplay} CARD`}
                           </span>
                         </span>
                       )}
@@ -1454,7 +1486,8 @@ export default function WarehouseApp() {
                         </span>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Clean Metadata Row (ZERO PRICES) */}
                   <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 text-xs font-bold text-slate-600">

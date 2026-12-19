@@ -10,6 +10,7 @@ import type {
   Product,
   ProductSection,
   RewardRulesConfig,
+  SponsoredBrandAd,
   StoreSettings,
   StreakRecord,
   UserProfile,
@@ -64,6 +65,8 @@ interface MarketPageProps {
   onOpenCategoriesGrid: () => void;
   onOpenQuickList: () => void;
   onOpenCart?: () => void;
+  sponsoredAds?: SponsoredBrandAd[];
+  adInterval?: number;
 }
 
 /**
@@ -108,6 +111,8 @@ export function MarketPage({
   onOpenDetail,
   onOpenCategoriesGrid,
   onOpenCart,
+  sponsoredAds,
+  adInterval,
 }: MarketPageProps) {
   const resolvedCategory =
     selectedCategory ??
@@ -167,6 +172,8 @@ export function MarketPage({
       onOpenDetail={onOpenDetail}
       onOpenCategoriesGrid={onOpenCategoriesGrid}
       onOpenCart={onOpenCart}
+      sponsoredAds={sponsoredAds}
+      adInterval={adInterval}
     />
   );
 }

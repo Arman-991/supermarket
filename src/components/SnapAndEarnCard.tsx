@@ -7,10 +7,10 @@ import {
   Loader2,
   MessageCircle,
   Send,
-  Sparkles,
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import { submitStoryClaim } from '../services/viralFirestoreService';
 import { trackFunnelEvent } from '../services/funnelService';
@@ -324,7 +324,7 @@ export function SnapAndEarnCard({
 
       {justSubmitted && !existingClaimForOrder && (
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
-          <Sparkles className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+          <HighlightBadgeSvg className="h-4 w-4 shrink-0 text-emerald-700" />
           <span>{c.submittedToast}</span>
         </div>
       )}

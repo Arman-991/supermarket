@@ -565,15 +565,15 @@ export const DEPT_DELIVERED_TEMPLATES: Record<
   },
   cosmetics: {
     ku: {
-      title: '✨ بەرهەمە جوانکارییەکەت گەیشت! — Suppermart',
+      title: '💄 بەرهەمە جوانکارییەکەت گەیشت! — Suppermart',
       closing: 'بە خۆشی بەکاریبهێنە و هەمیشە گەشاوە بیت!',
     },
     ar: {
-      title: '✨ وصلت مستحضرات التجميل! — Suppermart',
+      title: '💄 وصلت مستحضرات التجميل! — Suppermart',
       closing: 'تتهنى بها وبالتألق الدائم!',
     },
     en: {
-      title: '✨ Your Beauty Order Arrived! — Suppermart',
+      title: '💄 Your Beauty Order Arrived! — Suppermart',
       closing: 'Enjoy your glow!',
     },
   },

@@ -11,11 +11,11 @@ import {
   Phone,
   Search,
   ShieldCheck,
-  Sparkles,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
+import { CrownVipSvg } from '../../components/icons/BrandIcons';
 import { formatIqd, formatOrderTimestamp } from '../../i18n/format';
 import type {
   BlockedPhoneRecord,
@@ -508,7 +508,7 @@ export function CustomersTab({
                 {tab.id === 'pending_verify' && <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
                 {tab.id === 'expiring_7d' && <Clock className="h-3.5 w-3.5" aria-hidden="true" />}
                 {tab.id === 'vip' && <Crown className="h-3.5 w-3.5" aria-hidden="true" />}
-                {tab.id === 'founding500' && <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                {tab.id === 'founding500' && <CrownVipSvg className="h-3.5 w-3.5" />}
                 <span>{tab.label}</span>
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${

@@ -11,11 +11,11 @@ import {
   PlusSquare,
   Share,
   ShieldCheck,
-  Sparkles,
   Truck,
   User,
   X,
 } from 'lucide-react';
+import { StoreHubSvg } from './icons/BrandIcons';
 import { APP_CONFIG } from '../config/appConfig';
 import { DEPARTMENT_DEFAULT_IMAGES } from '../data/departmentAssets';
 import { usePwaInstall } from '../hooks/usePWAInstall';
@@ -553,7 +553,7 @@ export function OnboardingWizard({
               {/* Welcome Heading */}
               <div className="text-center">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-[#059669]">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <StoreHubSvg className="h-3.5 w-3.5" />
                   <span>{APP_CONFIG.brandName} · Erbil</span>
                 </span>
                 <h1 className="mt-2 font-display text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">

@@ -1,5 +1,6 @@
 import type {
   Language,
+  MembershipCardTierId,
   MembershipTier,
   OrderItemSnapshot,
   OrderRecord,
@@ -49,6 +50,9 @@ export interface WarehouseOrderView {
   warehousePriorityPick?: boolean;
   warehouseMysteryGift?: boolean;
   isVipOrder?: boolean;
+  membershipTierId?: MembershipCardTierId;
+  membershipPlanId?: string;
+  priorityDispatchLabel?: string;
   containsMembershipCard?: boolean;
   items: WarehouseOrderItemView[];
 }
@@ -350,6 +354,9 @@ export function projectOrderForWarehouse(
     ...(order.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
     ...(order.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
     ...(order.isVipOrder ? { isVipOrder: true } : {}),
+    ...(order.membershipTierId ? { membershipTierId: order.membershipTierId } : {}),
+    ...(order.membershipPlanId ? { membershipPlanId: order.membershipPlanId } : {}),
+    ...(order.priorityDispatchLabel ? { priorityDispatchLabel: order.priorityDispatchLabel } : {}),
     ...(order.containsMembershipCard ? { containsMembershipCard: true } : {}),
     items,
   };

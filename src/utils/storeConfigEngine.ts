@@ -1,13 +1,25 @@
 import type {
   AppSplashConfig,
   Language,
+  MembershipCardTierId,
   MembershipCodeRecord,
   MembershipCodeStatus,
   MembershipPlanConfig,
+  MembershipTierRule,
+  MembershipTiersMap,
+  NormalUserBaselineRules,
   Product,
+  PromoRulesConfig,
   StoreMasterConfig,
   VipMembershipProfile,
 } from '../types/grocery';
+import {
+  DEFAULT_MEMBERSHIP_TIERS,
+  DEFAULT_NORMAL_USER_RULES,
+  DEFAULT_PROMO_RULES,
+  MEMBERSHIP_TIER_ORDER,
+  parsePhysicalCardTierId,
+} from './pricingEngine';
 
 export const DEFAULT_SPLASH_VIDEO_PATH = '/splash.mp4';
 export const PHYSICAL_MEMBERSHIP_CARD_PRODUCT_ID = 'suppermart-vip-physical-card';
@@ -56,16 +68,16 @@ export const DEFAULT_MEMBERSHIP_PLAN_CONFIG: MembershipPlanConfig = {
 
 export const DEFAULT_STORE_MASTER_CONFIG: StoreMasterConfig = {
   deliveryFeeIqd: 2000,
-  freeDeliveryThresholdIqd: 25000,
+  freeDeliveryThresholdIqd: 30000,
   minimumOrderIqd: 5000,
-  cashBankPercent: 2,
+  cashBankPercent: 1,
   currencyLabelKu: 'د.ع',
   currencyLabelAr: 'د.ع',
   currencyLabelEn: 'IQD',
   flashBannerEnabled: false,
-  flashBannerKu: 'ئۆفەری تایبەتی ئەمڕۆ: گەیاندنی خۆڕایی بۆ داواکاری سەرووی ٢٥,٠٠٠ د.ع!',
-  flashBannerAr: 'عرض اليوم: توصيل مجاني للطلبات فوق ٢٥,٠٠٠ د.ع!',
-  flashBannerEn: 'Today’s Flash Deal: Free delivery on orders over 25,000 IQD!',
+  flashBannerKu: 'ئۆفەری تایبەتی ئەمڕۆ: گەیاندنی خۆڕایی بۆ داواکاری سەرووی ٣٠,٠٠٠ د.ع!',
+  flashBannerAr: 'عرض اليوم: توصيل مجاني للطلبات فوق ٣٠,٠٠٠ د.ع!',
+  flashBannerEn: 'Today’s Flash Deal: Free delivery on orders over 30,000 IQD!',
   whatsappNumber: '+9647500000000',
   supportPhone: '+9647500000000',
   instagramUrl: 'https://instagram.com/suppermart.erbil',
@@ -77,12 +89,16 @@ export const DEFAULT_STORE_MASTER_CONFIG: StoreMasterConfig = {
   workingHoursKu: 'ڕۆژانە ٨:٠٠ بەیانی – ١٢:٠٠ شەو (هەولێر)',
   workingHoursAr: 'يومياً ٨:٠٠ صباحاً – ١٢:٠٠ منتصف الليل (أربيل)',
   workingHoursEn: 'Daily 8:00 AM – 12:00 AM (Erbil)',
-  estimatedDeliveryTimeKu: '٢٥–٣٥ خولەک',
-  estimatedDeliveryTimeAr: '٢٥–٣٥ دقيقة',
-  estimatedDeliveryTimeEn: '25–35 mins',
+  estimatedDeliveryTimeKu: '٣٥–٤٥ خولەک',
+  estimatedDeliveryTimeAr: '٣٥–٤٥ دقيقة',
+  estimatedDeliveryTimeEn: '35–45 mins',
   warehouseLateMinutes: 5,
   onboardingEnabled: true,
   membership: DEFAULT_MEMBERSHIP_PLAN_CONFIG,
+  normalUserRules: DEFAULT_NORMAL_USER_RULES,
+  membershipTiers: DEFAULT_MEMBERSHIP_TIERS,
+  adInterval: 6,
+  promoRules: DEFAULT_PROMO_RULES,
 };
 
 /**
@@ -277,6 +293,145 @@ export function mergeStoreMasterConfig(
     ),
   };
 
+  const rawNormal = (raw?.normalUserRules ??
+    {}) as Partial<NormalUserBaselineRules>;
+  const normalUserRules: NormalUserBaselineRules = {
+    freeDeliveryMinIqd: roundTo250Iqd(
+      clampNum(
+        rawNormal.freeDeliveryMinIqd ?? raw?.freeDeliveryThresholdIqd,
+        DEFAULT_NORMAL_USER_RULES.freeDeliveryMinIqd,
+        0,
+        500000
+      )
+    ),
+    discountPercent: Math.round(
+      clampNum(
+        rawNormal.discountPercent,
+        DEFAULT_NORMAL_USER_RULES.discountPercent,
+        0,
+        25
+      )
+    ),
+    cashBankPercent: Number(
+      clampNum(
+        rawNormal.cashBankPercent ?? raw?.cashBankPercent,
+        DEFAULT_NORMAL_USER_RULES.cashBankPercent,
+        0,
+        25
+      ).toFixed(1)
+    ),
+    baseDeliveryFeeIqd: roundTo250Iqd(
+      clampNum(
+        rawNormal.baseDeliveryFeeIqd ?? raw?.deliveryFeeIqd,
+        DEFAULT_NORMAL_USER_RULES.baseDeliveryFeeIqd,
+        0,
+        50000
+      )
+    ),
+    priorityLabelEn: cleanStr(
+      rawNormal.priorityLabelEn,
+      DEFAULT_NORMAL_USER_RULES.priorityLabelEn,
+      60
+    ),
+    priorityLabelKu: cleanStr(
+      rawNormal.priorityLabelKu,
+      DEFAULT_NORMAL_USER_RULES.priorityLabelKu,
+      60
+    ),
+    priorityLabelAr: cleanStr(
+      rawNormal.priorityLabelAr,
+      DEFAULT_NORMAL_USER_RULES.priorityLabelAr,
+      60
+    ),
+  };
+
+  const rawTiers = (raw?.membershipTiers ?? {}) as Partial<
+    Record<MembershipCardTierId, Partial<MembershipTierRule>>
+  >;
+  const membershipTiers = {} as MembershipTiersMap;
+  for (const tierId of MEMBERSHIP_TIER_ORDER) {
+    const def = DEFAULT_MEMBERSHIP_TIERS[tierId];
+    const rt = rawTiers[tierId] || {};
+    membershipTiers[tierId] = {
+      tierId,
+      enabled: typeof rt.enabled === 'boolean' ? rt.enabled : def.enabled,
+      codePrefix: cleanStr(rt.codePrefix, def.codePrefix, 16),
+      nameKu: cleanStr(rt.nameKu, def.nameKu, 80),
+      nameAr: cleanStr(rt.nameAr, def.nameAr, 80),
+      nameEn: cleanStr(rt.nameEn, def.nameEn, 80),
+      taglineKu: cleanStr(rt.taglineKu, def.taglineKu, 160),
+      taglineAr: cleanStr(rt.taglineAr, def.taglineAr, 160),
+      taglineEn: cleanStr(rt.taglineEn, def.taglineEn, 160),
+      priceIqd: roundTo250Iqd(clampNum(rt.priceIqd, def.priceIqd, 1000, 500000)),
+      validityDays: Math.round(
+        clampNum(rt.validityDays, def.validityDays, 1, 1095)
+      ),
+      discountPercent: Math.round(
+        clampNum(rt.discountPercent, def.discountPercent, 0, 50)
+      ),
+      freeDeliveryMinIqd: roundTo250Iqd(
+        clampNum(rt.freeDeliveryMinIqd, def.freeDeliveryMinIqd, 0, 500000)
+      ),
+      cashBankPercent: Number(
+        clampNum(rt.cashBankPercent, def.cashBankPercent, 0, 25).toFixed(1)
+      ),
+      priorityLevel: Math.round(
+        clampNum(rt.priorityLevel, def.priorityLevel, 1, 10)
+      ),
+      priorityLabelKu: cleanStr(rt.priorityLabelKu, def.priorityLabelKu, 80),
+      priorityLabelAr: cleanStr(rt.priorityLabelAr, def.priorityLabelAr, 80),
+      priorityLabelEn: cleanStr(rt.priorityLabelEn, def.priorityLabelEn, 80),
+      benefitsKu: cleanStringArray(rt.benefitsKu, def.benefitsKu),
+      benefitsAr: cleanStringArray(rt.benefitsAr, def.benefitsAr),
+      benefitsEn: cleanStringArray(rt.benefitsEn, def.benefitsEn),
+    };
+  }
+
+  const rawPromo = (raw?.promoRules ?? {}) as Partial<PromoRulesConfig>;
+  const promoRules: PromoRulesConfig = {
+    enabled:
+      typeof rawPromo.enabled === 'boolean'
+        ? rawPromo.enabled
+        : DEFAULT_PROMO_RULES.enabled,
+    minMonthlyOrderIqd: roundTo250Iqd(
+      clampNum(
+        rawPromo.minMonthlyOrderIqd,
+        DEFAULT_PROMO_RULES.minMonthlyOrderIqd,
+        1000,
+        1000000
+      )
+    ),
+    baseRewardPerPersonIqd: roundTo250Iqd(
+      clampNum(
+        rawPromo.baseRewardPerPersonIqd,
+        DEFAULT_PROMO_RULES.baseRewardPerPersonIqd,
+        0,
+        50000
+      )
+    ),
+    topRewardPerPersonIqd: roundTo250Iqd(
+      clampNum(
+        rawPromo.topRewardPerPersonIqd,
+        DEFAULT_PROMO_RULES.topRewardPerPersonIqd,
+        0,
+        100000
+      )
+    ),
+    topTierMinBuyers: Math.round(
+      clampNum(
+        rawPromo.topTierMinBuyers,
+        DEFAULT_PROMO_RULES.topTierMinBuyers,
+        1,
+        10000
+      )
+    ),
+    qualificationMode: 'single_or_cumulative',
+  };
+
+  const adInterval = Math.round(
+    clampNum(raw?.adInterval, DEFAULT_STORE_MASTER_CONFIG.adInterval, 4, 12)
+  );
+
   return {
     deliveryFeeIqd: roundTo250Iqd(
       clampNum(
@@ -286,14 +441,7 @@ export function mergeStoreMasterConfig(
         50000
       )
     ),
-    freeDeliveryThresholdIqd: roundTo250Iqd(
-      clampNum(
-        raw?.freeDeliveryThresholdIqd,
-        DEFAULT_STORE_MASTER_CONFIG.freeDeliveryThresholdIqd,
-        0,
-        500000
-      )
-    ),
+    freeDeliveryThresholdIqd: normalUserRules.freeDeliveryMinIqd,
     minimumOrderIqd: roundTo250Iqd(
       clampNum(
         raw?.minimumOrderIqd,
@@ -302,14 +450,7 @@ export function mergeStoreMasterConfig(
         250000
       )
     ),
-    cashBankPercent: Number(
-      clampNum(
-        raw?.cashBankPercent,
-        DEFAULT_STORE_MASTER_CONFIG.cashBankPercent,
-        0,
-        25
-      ).toFixed(1)
-    ),
+    cashBankPercent: normalUserRules.cashBankPercent,
     currencyLabelKu: cleanStr(
       raw?.currencyLabelKu,
       DEFAULT_STORE_MASTER_CONFIG.currencyLabelKu,
@@ -424,6 +565,10 @@ export function mergeStoreMasterConfig(
         ? raw.onboardingEnabled
         : DEFAULT_STORE_MASTER_CONFIG.onboardingEnabled,
     membership,
+    normalUserRules,
+    membershipTiers,
+    adInterval,
+    promoRules,
     updatedAtMs:
       typeof raw?.updatedAtMs === 'number' ? raw.updatedAtMs : undefined,
   };
@@ -629,7 +774,10 @@ export function buildPhysicalMembershipCardProduct(
 }
 
 export function isPhysicalMembershipCardProduct(productId: string): boolean {
-  return productId === PHYSICAL_MEMBERSHIP_CARD_PRODUCT_ID;
+  return (
+    productId === PHYSICAL_MEMBERSHIP_CARD_PRODUCT_ID ||
+    parsePhysicalCardTierId(productId) !== null
+  );
 }
 
 export function getLocalizedCardName(

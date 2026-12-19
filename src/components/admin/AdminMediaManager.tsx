@@ -11,10 +11,10 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { StoreHubSvg } from '../icons/BrandIcons';
 import { APP_CONFIG } from '../../config/appConfig';
 import {
   ALL_19_CATEGORIES,
@@ -576,7 +576,7 @@ export function AdminMediaManager({
       <div className="rounded-2xl border border-[#DCE5DF] bg-white p-5 shadow-2xs">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
+            <StoreHubSvg className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <h2 className="font-display text-lg font-extrabold text-[#141A15]">

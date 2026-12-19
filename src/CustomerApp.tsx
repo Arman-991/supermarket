@@ -167,10 +167,9 @@ import {
   readCachedVipMembership,
   writeCachedVipMembership,
 } from './services/storeConfigService';
-import {
-  buildPhysicalMembershipCardProduct,
-  isVipMembershipActive,
-} from './utils/storeConfigEngine';
+import { resolveActiveCustomerMembership } from './services/membershipService';
+import { subscribeActiveSponsoredAds } from './services/adRankingService';
+import { buildPhysicalTierCardProduct } from './utils/pricingEngine';
 import { navigateAppRoute } from './utils/secretAdminUnlock';
 import {
   getDepartmentThemeColor,
@@ -182,15 +181,18 @@ import type {
   AppView,
   CityConfig,
   ClubSettingsConfig,
+  CustomerCardMembership,
   DepartmentId,
   FlexSettingsConfig,
   Language,
+  MembershipCardTierId,
   OrderRecord,
   OrderStatus,
   Product,
   ProfileFormInput,
   RewardRulesConfig,
   SavedWeeklyList,
+  SponsoredBrandAd,
   StoreSettings,
   StoryClaimRecord,
   SurpriseScratchCard,
@@ -441,17 +443,26 @@ function CustomerAppShell({
   });
   const [replayInstallGuideOpen, setReplayInstallGuideOpen] = useState(false);
   const [localVipOverride, setLocalVipOverride] =
-    useState<VipMembershipProfile | null>(() => readCachedVipMembership());
+    useState<CustomerCardMembership | VipMembershipProfile | null>(() =>
+      readCachedVipMembership()
+    );
+  const [sponsoredAds, setSponsoredAds] = useState<SponsoredBrandAd[]>([]);
 
-  const activeVip = useMemo<VipMembershipProfile | null>(
-    () => authProfile.profile?.vipMembership ?? localVipOverride,
-    [authProfile.profile?.vipMembership, localVipOverride]
+  useEffect(() => {
+    return subscribeActiveSponsoredAds((ads) => setSponsoredAds(ads));
+  }, []);
+
+  const activeVip = useMemo<CustomerCardMembership | null>(
+    () =>
+      resolveActiveCustomerMembership(
+        authProfile.profile,
+        localVipOverride,
+        storeConfig.membershipTiers
+      ),
+    [authProfile.profile, localVipOverride, storeConfig.membershipTiers]
   );
 
-  const isVipActive = useMemo(
-    () => isVipMembershipActive(activeVip),
-    [activeVip]
-  );
+  const isVipActive = Boolean(activeVip && activeVip.active && activeVip.expiresAt > Date.now());
 
   const effectiveRewardRules = useMemo<RewardRulesConfig>(
     () => ({
@@ -1179,6 +1190,9 @@ function CustomerAppShell({
         daily250DealProductId: options?.daily250DealProductId,
         containsMembershipCard: options?.containsMembershipCard,
         membershipPlanId: options?.membershipPlanId,
+        membershipTierId: options?.membershipTierId,
+        memberDiscountIqd: options?.memberDiscountIqd,
+        priorityDispatchLabel: options?.priorityDispatchLabel,
         isVipOrder: options?.isVipOrder,
         membershipCode: options?.membershipCode,
         vipDiscountAmount: options?.vipDiscountAmount,
@@ -1226,64 +1240,75 @@ function CustomerAppShell({
     setActiveView('membership');
   }, []);
 
-  const handleOrderPhysicalCardToCart = useCallback(() => {
-    const cardProduct = buildPhysicalMembershipCardProduct(storeConfig.membership);
-    if (cart.getQuantity(cardProduct.id) === 0) {
-      cart.increment(cardProduct);
-    }
-    setIsCartOpen(true);
-  }, [cart, storeConfig.membership]);
+  const handleOrderPhysicalCardToCart = useCallback(
+    (tierId: MembershipCardTierId = 'vip') => {
+      const rule = storeConfig.membershipTiers[tierId];
+      const cardProduct = buildPhysicalTierCardProduct(rule);
+      if (cart.getQuantity(cardProduct.id) === 0) {
+        cart.increment(cardProduct);
+      }
+      setIsCartOpen(true);
+    },
+    [cart, storeConfig.membershipTiers]
+  );
 
-  const handleQuickOrderPhysicalCardCod = useCallback(async () => {
-    if (!authProfile.profile) {
-      handleOrderPhysicalCardToCart();
-      return;
-    }
-    const cardProduct = buildPhysicalMembershipCardProduct(storeConfig.membership);
-    const cardLine = {
-      product: cardProduct,
-      quantity: 1,
-      lineTotal: cardProduct.ourPrice,
-      lineSavings: 0,
-    };
-    const created = await ordersHook.placeOrder({
-      profile: authProfile.profile,
-      lines: [cardLine],
-      settings: effectiveSettings,
-      departmentId: 'grocery',
-      cityId: authProfile.profile.cityId,
-      zoneId: authProfile.profile.zoneId,
-      deliveryFeeOverride: 0,
-      grandTotalOverride: cardProduct.ourPrice,
-      containsMembershipCard: true,
-      membershipPlanId: storeConfig.membership.planId,
-      isVipOrder: isVipActive,
-      membershipCode: isVipActive ? activeVip?.code : undefined,
-      vipDiscountAmount: 0,
-    });
-    if (created) {
-      setOrderCompleteOrder(created);
-    }
-  }, [
-    activeVip?.code,
-    authProfile.profile,
-    effectiveSettings,
-    handleOrderPhysicalCardToCart,
-    isVipActive,
-    ordersHook,
-    storeConfig.membership,
-  ]);
+  const handleQuickOrderPhysicalCardCod = useCallback(
+    async (tierId: MembershipCardTierId = 'vip') => {
+      if (!authProfile.profile) {
+        handleOrderPhysicalCardToCart(tierId);
+        return;
+      }
+      const rule = storeConfig.membershipTiers[tierId];
+      const cardProduct = buildPhysicalTierCardProduct(rule);
+      const cardLine = {
+        product: cardProduct,
+        quantity: 1,
+        lineTotal: cardProduct.ourPrice,
+        lineSavings: 0,
+      };
+      const created = await ordersHook.placeOrder({
+        profile: authProfile.profile,
+        lines: [cardLine],
+        settings: effectiveSettings,
+        departmentId: 'grocery',
+        cityId: authProfile.profile.cityId,
+        zoneId: authProfile.profile.zoneId,
+        deliveryFeeOverride: 0,
+        grandTotalOverride: cardProduct.ourPrice,
+        containsMembershipCard: true,
+        membershipPlanId: `suppermart-${tierId}`,
+        membershipTierId: tierId,
+        memberDiscountIqd: 0,
+        priorityDispatchLabel: rule.priorityLabelEn,
+        isVipOrder: isVipActive,
+        membershipCode: isVipActive ? activeVip?.code : undefined,
+        vipDiscountAmount: 0,
+      });
+      if (created) {
+        setOrderCompleteOrder(created);
+      }
+    },
+    [
+      activeVip?.code,
+      authProfile.profile,
+      effectiveSettings,
+      handleOrderPhysicalCardToCart,
+      isVipActive,
+      ordersHook,
+      storeConfig.membershipTiers,
+    ]
+  );
 
   const handleVipActivated = useCallback(
-    (vip: VipMembershipProfile) => {
-      setLocalVipOverride(vip);
-      writeCachedVipMembership(vip);
+    (membership: CustomerCardMembership) => {
+      setLocalVipOverride(membership);
+      writeCachedVipMembership(membership);
       setToastMessage(
         language === 'ku'
-          ? 'کارتی VIP سوپەرمارت چالاک کرا! داشکاندن و گەیاندنی خۆڕایی ئێستا کار دەکات.'
+          ? `کارتی ${membership.tierId.toUpperCase()} چالاک کرا! داشکاندن و سوودەکان ئێستا کار دەکەن.`
           : language === 'ar'
-            ? 'تم تفعيل بطاقة VIP سوبرمارت بنجاح!'
-            : 'Suppermart VIP Card activated! Free delivery & instant discounts are now live.'
+            ? `تم تفعيل بطاقة ${membership.tierId.toUpperCase()} بنجاح!`
+            : `${membership.tierId.toUpperCase()} Membership activated! Your tier perks are now live.`
       );
     },
     [language]
@@ -1709,24 +1734,29 @@ function CustomerAppShell({
       data-testid="customer-app-shell"
       className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
     >
-      <Header
-        t={t}
-        language={language}
-        departmentId="grocery"
-        searchQuery={catalog.searchQuery}
-        onSearchChange={handleGroceryHeaderSearch}
-        searchPlaceholder={t.storefront.searchPlaceholder}
-        activeView={activeView}
-        isDealsActive={activeView === 'market' && catalog.selectedSection === 'deals'}
-        hasActiveOrder={hasActiveOrder}
-        onChangeLanguage={setLanguage}
-        onSelectMarket={handleSelectMarket}
-        onSelectDeals={handleSelectDeals}
-        onSelectOrders={handleSelectOrdersView}
-        onSelectProfile={handleSelectProfileView}
-        onOpenCart={handleOpenCart}
-        onOpenHub={handleOpenHub}
-      />
+      {activeView !== 'membership' && (
+        <Header
+          t={t}
+          language={language}
+          departmentId="grocery"
+          searchQuery={catalog.searchQuery}
+          onSearchChange={handleGroceryHeaderSearch}
+          searchPlaceholder={t.storefront.searchPlaceholder}
+          activeView={activeView}
+          isDealsActive={activeView === 'market' && catalog.selectedSection === 'deals'}
+          hasActiveOrder={hasActiveOrder}
+          categories={catalog.categories}
+          selectedCategoryId={catalog.selectedCategoryId}
+          onSelectCategory={catalog.selectCategory}
+          onChangeLanguage={setLanguage}
+          onSelectMarket={handleSelectMarket}
+          onSelectDeals={handleSelectDeals}
+          onSelectOrders={handleSelectOrdersView}
+          onSelectProfile={handleSelectProfileView}
+          onOpenCart={handleOpenCart}
+          onOpenHub={handleOpenHub}
+        />
+      )}
 
       {flashBannerText && (
         <div
@@ -1808,6 +1838,8 @@ function CustomerAppShell({
               banners={catalog.banners}
               categories={catalog.categories}
               allActiveProducts={catalog.allActiveProducts}
+              sponsoredAds={sponsoredAds}
+              adInterval={storeConfig.adInterval}
               orders={ordersHook.orders}
               favoriteIds={favorites.favoriteIds}
               profile={authProfile.profile}

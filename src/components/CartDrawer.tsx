@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   Crown,
@@ -16,13 +17,13 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Tag,
   Trash2,
   Truck,
   Wallet,
   X,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 
 import { useCartContext } from '../context/CartContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
@@ -32,13 +33,16 @@ import type { TranslationDictionary } from '../i18n/translations';
 import type {
   Category,
   ClubSettingsConfig,
+  CustomerCardMembership,
   DeliverySlotOption,
   FlexSettingsConfig,
   Language,
+  MembershipCardTierId,
   MembershipTier,
   OrderPaymentMethod,
   OrderRecord,
   PromoCodeRecord,
+  PromoterRecord,
   ReferralCodeLookup,
   ResolvedCartLine,
   RewardRulesConfig,
@@ -50,6 +54,11 @@ import {
   lookupPromoCodeByCode,
   lookupReferralCodePublic,
 } from '../services/viralFirestoreService';
+import {
+  bindCustomerPromoterCode,
+  isSelfReferralForPromoter,
+  lookupActivePromoter,
+} from '../services/promoService';
 import { trackFunnelEvent } from '../services/funnelService';
 import {
   DEFAULT_CLUB_CONFIG,
@@ -63,14 +72,15 @@ import {
   evaluateUserFlexStatus,
 } from '../utils/flexBnpl';
 import {
+  calculateOrderPricing,
+  parsePhysicalCardTierId,
+} from '../utils/pricingEngine';
+import {
   DEFAULT_REWARD_RULES,
   calculateCartCashBankBreakdown,
   calculateCartTierProgress,
 } from '../utils/rewardEngine';
-import {
-  calculateVipCheckoutBenefits,
-  isPhysicalMembershipCardProduct,
-} from '../utils/storeConfigEngine';
+import { isPhysicalMembershipCardProduct } from '../utils/storeConfigEngine';
 import {
   DAILY_250_MIN_NON_DEAL_IQD,
   REFERRAL_DISCOUNT_IQD,
@@ -117,6 +127,9 @@ export interface CheckoutSubmissionOptions {
   daily250DealProductId: string | null;
   containsMembershipCard?: boolean;
   membershipPlanId?: string;
+  membershipTierId?: MembershipCardTierId | null;
+  memberDiscountIqd?: number;
+  priorityDispatchLabel?: string | null;
   isVipOrder?: boolean;
   membershipCode?: string;
   vipDiscountAmount?: number;
@@ -137,7 +150,7 @@ interface CartDrawerProps {
   capturedRefCode?: string | null;
   isFirstOrder?: boolean;
   profile: UserProfile | null;
-  activeVip?: VipMembershipProfile | null;
+  activeVip?: CustomerCardMembership | VipMembershipProfile | null;
   onOpenMembership?: () => void;
   isOnline: boolean;
   isSubmitting: boolean;
@@ -487,46 +500,88 @@ export function CartDrawer({
   const [selectedPayment, setSelectedPayment] = useState<OrderPaymentMethod>('cod');
   const [settlePreviousBalance, setSettlePreviousBalance] = useState(false);
 
-  // Promo & Personal Referral Code state
+  // Promo, Personal Referral & Top Person Promoter Code state
+  const [promoBoxExpanded, setPromoBoxExpanded] = useState(
+    Boolean(capturedRefCode || profile?.referredByPromoCode)
+  );
   const [promoInput, setPromoInput] = useState('');
   const [appliedCodeStr, setAppliedCodeStr] = useState('');
   const [promoLoading, setPromoLoading] = useState(false);
   const [loadedCampaignPromo, setLoadedCampaignPromo] = useState<PromoCodeRecord | null>(null);
   const [loadedReferralLookup, setLoadedReferralLookup] = useState<ReferralCodeLookup | null>(null);
+  const [loadedPromoter, setLoadedPromoter] = useState<PromoterRecord | null>(null);
+  const [promoterSelfError, setPromoterSelfError] = useState(false);
   const autoAppliedRefCodeRef = useRef<string | null>(null);
 
-  const runCodeLookup = useCallback(async (rawCode: string) => {
-    const clean = normalizePromoCode(rawCode);
-    if (clean.length < 3) {
-      setAppliedCodeStr('');
-      setLoadedCampaignPromo(null);
-      setLoadedReferralLookup(null);
-      return;
-    }
-    setPromoLoading(true);
-    try {
-      const [campaign, referral] = await Promise.all([
-        lookupPromoCodeByCode(clean),
-        lookupReferralCodePublic(clean),
-      ]);
-      setAppliedCodeStr(clean);
-      setLoadedCampaignPromo(campaign);
-      setLoadedReferralLookup(referral);
-    } finally {
-      setPromoLoading(false);
-    }
-  }, []);
+  const runCodeLookup = useCallback(
+    async (rawCode: string) => {
+      const clean = normalizePromoCode(rawCode);
+      setPromoterSelfError(false);
+      if (clean.length < 3) {
+        setAppliedCodeStr('');
+        setLoadedCampaignPromo(null);
+        setLoadedReferralLookup(null);
+        setLoadedPromoter(null);
+        return;
+      }
+      setPromoLoading(true);
+      try {
+        const [campaign, referral, promoter] = await Promise.all([
+          lookupPromoCodeByCode(clean),
+          lookupReferralCodePublic(clean),
+          lookupActivePromoter(clean),
+        ]);
+        setAppliedCodeStr(clean);
+        setLoadedCampaignPromo(campaign);
+        setLoadedReferralLookup(referral);
 
-  // Auto-populate & validate captured ?ref=CODE deep link when Cart opens
+        if (promoter) {
+          if (
+            isSelfReferralForPromoter(promoter, {
+              uid: profile?.uid,
+              phone: profile?.phoneNormalized || profile?.phoneDisplay,
+            })
+          ) {
+            setLoadedPromoter(null);
+            setPromoterSelfError(true);
+          } else {
+            setLoadedPromoter(promoter);
+            // Save referredByPromoCode once onto customer profile in background
+            void bindCustomerPromoterCode({
+              uid: profile?.uid ?? null,
+              customerPhone: profile?.phoneNormalized || profile?.phoneDisplay || '',
+              rawCode: promoter.code,
+              existingBoundCode: profile?.referredByPromoCode ?? null,
+            });
+          }
+        } else {
+          setLoadedPromoter(null);
+        }
+      } finally {
+        setPromoLoading(false);
+      }
+    },
+    [
+      profile?.phoneDisplay,
+      profile?.phoneNormalized,
+      profile?.referredByPromoCode,
+      profile?.uid,
+    ]
+  );
+
+  // Auto-populate & validate captured ?ref=CODE deep link or saved referredByPromoCode when Cart opens
   useEffect(() => {
-    if (!isOpen || !capturedRefCode) return;
-    const norm = normalizePromoCode(capturedRefCode);
-    if (norm.length < 4) return;
+    if (!isOpen) return;
+    const candidate = capturedRefCode || profile?.referredByPromoCode || null;
+    if (!candidate) return;
+    const norm = normalizePromoCode(candidate);
+    if (norm.length < 3) return;
     if (autoAppliedRefCodeRef.current === norm) return;
     autoAppliedRefCodeRef.current = norm;
+    setPromoBoxExpanded(true);
     setPromoInput(norm);
     void runCodeLookup(norm);
-  }, [capturedRefCode, isOpen, runCodeLookup]);
+  }, [capturedRefCode, isOpen, profile?.referredByPromoCode, runCodeLookup]);
 
   const promoEval = useMemo(() => {
     if (!appliedCodeStr) return null;
@@ -550,6 +605,11 @@ export function CartDrawer({
   ]);
 
   const activePromoDiscountIqd = promoEval?.valid ? promoEval.discountIqd : 0;
+  const effectivePromoCodeForOrder =
+    (promoEval?.valid ? promoEval.code : null) ??
+    loadedPromoter?.code ??
+    profile?.referredByPromoCode ??
+    null;
 
   useEffect(() => {
     if (promoEval?.valid && promoEval.code) {
@@ -658,12 +718,17 @@ export function CartDrawer({
       ? effectiveRules.defaultDeliveryFeeIqd
       : tierProgress.effectiveDeliveryFeeIqd;
 
-  const containsMembershipCard = useMemo(
-    () => lines.some((l) => isPhysicalMembershipCardProduct(l.product.id)),
-    [lines]
-  );
+  const orderedCardTierId = useMemo<MembershipCardTierId | null>(() => {
+    for (const l of lines) {
+      const tid = parsePhysicalCardTierId(l.product.id);
+      if (tid) return tid;
+    }
+    return null;
+  }, [lines]);
 
-  const merchandiseSubtotalForVip = useMemo(
+  const containsMembershipCard = orderedCardTierId !== null;
+
+  const merchandiseSubtotalForPricing = useMemo(
     () =>
       lines.reduce(
         (sum, l) =>
@@ -673,7 +738,18 @@ export function CartDrawer({
     [lines]
   );
 
-  const effectiveVipProfile = activeVip ?? profile?.vipMembership ?? null;
+  const membershipCardSubtotal = useMemo(
+    () =>
+      lines.reduce(
+        (sum, l) =>
+          isPhysicalMembershipCardProduct(l.product.id) ? sum + l.lineTotal : sum,
+        0
+      ),
+    [lines]
+  );
+
+  const effectiveVipProfile =
+    activeVip ?? profile?.membership ?? profile?.vipMembership ?? null;
 
   const walletBalance = clubBreakdown.availableWalletIqd;
 
@@ -697,31 +773,28 @@ export function CartDrawer({
     ]
   );
 
-  const baseEstimatedCashbackIqd = clubConfig.enabled
-    ? clubBreakdown.estimatedCashbackIqd
-    : cashBankBreakdown.totalCashbackEarnedIqd;
-
-  const vipBenefits = useMemo(
+  // Authoritative 4-Tier vs Normal User Baseline pricing engine
+  const orderPricing = useMemo(
     () =>
-      calculateVipCheckoutBenefits({
-        merchandiseSubtotalIqd: merchandiseSubtotalForVip,
-        baseDeliveryFeeIqd: baseEffectiveDeliveryFeeIqd,
-        baseCashbackIqd: baseEstimatedCashbackIqd,
-        vip: effectiveVipProfile,
-        planConfig: storeConfig.membership,
+      calculateOrderPricing({
+        itemsSubtotal: merchandiseSubtotalForPricing,
+        membershipCardSubtotal,
+        baseDeliveryFeeOverride: settings.deliveryFee || storeConfig.deliveryFeeIqd,
+        customerMembership: effectiveVipProfile,
+        storeConfig,
       }),
     [
-      baseEffectiveDeliveryFeeIqd,
-      baseEstimatedCashbackIqd,
       effectiveVipProfile,
-      merchandiseSubtotalForVip,
-      storeConfig.membership,
+      membershipCardSubtotal,
+      merchandiseSubtotalForPricing,
+      settings.deliveryFee,
+      storeConfig,
     ]
   );
 
-  const effectiveDeliveryFeeIqd = vipBenefits.isVipActive
-    ? vipBenefits.effectiveDeliveryFeeIqd
-    : baseEffectiveDeliveryFeeIqd;
+  const effectiveDeliveryFeeIqd = flexStatus.flexOverdue
+    ? orderPricing.baseDeliveryFeeIqd
+    : orderPricing.deliveryFeeIqd;
 
   const activeWalletAppliedIqd = clubConfig.enabled
     ? clubBreakdown.walletAppliedIqd
@@ -731,9 +804,7 @@ export function CartDrawer({
     ? clubBreakdown.maxRedeemableWalletIqd
     : cashBankBreakdown.maxWalletRedeemableIqd;
 
-  const activeEstimatedCashbackIqd = vipBenefits.isVipActive
-    ? vipBenefits.boostedCashbackIqd
-    : baseEstimatedCashbackIqd;
+  const activeEstimatedCashbackIqd = orderPricing.cashBankEarnedIqd;
 
   const flexSplit = useMemo(
     () =>
@@ -779,17 +850,17 @@ export function CartDrawer({
     ]
   );
 
-  // Final payable rounded neatly to nearest 250 IQD (including Club discount, VIP Card discount/free delivery, Promo/Referral discount, COD upgrade fee, FIFO wallet, & Flex split)
-  const prePromoCodPayableIqd = clubConfig.enabled
-    ? clubBreakdown.finalPayableRounded250Iqd
-    : roundNearest250Iqd(cashBankBreakdown.codToPayDriverIqd);
-
+  // Final payable rounded neatly to nearest 250 IQD from authoritative orderPricing
   const finalCodPayableIqd = roundNearest250Iqd(
     Math.max(
       0,
-      prePromoCodPayableIqd -
-        vipBenefits.vipDiscountAmountIqd -
-        vipBenefits.vipDeliverySavedIqd -
+      orderPricing.finalTotalIqd -
+        (flexStatus.flexOverdue ? 0 : 0) +
+        (flexStatus.flexOverdue
+          ? Math.max(0, effectiveDeliveryFeeIqd - orderPricing.deliveryFeeIqd)
+          : 0) +
+        (clubConfig.enabled ? clubBreakdown.membershipFeeIqd : 0) -
+        activeWalletAppliedIqd -
         activePromoDiscountIqd
     )
   );
@@ -872,34 +943,41 @@ export function CartDrawer({
       clubConfig,
       flexConfig,
     });
-    const liveBaseDeliveryFee = clubConfig.enabled
-      ? liveClub.effectiveDeliveryFeeIqd
-      : baseEffectiveDeliveryFeeIqd;
     const liveWalletUsed = clubConfig.enabled
       ? liveClub.walletAppliedIqd
       : cashBankBreakdown.walletAppliedIqd;
 
-    const liveContainsMembershipCard = liveLines.some((l) =>
-      isPhysicalMembershipCardProduct(l.product.id)
-    );
+    let liveOrderedCardTierId: MembershipCardTierId | null = null;
+    for (const l of liveLines) {
+      const tid = parsePhysicalCardTierId(l.product.id);
+      if (tid) {
+        liveOrderedCardTierId = tid;
+        break;
+      }
+    }
+    const liveContainsMembershipCard = liveOrderedCardTierId !== null;
     const liveMerchSubtotal = liveLines.reduce(
       (sum, l) =>
         isPhysicalMembershipCardProduct(l.product.id) ? sum : sum + l.lineTotal,
       0
     );
-    const liveBaseCashback = clubConfig.enabled
-      ? liveClub.estimatedCashbackIqd
-      : cashBankBreakdown.totalCashbackEarnedIqd;
-    const liveVip = calculateVipCheckoutBenefits({
-      merchandiseSubtotalIqd: liveMerchSubtotal,
-      baseDeliveryFeeIqd: liveBaseDeliveryFee,
-      baseCashbackIqd: liveBaseCashback,
-      vip: effectiveVipProfile,
-      planConfig: storeConfig.membership,
+    const liveCardSubtotal = liveLines.reduce(
+      (sum, l) =>
+        isPhysicalMembershipCardProduct(l.product.id) ? sum + l.lineTotal : sum,
+      0
+    );
+
+    const livePricing = calculateOrderPricing({
+      itemsSubtotal: liveMerchSubtotal,
+      membershipCardSubtotal: liveCardSubtotal,
+      baseDeliveryFeeOverride: settings.deliveryFee || storeConfig.deliveryFeeIqd,
+      customerMembership: effectiveVipProfile,
+      storeConfig,
     });
-    const liveDeliveryFee = liveVip.isVipActive
-      ? liveVip.effectiveDeliveryFeeIqd
-      : liveBaseDeliveryFee;
+
+    const liveDeliveryFee = flexStatus.flexOverdue
+      ? livePricing.baseDeliveryFeeIqd
+      : livePricing.deliveryFeeIqd;
 
     const liveSplit = calculateFlexCheckoutSplit({
       lines: liveLines,
@@ -923,17 +1001,21 @@ export function CartDrawer({
         })
       : null;
     const livePromoDiscount = livePromoEval?.valid ? livePromoEval.discountIqd : 0;
+    const livePromoCode =
+      (livePromoEval?.valid ? livePromoEval.code : null) ??
+      loadedPromoter?.code ??
+      profile?.referredByPromoCode ??
+      null;
 
     const liveGrandTotal = roundNearest250Iqd(
       Math.max(
         0,
-        (clubConfig.enabled
-          ? liveClub.finalPayableRounded250Iqd
-          : roundNearest250Iqd(
-              Math.max(0, liveSubtotal + liveBaseDeliveryFee - liveWalletUsed)
-            )) -
-          liveVip.vipDiscountAmountIqd -
-          liveVip.vipDeliverySavedIqd -
+        livePricing.finalTotalIqd +
+          (flexStatus.flexOverdue
+            ? Math.max(0, liveDeliveryFee - livePricing.deliveryFeeIqd)
+            : 0) +
+          (clubConfig.enabled ? liveClub.membershipFeeIqd : 0) -
+          liveWalletUsed -
           livePromoDiscount
       )
     );
@@ -952,9 +1034,7 @@ export function CartDrawer({
         whatsappOptIn,
         useWalletBalance,
         walletUsedIqd: liveWalletUsed,
-        cashbackEarnedIqd: liveVip.isVipActive
-          ? liveVip.boostedCashbackIqd
-          : liveBaseCashback,
+        cashbackEarnedIqd: livePricing.cashBankEarnedIqd,
         effectiveDeliveryFeeIqd: liveDeliveryFee,
         grossMarginIqd: cashBankBreakdown.estimatedGrossMarginIqd,
         paymentMethod: liveSplit.paymentMethod,
@@ -971,25 +1051,36 @@ export function CartDrawer({
         clubDeliveryFeeSavedIqd: liveClub.deliveryFeeSavedIqd,
         clubTotalSavingsIqd: liveClub.totalClubSavingsIqd,
         grandTotalOverride: liveGrandTotal,
-        warehousePriorityPick: liveClub.warehousePriorityPick || liveVip.isVipActive,
+        warehousePriorityPick:
+          liveClub.warehousePriorityPick ||
+          livePricing.activeTierId === 'gold' ||
+          livePricing.activeTierId === 'platinum' ||
+          livePricing.activeTierId === 'vip',
         warehouseMysteryGift: liveClub.warehouseMysteryGift,
         salaryWeekBonusEligible: liveClub.salaryWeekBonusEligible,
-        promoCode: livePromoEval?.valid ? livePromoEval.code : null,
-        promoCodeType: livePromoEval?.valid ? livePromoEval.type : null,
+        promoCode: livePromoCode,
+        promoCodeType: livePromoEval?.valid
+          ? livePromoEval.type
+          : loadedPromoter || profile?.referredByPromoCode
+            ? 'campaign'
+            : null,
         promoDiscountIqd: livePromoDiscount,
         referrerUid: livePromoEval?.valid ? livePromoEval.referrerUid : null,
         hasDaily250Deal: dailyDealEval.hasDealInCart,
         daily250DealProductId: dailyDealEval.primaryDealProductId,
         containsMembershipCard: liveContainsMembershipCard,
-        membershipPlanId: liveContainsMembershipCard
-          ? storeConfig.membership.planId
+        membershipPlanId: liveOrderedCardTierId
+          ? `suppermart-${liveOrderedCardTierId}`
           : undefined,
-        isVipOrder: liveVip.isVipActive,
+        membershipTierId: liveOrderedCardTierId ?? livePricing.activeTierId,
+        memberDiscountIqd: livePricing.memberDiscountIqd,
+        priorityDispatchLabel: livePricing.priorityLabel,
+        isVipOrder: livePricing.isMemberActive,
         membershipCode:
-          liveVip.isVipActive && effectiveVipProfile?.code
+          livePricing.isMemberActive && effectiveVipProfile?.code
             ? effectiveVipProfile.code
             : undefined,
-        vipDiscountAmount: liveVip.vipDiscountAmountIqd,
+        vipDiscountAmount: livePricing.memberDiscountIqd,
       },
       liveLines
     );
@@ -1182,49 +1273,76 @@ export function CartDrawer({
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-              {/* 3-Tier Goal-Gradient Progress Bar (10k Min -> 20k Free Delivery -> 35k +1,500 Cash Bank) */}
+              {/* Free Delivery Threshold Progress Bar (30,000 IQD for Normal Users / Reduced or Always Free for Members) */}
               <div
                 data-testid="cart-tier-progress"
                 className="mb-4 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white p-3.5 shadow-2xs"
               >
-                <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-900">
-                  <Truck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                  <span>{tierBannerText}</span>
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-900">
+                  <div className="flex items-center gap-2">
+                    <Truck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    <span>
+                      {orderPricing.freeDeliveryUnlocked
+                        ? language === 'ku'
+                          ? 'گەیاندنی خۆڕایی کرایەوە ✓'
+                          : language === 'ar'
+                            ? 'تم تفعيل التوصيل المجاني ✓'
+                            : 'Free Delivery Unlocked ✓'
+                        : language === 'ku'
+                          ? `${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} زیاد بکە بۆ گەیاندنی خۆڕایی (سنوور: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
+                          : language === 'ar'
+                            ? `أضف ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} للتوصيل المجاني (الحد: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
+                            : `Add ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} for Free Delivery (${formatIqd(orderPricing.freeDeliveryMinIqd, language)} min)`}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-[#15803D] to-emerald-500 transition-all duration-300"
-                    style={{ width: `${Math.max(4, tierProgress.progressPercent)}%` }}
+                    style={{
+                      width: `${
+                        orderPricing.freeDeliveryUnlocked || orderPricing.freeDeliveryMinIqd <= 0
+                          ? 100
+                          : Math.max(
+                              6,
+                              Math.min(
+                                100,
+                                Math.round(
+                                  (merchandiseSubtotalForPricing /
+                                    orderPricing.freeDeliveryMinIqd) *
+                                    100
+                                )
+                              )
+                            )
+                      }%`,
+                    }}
                   />
                 </div>
 
-                <div className="mt-2 grid grid-cols-3 gap-1 text-[10px] font-bold">
-                  <span
-                    className={
-                      tierProgress.reachedMinOrder ? 'text-[#15803D]' : 'text-slate-400'
-                    }
-                  >
-                    ✓ 10k {pc.tierMin}
+                <div className="mt-2 flex items-center justify-between text-[10px] font-bold text-slate-500 tabular-nums">
+                  <span>
+                    {orderPricing.isMemberActive
+                      ? `${orderPricing.activeTierNameEn} • ${orderPricing.cashBankPercent}% Cash Bank`
+                      : `${
+                          language === 'ku'
+                            ? 'بەکارهێنەری ئاسایی'
+                            : language === 'ar'
+                              ? 'مستخدم عادي'
+                              : 'Normal User'
+                        } • ${orderPricing.cashBankPercent}% Cash Bank`}
                   </span>
-                  <span
-                    className={`text-center ${
-                      tierProgress.reachedFreeDelivery && !flexStatus.flexOverdue
-                        ? 'text-[#15803D]'
-                        : 'text-slate-400'
-                    }`}
-                  >
-                    20k {pc.tierFreeDel}
-                  </span>
-                  <span
-                    className={`text-end ${
-                      tierProgress.reachedBonusTier ? 'text-amber-700' : 'text-slate-400'
-                    }`}
-                  >
-                    35k {pc.tierBonus}
+                  <span className="text-emerald-700">
+                    {orderPricing.freeDeliveryMinIqd === 0
+                      ? language === 'ku'
+                        ? 'هەمیشە خۆڕایی'
+                        : language === 'ar'
+                          ? 'مجاني دائماً'
+                          : 'Always Free'
+                      : `${formatIqd(orderPricing.freeDeliveryMinIqd, language)}`}
                   </span>
                 </div>
-                {flexStatus.flexOverdue && tierProgress.reachedFreeDelivery && (
+                {flexStatus.flexOverdue && orderPricing.freeDeliveryUnlocked && (
                   <p className="mt-1.5 text-[11px] font-semibold text-amber-800">
                     {pc.flexFreeDeliveryPaused}
                   </p>
@@ -1271,13 +1389,12 @@ export function CartDrawer({
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
-                    <Sparkles
+                    <HighlightBadgeSvg
                       className={`h-4 w-4 shrink-0 ${
                         clubBreakdown.salaryWeekBonusEligible
                           ? 'text-[#15803D]'
                           : 'text-[#F59E0B]'
                       }`}
-                      aria-hidden="true"
                     />
                     <span className="tabular-nums">
                       {clubBreakdown.salaryWeekBonusEligible
@@ -1335,45 +1452,53 @@ export function CartDrawer({
                 </div>
               )}
 
-              {/* Physical VIP Card Active Badge OR Non-VIP Savings Upsell */}
-              {vipBenefits.isVipActive ? (
+              {/* 4-Tier Membership Active Banner OR Normal User Live Savings Upsell */}
+              {orderPricing.isMemberActive && orderPricing.activeTierId ? (
                 <div
                   data-testid="cart-vip-active-banner"
-                  className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 px-3.5 py-2.5 text-white shadow-sm"
+                  className={`mb-3 flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 shadow-sm ${
+                    orderPricing.activeTierId === 'silver'
+                      ? 'border-slate-300 bg-gradient-to-r from-slate-700 to-slate-800 text-white'
+                      : orderPricing.activeTierId === 'gold'
+                        ? 'border-amber-300 bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 text-slate-950'
+                        : orderPricing.activeTierId === 'platinum'
+                          ? 'border-cyan-300/60 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-800 text-white'
+                          : 'border-amber-400 bg-gradient-to-r from-neutral-950 via-zinc-900 to-emerald-950 text-white'
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="text-xs font-black text-amber-200">
+                      <p className="text-xs font-black uppercase tracking-wide">
+                        {orderPricing.activeTierId} •{' '}
                         {language === 'ku'
-                          ? 'کارتی VIP چالاکە ✓'
+                          ? 'ئەندامێتی چالاکە ✓'
                           : language === 'ar'
-                            ? 'عضوية VIP مفعّلة ✓'
-                            : 'VIP Member Active ✓'}
+                            ? 'عضوية مفعّلة ✓'
+                            : 'Active Member ✓'}
                       </p>
-                      <p className="text-[11px] font-semibold text-emerald-100 tabular-nums">
+                      <p className="text-[11px] font-semibold opacity-90 tabular-nums">
                         {language === 'ku'
-                          ? `پاشەکەوتی VIP لەم سەبەتەیەدا: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`
+                          ? `پاشەکەوتی کارتەکەت لەم سەبەتەیەدا: ${formatIqd(orderPricing.totalMemberSavingsIqd, language)}`
                           : language === 'ar'
-                            ? `وفّرت مع VIP في هذه السلة: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`
-                            : `VIP savings on this cart: ${formatIqd(vipBenefits.vipTotalSavingsIqd, language)}`}
+                            ? `وفّرت ببطاقتك في هذه السلة: ${formatIqd(orderPricing.totalMemberSavingsIqd, language)}`
+                            : `Card savings on this cart: ${formatIqd(orderPricing.totalMemberSavingsIqd, language)}`}
                       </p>
                     </div>
                   </div>
                   {effectiveVipProfile?.code && (
                     <span
                       dir="ltr"
-                      className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200"
+                      className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold"
                     >
                       {effectiveVipProfile.code}
                     </span>
                   )}
                 </div>
               ) : (
-                storeConfig.membership.enabled &&
                 !containsMembershipCard &&
-                vipBenefits.potentialSavingsIfVipIqd > 0 &&
-                onOpenMembership && (
+                onOpenMembership &&
+                orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd > 0 && (
                   <button
                     type="button"
                     data-testid="cart-vip-upsell-btn"
@@ -1381,17 +1506,22 @@ export function CartDrawer({
                       onClose();
                       onOpenMembership();
                     }}
-                    className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 px-3.5 py-2.5 text-start transition hover:brightness-95 active:scale-[0.99]"
+                    className="mb-3 flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 px-3.5 py-2.5 text-start shadow-2xs transition hover:brightness-95 active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Crown className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                      <span className="text-xs font-extrabold text-amber-950 tabular-nums">
-                        {language === 'ku'
-                          ? `${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} پاشەکەوت بکە لەم داواکارییە بە کارتی VIP سوپەرمارت ←`
-                          : language === 'ar'
-                            ? `وفّر ${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} على هذا الطلب مع بطاقة VIP سوبرمارت ←`
-                            : `Save ${formatIqd(vipBenefits.potentialSavingsIfVipIqd, language)} on this order with Suppermart VIP Card →`}
-                      </span>
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Crown className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-amber-950 tabular-nums">
+                          {language === 'ku'
+                            ? `کارتی Gold/VIP چالاک بکە و ${formatIqd(orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd, language)} لەم سەبەتەیەدا پاشەکەوت بکە + بێ سنووری ${formatIqd(storeConfig.normalUserRules.freeDeliveryMinIqd, language)} ←`
+                            : language === 'ar'
+                              ? `افتح بطاقة Gold/VIP لتوفير ${formatIqd(orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd, language)} في هذه السلة + تخطّي حد ${formatIqd(storeConfig.normalUserRules.freeDeliveryMinIqd, language)} ←`
+                              : `Unlock Gold/VIP Card to save ${formatIqd(orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd, language)} on THIS cart + skip the ${formatIqd(storeConfig.normalUserRules.freeDeliveryMinIqd, language)} minimum →`}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-bold text-emerald-800 tabular-nums">
+                          Gold: -{formatIqd(orderPricing.potentialSavingsByTier.gold.totalOrderSavingsIqd, language)} · VIP: -{formatIqd(orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd, language)}
+                        </p>
+                      </div>
                     </div>
                   </button>
                 )
@@ -1403,7 +1533,7 @@ export function CartDrawer({
                   data-testid="cart-cashbank-earn-banner"
                   className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs font-bold text-amber-900"
                 >
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
+                  <HighlightBadgeSvg className="h-4 w-4 shrink-0 text-[#F59E0B]" />
                   <span>
                     {pc.cashBankEarnNote(
                       formatIqd(activeEstimatedCashbackIqd, language)
@@ -1923,110 +2053,166 @@ export function CartDrawer({
                 </label>
               )}
 
-              {/* Promo & Personal Referral Code Input + ?ref=CODE Welcome Chip */}
+              {/* Collapsible Invite / Promo & Personal Referral Code Box */}
               <div
                 data-testid="cart-promo-code-section"
                 data-ref-discount={REFERRAL_DISCOUNT_IQD}
                 data-ref-min-order={REFERRAL_MIN_ORDER_IQD}
-                className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5"
+                className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70"
               >
-                <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
-                  <Tag className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
-                  <span>{pc.promoTitle}</span>
-                </p>
-
-                {/* Friendly Welcome Chip when invited via ?ref=CODE or valid personal referral */}
-                {loadedReferralLookup &&
-                  promoEval?.type === 'referral' &&
-                  promoEval.reason !== 'self_referral' &&
-                  promoEval.reason !== 'phone_match' &&
-                  promoEval.reason !== 'not_first_order' && (
-                    <div
-                      data-testid="cart-referral-welcome-chip"
-                      className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
-                    >
-                      <Gift className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                      <span>{pc.invitedByChip(loadedReferralLookup.firstName)}</span>
-                    </div>
-                  )}
-
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    dir="ltr"
-                    data-testid="cart-promo-code-input"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void runCodeLookup(promoInput);
-                      }
-                    }}
-                    placeholder={pc.promoPlaceholder}
-                    maxLength={24}
-                    className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
-                  />
-                  {appliedCodeStr ? (
-                    <button
-                      type="button"
-                      data-testid="cart-promo-remove-btn"
-                      onClick={() => {
-                        setPromoInput('');
-                        setAppliedCodeStr('');
-                        setLoadedCampaignPromo(null);
-                        setLoadedReferralLookup(null);
-                      }}
-                      className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-95"
-                    >
-                      {pc.promoRemoveBtn}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="cart-promo-apply-btn"
-                      disabled={promoLoading || promoInput.trim().length < 3}
-                      onClick={() => void runCodeLookup(promoInput)}
-                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-50"
-                    >
-                      {promoLoading && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      )}
-                      <span>{pc.promoApplyBtn}</span>
-                    </button>
-                  )}
-                </div>
-
-                {promoEval && (
-                  <p
-                    data-testid="cart-promo-feedback"
-                    className={`text-xs font-bold ${
-                      promoEval.valid ? 'text-[#15803D]' : 'text-rose-700'
+                <button
+                  type="button"
+                  data-testid="cart-promo-toggle-btn"
+                  onClick={() => setPromoBoxExpanded((v) => !v)}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-start transition hover:bg-slate-100/70"
+                >
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                    <Tag className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                    <span>
+                      {language === 'ku'
+                        ? 'کۆدی پڕۆمۆ / بانگهێشت'
+                        : language === 'ar'
+                          ? 'كود البرومو / الدعوة'
+                          : 'Invite / Promo Code'}
+                    </span>
+                    {effectivePromoCodeForOrder && (
+                      <span
+                        dir="ltr"
+                        className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-black text-emerald-800"
+                      >
+                        {effectivePromoCodeForOrder} ✓
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform ${
+                      promoBoxExpanded ? 'rotate-180' : ''
                     }`}
-                  >
-                    {promoEval.valid
-                      ? `${pc.promoAppliedLine(promoEval.code)}: -${formatIqd(
-                          promoEval.discountIqd,
-                          language
-                        )}`
-                      : promoEval.reason === 'self_referral'
-                        ? pc.promoErrSelf
-                        : promoEval.reason === 'phone_match'
-                          ? pc.promoErrPhoneMatch
-                          : promoEval.reason === 'not_first_order'
-                            ? pc.promoErrFirstOrder
-                            : promoEval.reason === 'below_min_order'
-                              ? pc.promoErrMinOrder(
-                                  formatIqd(promoEval.minOrderIqd, language)
-                                )
-                              : promoEval.reason === 'expired'
-                                ? pc.promoErrExpired
-                                : promoEval.reason === 'inactive'
-                                  ? pc.promoErrInactive
-                                  : promoEval.reason === 'max_uses_reached'
-                                    ? pc.promoErrMaxUses
-                                    : pc.promoErrNotFound}
-                  </p>
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {promoBoxExpanded && (
+                  <div className="space-y-2 border-t border-slate-200/80 p-3.5">
+                    {/* Friendly Welcome Chip when invited via ?ref=CODE or valid personal referral */}
+                    {loadedReferralLookup &&
+                      promoEval?.type === 'referral' &&
+                      promoEval.reason !== 'self_referral' &&
+                      promoEval.reason !== 'phone_match' &&
+                      promoEval.reason !== 'not_first_order' && (
+                        <div
+                          data-testid="cart-referral-welcome-chip"
+                          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
+                        >
+                          <Gift className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                          <span>{pc.invitedByChip(loadedReferralLookup.firstName)}</span>
+                        </div>
+                      )}
+
+                    {/* Active Top Person Promoter Confirmation Chip */}
+                    {loadedPromoter && (
+                      <div
+                        data-testid="cart-promoter-active-chip"
+                        className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                        <span>
+                          {language === 'ku'
+                            ? `کۆدی پرۆمۆتەر چالاکە: ${loadedPromoter.code} (${loadedPromoter.fullName})`
+                            : language === 'ar'
+                              ? `كود الدعوة مفعل: ${loadedPromoter.code} (${loadedPromoter.fullName})`
+                              : `Invite Code Active: ${loadedPromoter.code} (${loadedPromoter.fullName})`}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        data-testid="cart-promo-code-input"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void runCodeLookup(promoInput);
+                          }
+                        }}
+                        placeholder={pc.promoPlaceholder}
+                        maxLength={24}
+                        className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
+                      />
+                      {appliedCodeStr ? (
+                        <button
+                          type="button"
+                          data-testid="cart-promo-remove-btn"
+                          onClick={() => {
+                            setPromoInput('');
+                            setAppliedCodeStr('');
+                            setLoadedCampaignPromo(null);
+                            setLoadedReferralLookup(null);
+                            setLoadedPromoter(null);
+                            setPromoterSelfError(false);
+                          }}
+                          className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-95"
+                        >
+                          {pc.promoRemoveBtn}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="cart-promo-apply-btn"
+                          disabled={promoLoading || promoInput.trim().length < 3}
+                          onClick={() => void runCodeLookup(promoInput)}
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-50"
+                        >
+                          {promoLoading && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          )}
+                          <span>{pc.promoApplyBtn}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {promoterSelfError && (
+                      <p data-testid="cart-promo-feedback" className="text-xs font-bold text-rose-700">
+                        {pc.promoErrSelf}
+                      </p>
+                    )}
+
+                    {!loadedPromoter && !promoterSelfError && promoEval && (
+                      <p
+                        data-testid="cart-promo-feedback"
+                        className={`text-xs font-bold ${
+                          promoEval.valid ? 'text-[#15803D]' : 'text-rose-700'
+                        }`}
+                      >
+                        {promoEval.valid
+                          ? `${pc.promoAppliedLine(promoEval.code)}: -${formatIqd(
+                              promoEval.discountIqd,
+                              language
+                            )}`
+                          : promoEval.reason === 'self_referral'
+                            ? pc.promoErrSelf
+                            : promoEval.reason === 'phone_match'
+                              ? pc.promoErrPhoneMatch
+                              : promoEval.reason === 'not_first_order'
+                                ? pc.promoErrFirstOrder
+                                : promoEval.reason === 'below_min_order'
+                                  ? pc.promoErrMinOrder(
+                                      formatIqd(promoEval.minOrderIqd, language)
+                                    )
+                                  : promoEval.reason === 'expired'
+                                    ? pc.promoErrExpired
+                                    : promoEval.reason === 'inactive'
+                                      ? pc.promoErrInactive
+                                      : promoEval.reason === 'max_uses_reached'
+                                        ? pc.promoErrMaxUses
+                                        : pc.promoErrNotFound}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -2152,7 +2338,7 @@ export function CartDrawer({
                     </dd>
                   </div>
                 )}
-                {vipBenefits.isVipActive && vipBenefits.vipDiscountAmountIqd > 0 && (
+                {orderPricing.isMemberActive && orderPricing.memberDiscountIqd > 0 && (
                   <div
                     data-testid="cart-vip-savings-row"
                     className="flex items-center justify-between text-[#15803D]"
@@ -2161,14 +2347,14 @@ export function CartDrawer({
                       <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
                       <span>
                         {language === 'ku'
-                          ? `داشکاندنی کارتی VIP (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}٪)`
+                          ? `داشکاندنی ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}٪)`
                           : language === 'ar'
-                            ? `خصم عضوية VIP (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}%)`
-                            : `VIP Membership Savings (${effectiveVipProfile?.discountPercent ?? storeConfig.membership.discountPercent}%)`}
+                            ? `خصم عضوية ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}%)`
+                            : `${orderPricing.activeTierId?.toUpperCase()} Card Discount (${orderPricing.discountPercent}%)`}
                       </span>
                     </dt>
                     <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(vipBenefits.vipDiscountAmountIqd, language)}
+                      -{formatIqd(orderPricing.memberDiscountIqd, language)}
                     </dd>
                   </div>
                 )}

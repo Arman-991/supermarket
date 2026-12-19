@@ -4,8 +4,8 @@ import {
   Heart,
   LayoutGrid,
   ShoppingBag,
-  Sparkles,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from '../components/icons/BrandIcons';
 import { DepartmentHeroBanner } from '../components/DepartmentHeroBanner';
 import { ProductCard } from '../components/ProductCard';
 import {
@@ -285,9 +285,8 @@ export function DepartmentStorefrontPage({
                 >
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-1.5">
-                      <Sparkles
+                      <HighlightBadgeSvg
                         className="h-4 w-4 text-emerald-600"
-                        aria-hidden="true"
                       />
                       <h2 className="font-display text-sm font-extrabold text-[#141A15]">
                         {forYouFeed.hasPersonalItems

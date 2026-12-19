@@ -1,4 +1,5 @@
-import { Flame, Sparkles } from 'lucide-react';
+import { Flame } from 'lucide-react';
+import { HighlightBadgeSvg, StoreHubSvg } from './icons/BrandIcons';
 import { getCategoryName } from '../i18n/format';
 import type { Category, DepartmentId, Language } from '../types/grocery';
 
@@ -178,8 +179,8 @@ export function DepartmentHeroBanner({
                 : 'hover:brightness-95'
             }`}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-base shadow-2xs">
-              ✨
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-emerald-700 shadow-2xs">
+              <StoreHubSvg className="h-4 w-4" />
             </span>
             <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-tight text-[#065F46]">
               {allLabel}
@@ -246,7 +247,7 @@ export function DepartmentHeroBanner({
               {spotlight.variant === 'flash' ? (
                 <Flame className="h-5 w-5 text-amber-200" aria-hidden="true" />
               ) : (
-                <Sparkles className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+                <HighlightBadgeSvg className="h-5 w-5 text-emerald-300" />
               )}
             </span>
             <div className="min-w-0">

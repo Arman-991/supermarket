@@ -16,23 +16,31 @@ import {
   RefreshCw,
   Save,
   Search,
-  Sparkles,
+  UserCheck,
 } from 'lucide-react';
+import { CrownVipSvg } from '../../components/icons/BrandIcons';
 import { useStoreConfig } from '../../context/StoreConfigContext';
 import { formatIqd } from '../../i18n/format';
 import {
-  fetchAllMembershipCodesAdmin,
-  generateMembershipCodesAdmin,
-  saveStoreMasterConfigAdmin,
-  updateMembershipCodeAdmin,
-} from '../../services/storeConfigService';
+  fetchAllMembershipCodes,
+  generateCodeBatch,
+  revokeOrExtendMembershipCode,
+} from '../../services/membershipService';
+import { saveStoreMasterConfigAdmin } from '../../services/storeConfigService';
 import type {
   Language,
+  MembershipCardTierId,
   MembershipCodeRecord,
   MembershipCodeStatus,
-  MembershipPlanConfig,
+  MembershipTierRule,
+  MembershipTiersMap,
+  NormalUserBaselineRules,
   OrderRecord,
 } from '../../types/grocery';
+import {
+  MEMBERSHIP_TIER_ORDER,
+  parsePhysicalCardTierId,
+} from '../../utils/pricingEngine';
 import {
   getEffectiveMembershipCodeStatus,
   roundTo250Iqd,
@@ -47,6 +55,34 @@ interface MembershipCardsTabProps {
   onToast?: (msg: string) => void;
 }
 
+const TIER_BADGE_STYLES: Record<MembershipCardTierId, string> = {
+  silver: 'bg-slate-200 text-slate-900 border-slate-300',
+  gold: 'bg-amber-200 text-amber-950 border-amber-400',
+  platinum: 'bg-teal-900 text-cyan-100 border-cyan-500/50',
+  vip: 'bg-neutral-950 text-amber-300 border-amber-400',
+};
+
+function inferOrderCardTier(order: OrderRecord): MembershipCardTierId {
+  if (order.membershipTierId) return order.membershipTierId;
+  const fromPlan = (order.membershipPlanId || '')
+    .replace(/^suppermart-/i, '')
+    .replace(/^card-/i, '')
+    .toLowerCase();
+  if (
+    fromPlan === 'silver' ||
+    fromPlan === 'gold' ||
+    fromPlan === 'platinum' ||
+    fromPlan === 'vip'
+  ) {
+    return fromPlan;
+  }
+  for (const item of order.items) {
+    const parsed = parsePhysicalCardTierId(item.productId);
+    if (parsed) return parsed;
+  }
+  return 'vip';
+}
+
 export function MembershipCardsTab({
   language,
   actor,
@@ -55,18 +91,14 @@ export function MembershipCardsTab({
   onToast,
 }: MembershipCardsTabProps) {
   const { storeConfig } = useStoreConfig();
-  const [planDraft, setPlanDraft] = useState<MembershipPlanConfig>(
-    storeConfig.membership
+
+  const [normalDraft, setNormalDraft] = useState<NormalUserBaselineRules>(
+    storeConfig.normalUserRules
   );
-  const [benefitsKuText, setBenefitsKuText] = useState(() =>
-    storeConfig.membership.benefitsKu.join('\n')
+  const [tiersDraft, setTiersDraft] = useState<MembershipTiersMap>(
+    storeConfig.membershipTiers
   );
-  const [benefitsArText, setBenefitsArText] = useState(() =>
-    storeConfig.membership.benefitsAr.join('\n')
-  );
-  const [benefitsEnText, setBenefitsEnText] = useState(() =>
-    storeConfig.membership.benefitsEn.join('\n')
-  );
+  const [editingTier, setEditingTier] = useState<MembershipCardTierId>('gold');
 
   const [codes, setCodes] = useState<MembershipCodeRecord[]>([]);
   const [loadingCodes, setLoadingCodes] = useState(true);
@@ -75,30 +107,32 @@ export function MembershipCardsTab({
   const [busyCode, setBusyCode] = useState<string | null>(null);
 
   // Generator controls
+  const [genTier, setGenTier] = useState<MembershipCardTierId>('gold');
   const [genCount, setGenCount] = useState<number>(10);
   const [genNote, setGenNote] = useState('');
   const [genLinkedOrderId, setGenLinkedOrderId] = useState('');
 
-  // Table filter
+  // Table filters
   const [statusFilter, setStatusFilter] = useState<
     'all' | MembershipCodeStatus
   >('all');
+  const [tierFilter, setTierFilter] = useState<'all' | MembershipCardTierId>(
+    'all'
+  );
   const [search, setSearch] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setPlanDraft(storeConfig.membership);
-    setBenefitsKuText(storeConfig.membership.benefitsKu.join('\n'));
-    setBenefitsArText(storeConfig.membership.benefitsAr.join('\n'));
-    setBenefitsEnText(storeConfig.membership.benefitsEn.join('\n'));
-  }, [storeConfig.membership]);
+    setNormalDraft(storeConfig.normalUserRules);
+    setTiersDraft(storeConfig.membershipTiers);
+  }, [storeConfig.normalUserRules, storeConfig.membershipTiers]);
 
   const loadCodes = useCallback(async () => {
     setLoadingCodes(true);
     try {
-      const list = await fetchAllMembershipCodesAdmin();
+      const list = await fetchAllMembershipCodes();
       setCodes(list);
     } catch (err) {
       setErrorMsg(
@@ -125,14 +159,16 @@ export function MembershipCardsTab({
     const q = search.trim().toLowerCase();
     return codes.filter((rec) => {
       const effStatus = getEffectiveMembershipCodeStatus(rec);
+      const recTier = rec.tierId ?? 'vip';
       if (statusFilter !== 'all' && effStatus !== statusFilter) return false;
+      if (tierFilter !== 'all' && recTier !== tierFilter) return false;
       if (q) {
-        const hay = `${rec.code} ${rec.activatedByName || ''} ${rec.activatedByPhone || ''} ${rec.note || ''} ${rec.linkedOrderId || ''}`.toLowerCase();
+        const hay = `${rec.code} ${recTier} ${rec.activatedByName || ''} ${rec.activatedByPhone || ''} ${rec.note || ''} ${rec.linkedOrderId || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [codes, search, statusFilter]);
+  }, [codes, search, statusFilter, tierFilter]);
 
   const stats = useMemo(() => {
     let unused = 0;
@@ -149,41 +185,88 @@ export function MembershipCardsTab({
     return { unused, active, expired, revoked };
   }, [codes]);
 
-  const handleSavePlanSettings = async () => {
+  const activeTierRule = tiersDraft[editingTier];
+
+  const updateTierField = <K extends keyof MembershipTierRule>(
+    tierId: MembershipCardTierId,
+    field: K,
+    value: MembershipTierRule[K]
+  ) => {
+    setTiersDraft((prev) => ({
+      ...prev,
+      [tierId]: {
+        ...prev[tierId],
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleSaveAllMembershipRules = async () => {
     setSavingPlan(true);
     setErrorMsg(null);
     setNotice(null);
     try {
-      const splitLines = (txt: string) =>
-        txt
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean);
-
-      const nextMembership: MembershipPlanConfig = {
-        ...planDraft,
-        priceIqd: roundTo250Iqd(planDraft.priceIqd),
-        benefitsKu: splitLines(benefitsKuText),
-        benefitsAr: splitLines(benefitsArText),
-        benefitsEn: splitLines(benefitsEnText),
+      const cleanNormal: NormalUserBaselineRules = {
+        ...normalDraft,
+        freeDeliveryMinIqd: roundTo250Iqd(normalDraft.freeDeliveryMinIqd),
+        baseDeliveryFeeIqd: roundTo250Iqd(normalDraft.baseDeliveryFeeIqd),
       };
 
+      const cleanTiers = { ...tiersDraft };
+      for (const tid of MEMBERSHIP_TIER_ORDER) {
+        cleanTiers[tid] = {
+          ...cleanTiers[tid],
+          priceIqd: roundTo250Iqd(cleanTiers[tid].priceIqd),
+          freeDeliveryMinIqd: roundTo250Iqd(cleanTiers[tid].freeDeliveryMinIqd),
+        };
+      }
+
+      const vipRule = cleanTiers.vip;
       await saveStoreMasterConfigAdmin(actor, {
         ...storeConfig,
-        membership: nextMembership,
+        deliveryFeeIqd: cleanNormal.baseDeliveryFeeIqd,
+        freeDeliveryThresholdIqd: cleanNormal.freeDeliveryMinIqd,
+        cashBankPercent: cleanNormal.cashBankPercent,
+        normalUserRules: cleanNormal,
+        membershipTiers: cleanTiers,
+        membership: {
+          ...storeConfig.membership,
+          enabled: vipRule.enabled,
+          cardNameKu: vipRule.nameKu,
+          cardNameAr: vipRule.nameAr,
+          cardNameEn: vipRule.nameEn,
+          priceIqd: vipRule.priceIqd,
+          validityDays: vipRule.validityDays,
+          discountPercent: vipRule.discountPercent,
+          freeDelivery: vipRule.freeDeliveryMinIqd === 0,
+          cashbackMultiplier: Math.max(
+            1,
+            Number(
+              (
+                vipRule.cashBankPercent /
+                Math.max(0.5, cleanNormal.cashBankPercent || 1)
+              ).toFixed(1)
+            )
+          ),
+          benefitsKu: vipRule.benefitsKu,
+          benefitsAr: vipRule.benefitsAr,
+          benefitsEn: vipRule.benefitsEn,
+        },
       });
       await onRefresh();
       const msg =
         language === 'ku'
-          ? 'ڕێکخستنەکانی کارتی VIP پاشەکەوت کران!'
+          ? 'هەموو ٤ ئاستی کارت و یاسای بەکارهێنەری ئاسایی پاشەکەوت کران!'
           : language === 'ar'
-            ? 'تم حفظ إعدادات بطاقة VIP بنجاح!'
-            : 'VIP Membership Card plan settings saved!';
+            ? 'تم حفظ قواعد البطاقات الـ٤ وخطة المستخدم العادي بنجاح!'
+            : 'Saved Normal User Baseline + all 4 Metallic Membership Tiers live!';
       setNotice(msg);
       onToast?.(msg);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to save membership settings'
+        err instanceof Error
+          ? err.message
+          : 'Failed to save 4-tier membership settings'
       );
     } finally {
       setSavingPlan(false);
@@ -192,25 +275,28 @@ export function MembershipCardsTab({
 
   const handleGenerateCodes = async (
     countOverride?: number,
-    orderOverride?: OrderRecord
+    orderOverride?: OrderRecord,
+    tierOverride?: MembershipCardTierId
   ) => {
     const count = countOverride ?? genCount;
+    const tierId =
+      tierOverride ?? (orderOverride ? inferOrderCardTier(orderOverride) : genTier);
+    const tierRule = tiersDraft[tierId];
+
     setGenerating(true);
     setErrorMsg(null);
     try {
-      const created = await generateMembershipCodesAdmin(actor, {
+      const created = await generateCodeBatch(actor, {
+        tierId,
         count,
-        planId: planDraft.planId || 'suppermart-vip',
-        planName: planDraft.cardNameEn || 'Suppermart VIP Card',
-        priceIqd: planDraft.priceIqd,
-        validityDays: planDraft.validityDays,
-        discountPercent: planDraft.discountPercent,
-        freeDelivery: planDraft.freeDelivery,
-        cashbackMultiplier: planDraft.cashbackMultiplier,
+        validityDays: tierRule.validityDays,
+        storeConfig: { membershipTiers: tiersDraft },
         note: orderOverride
           ? `Card Order ${orderOverride.orderNumber} (${orderOverride.customerName})`
           : genNote,
-        linkedOrderId: orderOverride ? orderOverride.orderNumber : genLinkedOrderId || null,
+        linkedOrderId: orderOverride
+          ? orderOverride.orderNumber
+          : genLinkedOrderId || null,
         existingCodes: codes.map((c) => c.code),
       });
       setCodes((prev) => [...created, ...prev]);
@@ -218,8 +304,8 @@ export function MembershipCardsTab({
       setGenLinkedOrderId('');
       const msg =
         created.length === 1
-          ? `Generated code ${created[0].code}!`
-          : `Generated ${created.length} unique VIP card codes!`;
+          ? `Generated ${tierId.toUpperCase()} code ${created[0].code}!`
+          : `Generated ${created.length} unique ${tierId.toUpperCase()} card codes!`;
       setNotice(msg);
       onToast?.(msg);
     } catch (err) {
@@ -233,31 +319,35 @@ export function MembershipCardsTab({
 
   const handleExportUnusedExcel = () => {
     const unused = codes.filter(
-      (c) => getEffectiveMembershipCodeStatus(c) === 'unused'
+      (c) =>
+        getEffectiveMembershipCodeStatus(c) === 'unused' &&
+        (tierFilter === 'all' || (c.tierId ?? 'vip') === tierFilter)
     );
     if (unused.length === 0) {
-      setErrorMsg('No unused codes available to export.');
+      setErrorMsg('No unused codes available to export for the current filter.');
       return;
     }
     const rows = unused.map((c, idx) => ({
       '#': idx + 1,
+      Tier: (c.tierId ?? 'vip').toUpperCase(),
       Code: c.code,
       Plan: c.planName,
       'Price (IQD)': c.priceIqd,
       'Validity (Days)': c.validityDays,
-      'VIP Discount (%)': c.discountPercent,
-      'Free Delivery': c.freeDelivery ? 'YES' : 'NO',
-      'Cashback Multiplier': `${c.cashbackMultiplier}x`,
+      'Discount (%)': c.discountPercent,
+      'Free Delivery Min (IQD)':
+        c.freeDeliveryMinIqd ?? (c.freeDelivery ? 0 : 30000),
+      'Cash Bank (%)': c.cashBankPercent ?? c.cashbackMultiplier,
       Note: c.note || '',
       'Linked Order': c.linkedOrderId || '',
       'Created Date': new Date(c.createdAtMs).toISOString().slice(0, 10),
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Unused VIP Codes');
-    const filename = `suppermart-vip-codes-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    XLSX.utils.book_append_sheet(wb, ws, 'Unused Membership Codes');
+    const filename = `suppermart-membership-codes-${tierFilter}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(wb, filename);
-    setNotice(`Exported ${unused.length} unused VIP codes to ${filename}`);
+    setNotice(`Exported ${unused.length} unused membership codes to ${filename}`);
   };
 
   const handleExtendCode = async (rec: MembershipCodeRecord, extraDays = 30) => {
@@ -269,7 +359,7 @@ export function MembershipCardsTab({
           ? rec.expiresAtMs
           : Date.now();
       const nextExpiry = baseExpiry + extraDays * 86_400_000;
-      await updateMembershipCodeAdmin(actor, rec.code, {
+      await revokeOrExtendMembershipCode(actor, rec.code, {
         status: 'active',
         expiresAtMs: nextExpiry,
         activatedByUid: rec.activatedByUid,
@@ -287,7 +377,7 @@ export function MembershipCardsTab({
     setBusyCode(rec.code);
     setErrorMsg(null);
     try {
-      await updateMembershipCodeAdmin(actor, rec.code, {
+      await revokeOrExtendMembershipCode(actor, rec.code, {
         status: 'revoked',
         activatedByUid: rec.activatedByUid,
       });
@@ -313,7 +403,7 @@ export function MembershipCardsTab({
   return (
     <div data-testid="admin-membership-cards-tab" className="space-y-6 pb-10">
       {/* Header Summary */}
-      <div className="rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-950 p-5 text-white shadow-lg ring-1 ring-amber-300/40">
+      <div className="rounded-3xl bg-gradient-to-br from-neutral-950 via-emerald-950 to-teal-950 p-5 text-white shadow-lg ring-1 ring-amber-400/40">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-300/40">
@@ -322,17 +412,17 @@ export function MembershipCardsTab({
             <div>
               <h2 className="font-display text-lg font-extrabold text-white">
                 {language === 'ku'
-                  ? 'بەڕێوەبردنی کارتی فیزیکی VIP و کۆدەکان'
+                  ? 'کارتە ٤ ئاستە کانزاییەکان (Silver / Gold / Platinum / VIP)'
                   : language === 'ar'
-                    ? 'إدارة بطاقات العضوية الفعلية VIP والأكواد'
-                    : 'Physical VIP Membership Cards & Codes'}
+                    ? 'بطاقات العضوية الـ٤ الفاخرة (Silver / Gold / Platinum / VIP)'
+                    : '4-Tier Luxury Membership Cards & Printed Codes'}
               </h2>
               <p className="text-xs text-emerald-100/85">
                 {language === 'ku'
-                  ? 'کۆدی چاپکراو دروست بکە، ئێکسل دابەزێنە، داواکاری کارتی فیزیکی ببینە و ئەندامەکان بەڕێوەببە.'
+                  ? 'یاسای بەکارهێنەری ئاسایی (٣٠٬٠٠٠ د.ع / ١٪) و هەر ٤ ئاستی کارت بگۆڕە، کۆدی چاپکراو دروست بکە و داواکارییەکان ببەستە.'
                   : language === 'ar'
-                    ? 'أنشئ أكواد البطاقات للطباعة، صدّر إكسل، تابع طلبات البطاقة الفعلية وأدر الأعضاء المفعلين.'
-                    : 'Configure VIP card pricing & benefits, generate print-ready codes, export .xlsx batches, and fulfill physical card orders.'}
+                    ? 'تحكم بخطة المستخدم العادي (30,000 د.ع / 1%) وفئات البطاقات الـ4 مع توليد أكواد الطباعة وتتبع الطلبات.'
+                    : 'Configure Normal User Baseline (30,000 IQD / 1% Cash Bank) & all 4 metallic tiers, generate print-ready tier code batches, and fulfill physical card orders.'}
               </p>
             </div>
           </div>
@@ -393,15 +483,21 @@ export function MembershipCardsTab({
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {cardOrders.slice(0, 8).map((order) => {
               const cleanPhone = order.phoneNormalized.replace(/[^\d]/g, '');
+              const orderedTier = inferOrderCardTier(order);
               return (
                 <div
                   key={order.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white p-3.5"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-black text-emerald-800">
                         {order.orderNumber}
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${TIER_BADGE_STYLES[orderedTier]}`}
+                      >
+                        {orderedTier}
                       </span>
                       <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                         {order.status}
@@ -436,11 +532,13 @@ export function MembershipCardsTab({
                     <button
                       type="button"
                       disabled={generating}
-                      onClick={() => void handleGenerateCodes(1, order)}
+                      onClick={() =>
+                        void handleGenerateCodes(1, order, orderedTier)
+                      }
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-amber-500 px-3 text-[11px] font-extrabold text-white hover:bg-amber-600 disabled:opacity-50"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>Generate Code</span>
+                      <CrownVipSvg className="h-3.5 w-3.5" />
+                      <span>Generate {orderedTier.toUpperCase()} Code</span>
                     </button>
                   </div>
                 </div>
@@ -450,17 +548,22 @@ export function MembershipCardsTab({
         </section>
       )}
 
-      {/* SECTION 2: MEMBERSHIP PLAN SETTINGS EDITOR */}
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+      {/* SECTION 2: NORMAL USER BASELINE + 4-TIER RULES EDITOR */}
+      <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-base font-extrabold text-slate-900">
-            1. Membership Card Settings (Live on Customer App)
-          </h3>
+          <div>
+            <h3 className="font-display text-base font-extrabold text-slate-900">
+              1. Normal User Baseline & 4-Tier Membership Rules (Live Pricing Engine)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Changes sync immediately to the Cart calculator, savings banner, and 4-tier metallic cards.
+            </p>
+          </div>
           <button
             type="button"
             data-testid="save-membership-plan-btn"
             disabled={savingPlan}
-            onClick={() => void handleSavePlanSettings()}
+            onClick={() => void handleSaveAllMembershipRules()}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
           >
             {savingPlan ? (
@@ -468,211 +571,374 @@ export function MembershipCardsTab({
             ) : (
               <Save className="h-3.5 w-3.5" />
             )}
-            <span>Save Card Settings</span>
+            <span>Save Baseline & All 4 Tiers</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Card Name (Kurdish)
-            </label>
-            <input
-              type="text"
-              dir="rtl"
-              value={planDraft.cardNameKu}
-              onChange={(e) =>
-                setPlanDraft((p) => ({ ...p, cardNameKu: e.target.value }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-bold"
-            />
+        {/* Normal User Baseline Row */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/75 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <UserCheck className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              Normal User Baseline (No Active Card)
+            </h4>
           </div>
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Card Name (Arabic)
-            </label>
-            <input
-              type="text"
-              dir="rtl"
-              value={planDraft.cardNameAr}
-              onChange={(e) =>
-                setPlanDraft((p) => ({ ...p, cardNameAr: e.target.value }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-bold"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Card Name (English)
-            </label>
-            <input
-              type="text"
-              dir="ltr"
-              value={planDraft.cardNameEn}
-              onChange={(e) =>
-                setPlanDraft((p) => ({ ...p, cardNameEn: e.target.value }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-bold"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Card Price (IQD)
-            </label>
-            <input
-              type="number"
-              step={250}
-              min={1000}
-              dir="ltr"
-              value={planDraft.priceIqd}
-              onChange={(e) =>
-                setPlanDraft((p) => ({
-                  ...p,
-                  priceIqd: Number(e.target.value) || 0,
-                }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-black tabular-nums"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Validity (Days)
-            </label>
-            <select
-              value={planDraft.validityDays}
-              onChange={(e) =>
-                setPlanDraft((p) => ({
-                  ...p,
-                  validityDays: Number(e.target.value) || 30,
-                }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold"
-            >
-              <option value={30}>30 Days (1 Month)</option>
-              <option value={90}>90 Days (3 Months)</option>
-              <option value={180}>180 Days (6 Months)</option>
-              <option value={365}>365 Days (1 Year)</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Extra VIP Discount (%)
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={50}
-              dir="ltr"
-              value={planDraft.discountPercent}
-              onChange={(e) =>
-                setPlanDraft((p) => ({
-                  ...p,
-                  discountPercent: Math.max(
-                    0,
-                    Math.min(50, Number(e.target.value) || 0)
-                  ),
-                }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-black tabular-nums"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Cash Bank Multiplier
-            </label>
-            <input
-              type="number"
-              step={0.5}
-              min={1}
-              max={5}
-              dir="ltr"
-              value={planDraft.cashbackMultiplier}
-              onChange={(e) =>
-                setPlanDraft((p) => ({
-                  ...p,
-                  cashbackMultiplier: Math.max(
-                    1,
-                    Math.min(5, Number(e.target.value) || 1)
-                  ),
-                }))
-              }
-              className="min-h-[38px] w-full rounded-lg border border-slate-300 px-3 text-xs font-black tabular-nums"
-            />
-          </div>
-
-          <div className="flex flex-col justify-end">
-            <button
-              type="button"
-              onClick={() =>
-                setPlanDraft((p) => ({ ...p, freeDelivery: !p.freeDelivery }))
-              }
-              className={`min-h-[38px] rounded-lg px-3 text-xs font-extrabold ${
-                planDraft.freeDelivery
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-200 text-slate-700'
-              }`}
-            >
-              Free Delivery: {planDraft.freeDelivery ? 'YES' : 'NO'}
-            </button>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Free Delivery Min (IQD)
+              </label>
+              <input
+                type="number"
+                step={250}
+                min={0}
+                dir="ltr"
+                value={normalDraft.freeDeliveryMinIqd}
+                onChange={(e) =>
+                  setNormalDraft((p) => ({
+                    ...p,
+                    freeDeliveryMinIqd: Number(e.target.value) || 0,
+                  }))
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Base Delivery Fee (IQD)
+              </label>
+              <input
+                type="number"
+                step={250}
+                min={0}
+                dir="ltr"
+                value={normalDraft.baseDeliveryFeeIqd}
+                onChange={(e) =>
+                  setNormalDraft((p) => ({
+                    ...p,
+                    baseDeliveryFeeIqd: Number(e.target.value) || 0,
+                  }))
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Normal Discount (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={25}
+                dir="ltr"
+                value={normalDraft.discountPercent}
+                onChange={(e) =>
+                  setNormalDraft((p) => ({
+                    ...p,
+                    discountPercent: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Normal Cash Bank (%)
+              </label>
+              <input
+                type="number"
+                step={0.5}
+                min={0}
+                max={25}
+                dir="ltr"
+                value={normalDraft.cashBankPercent}
+                onChange={(e) =>
+                  setNormalDraft((p) => ({
+                    ...p,
+                    cashBankPercent: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
           </div>
         </div>
 
-        {/* Custom Benefits Lists */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Benefits List — Kurdish (one per line)
-            </label>
-            <textarea
-              rows={4}
-              dir="rtl"
-              value={benefitsKuText}
-              onChange={(e) => setBenefitsKuText(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 text-xs leading-relaxed"
-            />
+        {/* 4-Tier Selector Tabs */}
+        <div className="grid grid-cols-4 gap-2">
+          {MEMBERSHIP_TIER_ORDER.map((tid) => {
+            const rule = tiersDraft[tid];
+            const isSelected = editingTier === tid;
+            return (
+              <button
+                key={tid}
+                type="button"
+                data-testid={`admin-edit-tier-${tid}`}
+                onClick={() => setEditingTier(tid)}
+                className={`flex flex-col items-center justify-center rounded-2xl border-2 px-3 py-2.5 text-center transition ${
+                  isSelected
+                    ? `${TIER_BADGE_STYLES[tid]} shadow-sm`
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span className="text-xs font-black uppercase">{tid}</span>
+                <span
+                  dir="ltr"
+                  className="mt-0.5 text-[10px] font-bold opacity-85 tabular-nums"
+                >
+                  {formatIqd(rule.priceIqd, 'en')} · {rule.discountPercent}% OFF
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selected Tier Editor Form */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/40 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Card Name (Kurdish)
+              </label>
+              <input
+                type="text"
+                dir="rtl"
+                value={activeTierRule.nameKu}
+                onChange={(e) =>
+                  updateTierField(editingTier, 'nameKu', e.target.value)
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Card Name (Arabic)
+              </label>
+              <input
+                type="text"
+                dir="rtl"
+                value={activeTierRule.nameAr}
+                onChange={(e) =>
+                  updateTierField(editingTier, 'nameAr', e.target.value)
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Card Name (English)
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={activeTierRule.nameEn}
+                onChange={(e) =>
+                  updateTierField(editingTier, 'nameEn', e.target.value)
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold"
+              />
+            </div>
           </div>
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Benefits List — Arabic (one per line)
-            </label>
-            <textarea
-              rows={4}
-              dir="rtl"
-              value={benefitsArText}
-              onChange={(e) => setBenefitsArText(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 text-xs leading-relaxed"
-            />
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Card Price (IQD)
+              </label>
+              <input
+                type="number"
+                step={250}
+                min={1000}
+                dir="ltr"
+                value={activeTierRule.priceIqd}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'priceIqd',
+                    Number(e.target.value) || 0
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Validity (Days)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={1095}
+                dir="ltr"
+                value={activeTierRule.validityDays}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'validityDays',
+                    Math.max(1, Number(e.target.value) || 30)
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Discount (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                dir="ltr"
+                value={activeTierRule.discountPercent}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'discountPercent',
+                    Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Free Del. Min (0=Always)
+              </label>
+              <input
+                type="number"
+                step={250}
+                min={0}
+                dir="ltr"
+                value={activeTierRule.freeDeliveryMinIqd}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'freeDeliveryMinIqd',
+                    Math.max(0, Number(e.target.value) || 0)
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Cash Bank (%)
+              </label>
+              <input
+                type="number"
+                step={0.5}
+                min={0}
+                max={25}
+                dir="ltr"
+                value={activeTierRule.cashBankPercent}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'cashBankPercent',
+                    Math.max(0, Math.min(25, Number(e.target.value) || 0))
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-black tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Code Prefix
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={activeTierRule.codePrefix}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'codePrefix',
+                    e.target.value.toUpperCase()
+                  )
+                }
+                className="min-h-[38px] w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs font-black uppercase"
+              />
+            </div>
           </div>
-          <div className="space-y-1">
-            <label className="block text-[11px] font-bold text-slate-600">
-              Benefits List — English (one per line)
-            </label>
-            <textarea
-              rows={4}
-              dir="ltr"
-              value={benefitsEnText}
-              onChange={(e) => setBenefitsEnText(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 text-xs leading-relaxed"
-            />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Benefits — Kurdish (one per line)
+              </label>
+              <textarea
+                rows={3}
+                dir="rtl"
+                value={activeTierRule.benefitsKu.join('\n')}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'benefitsKu',
+                    e.target.value
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  )
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Benefits — Arabic (one per line)
+              </label>
+              <textarea
+                rows={3}
+                dir="rtl"
+                value={activeTierRule.benefitsAr.join('\n')}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'benefitsAr',
+                    e.target.value
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  )
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-slate-600">
+                Benefits — English (one per line)
+              </label>
+              <textarea
+                rows={3}
+                dir="ltr"
+                value={activeTierRule.benefitsEn.join('\n')}
+                onChange={(e) =>
+                  updateTierField(
+                    editingTier,
+                    'benefitsEn',
+                    e.target.value
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  )
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed"
+              />
+            </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 3: CODE GENERATOR & BATCH EXCEL EXPORT */}
+      {/* SECTION 3: 4-TIER PRINT CODE GENERATOR & EXCEL EXPORT */}
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-extrabold text-slate-900">
-              2. Physical Card Code Generator & Print Export
+              2. 4-Tier Printed Code Generator & Excel Export
             </h3>
             <p className="text-xs text-slate-500">
-              Generate unique SM-VIP-XXXX activation codes to print onto physical cards.
+              Generate unique tier-prefixed codes (SM-SLV-, SM-GLD-, SM-PLT-, SM-VIP-) for physical printing.
             </p>
           </div>
           <button
@@ -687,19 +953,36 @@ export function MembershipCardsTab({
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-          <div className="flex flex-wrap items-center gap-1.5 md:col-span-5">
+          <div className="md:col-span-3">
+            <select
+              data-testid="gen-tier-select"
+              value={genTier}
+              onChange={(e) =>
+                setGenTier(e.target.value as MembershipCardTierId)
+              }
+              className="min-h-[40px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-black uppercase"
+            >
+              {MEMBERSHIP_TIER_ORDER.map((tid) => (
+                <option key={tid} value={tid}>
+                  {tid.toUpperCase()} ({tiersDraft[tid].codePrefix}XXXX)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 md:col-span-4">
             {[1, 10, 25, 50].map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => setGenCount(n)}
-                className={`min-h-[40px] flex-1 rounded-xl border px-3 text-xs font-extrabold transition ${
+                className={`min-h-[40px] flex-1 rounded-xl border px-2 text-xs font-extrabold transition ${
                   genCount === n
                     ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                {n === 1 ? 'Single (1)' : `Batch (${n})`}
+                {n === 1 ? '1' : `${n}`}
               </button>
             ))}
           </div>
@@ -708,8 +991,8 @@ export function MembershipCardsTab({
             type="text"
             value={genNote}
             onChange={(e) => setGenNote(e.target.value)}
-            placeholder="Optional print batch note (e.g. Print Run #2)"
-            className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs md:col-span-4"
+            placeholder="Batch note (e.g. Gold Print #4)"
+            className="min-h-[40px] rounded-xl border border-slate-300 px-3 text-xs md:col-span-3"
           />
 
           <button
@@ -717,14 +1000,16 @@ export function MembershipCardsTab({
             data-testid="generate-vip-codes-btn"
             disabled={generating}
             onClick={() => void handleGenerateCodes()}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600 disabled:opacity-60 md:col-span-3"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600 disabled:opacity-60 md:col-span-2"
           >
             {generating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Plus className="h-4 w-4" />
             )}
-            <span>Generate {genCount} Code{genCount > 1 ? 's' : ''}</span>
+            <span>
+              +{genCount} {genTier.toUpperCase()}
+            </span>
           </button>
         </div>
       </section>
@@ -733,7 +1018,7 @@ export function MembershipCardsTab({
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-display text-base font-extrabold text-slate-900">
-            3. Live Codes & Active VIP Members ({filteredCodes.length})
+            3. Live Codes & Active Members ({filteredCodes.length})
           </h3>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -746,6 +1031,20 @@ export function MembershipCardsTab({
                 className="min-h-[36px] rounded-lg border border-slate-300 pe-3 ps-8 text-xs"
               />
             </div>
+            <select
+              value={tierFilter}
+              onChange={(e) =>
+                setTierFilter(e.target.value as 'all' | MembershipCardTierId)
+              }
+              className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold uppercase"
+            >
+              <option value="all">All Tiers</option>
+              {MEMBERSHIP_TIER_ORDER.map((tid) => (
+                <option key={tid} value={tid}>
+                  {tid.toUpperCase()}
+                </option>
+              ))}
+            </select>
             {(['all', 'unused', 'active', 'expired', 'revoked'] as const).map(
               (st) => (
                 <button
@@ -776,10 +1075,10 @@ export function MembershipCardsTab({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] border-collapse text-start text-xs">
+          <table className="w-full min-w-[820px] border-collapse text-start text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                <th className="px-3 py-2.5">Code</th>
+                <th className="px-3 py-2.5">Tier & Code</th>
                 <th className="px-3 py-2.5">Status</th>
                 <th className="px-3 py-2.5">Member / Note</th>
                 <th className="px-3 py-2.5">Perks</th>
@@ -794,12 +1093,13 @@ export function MembershipCardsTab({
                     colSpan={6}
                     className="py-10 text-center text-xs font-semibold text-slate-400"
                   >
-                    No membership codes found. Click “Generate” above to create physical card codes.
+                    No membership codes found. Pick a tier and generate physical card codes above.
                   </td>
                 </tr>
               ) : (
                 filteredCodes.slice(0, 120).map((rec) => {
                   const effStatus = getEffectiveMembershipCodeStatus(rec);
+                  const recTier = rec.tierId ?? 'vip';
                   const isBusy = busyCode === rec.code;
                   const cleanPhone = (rec.activatedByPhone || '').replace(
                     /[^\d]/g,
@@ -809,6 +1109,11 @@ export function MembershipCardsTab({
                     <tr key={rec.code} className="hover:bg-slate-50/60">
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase ${TIER_BADGE_STYLES[recTier]}`}
+                          >
+                            {recTier}
+                          </span>
                           <span className="font-mono text-xs font-black text-slate-900">
                             {rec.code}
                           </span>
@@ -879,8 +1184,11 @@ export function MembershipCardsTab({
 
                       <td className="px-3 py-2.5">
                         <span className="font-bold text-slate-700">
-                          {rec.discountPercent}% OFF · {rec.cashbackMultiplier}x CB
-                          {rec.freeDelivery ? ' · Free Del.' : ''}
+                          {rec.discountPercent}% OFF ·{' '}
+                          {rec.cashBankPercent ?? rec.cashbackMultiplier}% CB
+                          {(rec.freeDeliveryMinIqd ?? (rec.freeDelivery ? 0 : 30000)) === 0
+                            ? ' · Free Del.'
+                            : ` · Free ≥ ${formatIqd(rec.freeDeliveryMinIqd ?? 30000, language)}`}
                         </span>
                         <p className="text-[10px] text-slate-400">
                           {rec.validityDays} days ·{' '}

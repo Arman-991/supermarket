@@ -10,12 +10,12 @@ import {
   Phone,
   Search,
   Send,
-  Sparkles,
   Trash2,
   Truck,
   Wallet,
   X,
 } from 'lucide-react';
+import { CrownVipSvg } from '../../components/icons/BrandIcons';
 import { formatIqd, formatOrderTimestamp, getNameByLang } from '../../i18n/format';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type {
@@ -422,7 +422,7 @@ export function OrdersTab({
           className="flex items-center justify-between gap-3 rounded-xl border border-[#BCE0CA] bg-[#15663C] px-4 py-3 text-sm font-semibold text-white"
         >
           <span className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <CrownVipSvg className="h-4 w-4 shrink-0" />
             <span>{newOrderToast}</span>
           </span>
           <button
@@ -729,7 +729,7 @@ export function OrdersTab({
                       data-testid="admin-whatsapp-thank-you-btn"
                       className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#15663C] px-4 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#105230]"
                     >
-                      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <CrownVipSvg className="h-4 w-4 shrink-0" />
                       <span>{t.orders.whatsappThankYou}</span>
                       <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </a>

@@ -11,10 +11,10 @@ import {
   Search,
   Share,
   ShoppingBasket,
-  Sparkles,
   Wallet,
   X,
 } from 'lucide-react';
+import { CrownVipSvg } from './icons/BrandIcons';
 import { APP_CONFIG } from '../config/appConfig';
 import { usePwaInstall } from '../hooks/usePWAInstall';
 import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
@@ -886,7 +886,7 @@ export function RadialDepartmentHub({
             </div>
 
             <div className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold text-amber-900">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+              <CrownVipSvg className="h-3.5 w-3.5 text-amber-600" />
               <span>{copy.comingSoonTitle}</span>
             </div>
 

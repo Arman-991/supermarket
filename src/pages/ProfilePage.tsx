@@ -12,8 +12,10 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Crown,
   ExternalLink,
+  Gift,
   Globe,
   Loader2,
   LogOut,
@@ -21,7 +23,10 @@ import {
   Phone,
   PlayCircle,
   ShieldCheck,
+  Tag,
 } from 'lucide-react';
+import { bindCustomerPromoterCode } from '../services/promoService';
+import { normalizeCustomerCardMembership } from '../utils/pricingEngine';
 import { InstallAppPrompt } from '../components/InstallAppPrompt';
 import { FlexBalanceCard } from '../components/FlexBalanceCard';
 import { LifetimeSavingsCard } from '../components/LifetimeSavingsCard';
@@ -234,6 +239,80 @@ export function ProfilePage({
   );
   const [prefsSaving, setPrefsSaving] = useState(false);
   const [prefsSaved, setPrefsSaved] = useState(false);
+  const [promoBoxOpen, setPromoBoxOpen] = useState(false);
+  const [promoterCodeInput, setPromoterCodeInput] = useState('');
+  const [promoterBinding, setPromoterBinding] = useState(false);
+  const [boundPromoterCode, setBoundPromoterCode] = useState<string | null>(
+    profile?.referredByPromoCode ?? null
+  );
+  const [promoterFeedback, setPromoterFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const activeTierMembership = useMemo(
+    () => normalizeCustomerCardMembership(activeVip ?? profile?.membership ?? profile?.vipMembership),
+    [activeVip, profile?.membership, profile?.vipMembership]
+  );
+  const isTierActive = Boolean(
+    activeTierMembership &&
+      activeTierMembership.active &&
+      activeTierMembership.expiresAt > Date.now()
+  );
+
+  useEffect(() => {
+    if (profile?.referredByPromoCode) {
+      setBoundPromoterCode(profile.referredByPromoCode);
+    }
+  }, [profile?.referredByPromoCode]);
+
+  const handleBindPromoterCode = async () => {
+    setPromoterFeedback(null);
+    setPromoterBinding(true);
+    try {
+      const res = await bindCustomerPromoterCode({
+        uid,
+        customerPhone: profile?.phoneNormalized || phoneInput,
+        rawCode: promoterCodeInput,
+        existingBoundCode: boundPromoterCode,
+      });
+      if (res.ok) {
+        setBoundPromoterCode(res.promoter.code);
+        setPromoterCodeInput('');
+        setPromoterFeedback({
+          ok: true,
+          text:
+            language === 'ku'
+              ? `کۆدی ${res.promoter.code} بە سەرکەوتوویی پەیوەست کرا (${res.promoter.fullName})`
+              : language === 'ar'
+                ? `تم ربط الكود ${res.promoter.code} بنجاح (${res.promoter.fullName})`
+                : `Code ${res.promoter.code} linked (${res.promoter.fullName})`,
+        });
+      } else {
+        const msg =
+          res.reason === 'self_referral'
+            ? language === 'ku'
+              ? 'ناتوانیت کۆدی خۆت بەکاربهێنیت.'
+              : language === 'ar'
+                ? 'لا يمكنك استخدام كود الدعوة الخاص بك.'
+                : 'You cannot use your own promoter code.'
+            : res.reason === 'already_bound'
+              ? language === 'ku'
+                ? 'پێشتر کۆدی بانگهێشتت پەیوەست کردووە.'
+                : language === 'ar'
+                  ? 'لقد قمت بربط كود دعوة مسبقاً.'
+                  : 'An invite code is already linked to your account.'
+              : language === 'ku'
+                ? 'ئەم کۆدە نەدۆزرایەوە یان ناچالاکە.'
+                : language === 'ar'
+                  ? 'هذا الكود غير موجود أو غير مفعل.'
+                  : 'Code not found or inactive.';
+        setPromoterFeedback({ ok: false, text: msg });
+      }
+    } finally {
+      setPromoterBinding(false);
+    }
+  };
 
   const pc = PROFILE_PRO_COPY[language] ?? PROFILE_PRO_COPY.ku;
 
@@ -337,13 +416,21 @@ export function ProfilePage({
         </p>
       </div>
 
-      {/* Physical Suppermart VIP Membership Card Banner */}
+      {/* Physical Suppermart 4-Tier Membership Cards Banner */}
       {onOpenMembership && (
         <button
           type="button"
           data-testid="profile-vip-card-banner"
           onClick={onOpenMembership}
-          className="group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl border border-amber-300/70 bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-900 p-4 text-start text-white shadow-lg transition hover:brightness-105 active:scale-[0.99]"
+          className={`group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl border p-4 text-start shadow-lg transition hover:brightness-105 active:scale-[0.99] ${
+            activeTierMembership?.tierId === 'silver'
+              ? 'border-slate-300 bg-gradient-to-br from-slate-700 via-slate-600 to-slate-800 text-white'
+              : activeTierMembership?.tierId === 'gold'
+                ? 'border-amber-300 bg-gradient-to-br from-amber-600 via-amber-500 to-yellow-600 text-slate-950'
+                : activeTierMembership?.tierId === 'platinum'
+                  ? 'border-cyan-300/60 bg-gradient-to-br from-slate-900 via-teal-950 to-slate-800 text-white'
+                  : 'border-amber-400/70 bg-gradient-to-br from-neutral-950 via-zinc-900 to-emerald-950 text-white'
+          }`}
         >
           <div
             aria-hidden="true"
@@ -355,31 +442,29 @@ export function ProfilePage({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-display text-sm font-black text-white sm:text-base">
-                  {language === 'ku'
-                    ? 'کارتی فیزیکی VIP سوپەرمارت'
-                    : language === 'ar'
-                      ? 'بطاقة VIP الفعلية من سوبرمارت'
-                      : 'Suppermart VIP Card'}
-                </span>
-                {isVipMembershipActive(activeVip) && (
-                  <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
-                    {language === 'ku'
-                      ? 'چالاکە ✓'
+                <span className="font-display text-sm font-black sm:text-base">
+                  {isTierActive && activeTierMembership
+                    ? activeTierMembership.planName
+                    : language === 'ku'
+                      ? 'کارتەکانی Silver / Gold / Platinum / VIP'
                       : language === 'ar'
-                        ? 'مفعّلة ✓'
-                        : 'ACTIVE ✓'}
+                        ? 'بطاقات Silver / Gold / Platinum / VIP'
+                        : 'Silver • Gold • Platinum • VIP Cards'}
+                </span>
+                {isTierActive && activeTierMembership && (
+                  <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
+                    {activeTierMembership.tierId} ✓
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-[11px] font-medium text-emerald-100/90 sm:text-xs">
-                {isVipMembershipActive(activeVip) && activeVip
-                  ? `${activeVip.code} · ${activeVip.discountPercent}% OFF · ${activeVip.cashbackMultiplier}x Cash Bank`
+              <p className="mt-0.5 text-[11px] font-medium opacity-90 sm:text-xs">
+                {isTierActive && activeTierMembership
+                  ? `${activeTierMembership.code} · ${activeTierMembership.discountPercent}% OFF · ${activeTierMembership.cashBankPercent}% Cash Bank`
                   : language === 'ku'
-                    ? 'داوای کارتی فیزیکی بکە یان کۆدی سەر کارتەکەت چالاک بکە بۆ گەیاندنی خۆڕایی و داشکاندن!'
+                    ? 'داوای کارتی کانزایی بکە یان کۆدەکەت چالاک بکە بۆ داشکاندنی تا ١٠٪ و گەیاندنی خۆڕایی!'
                     : language === 'ar'
-                      ? 'اطلب بطاقتك الفعلية أو فعّل الكود المطبوع للحصول على توصيل مجاني وخصم فوري!'
-                      : 'Order your physical VIP card or enter your printed code to unlock Free Delivery & instant discounts!'}
+                      ? 'اطلب بطاقتك المعدنية أو فعّل الكود لخصم حتى ١٠٪ وتوصيل مجاني!'
+                      : 'Explore 4 metallic membership tiers or activate your printed card code!'}
               </p>
             </div>
           </div>
@@ -388,6 +473,112 @@ export function ProfilePage({
           </span>
         </button>
       )}
+
+      {/* Collapsible Invite / Top Person Promoter Code Box */}
+      <div
+        data-testid="profile-promoter-code-card"
+        className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-2xs"
+      >
+        <button
+          type="button"
+          onClick={() => setPromoBoxOpen((v) => !v)}
+          className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-start transition hover:bg-emerald-50/40"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <Tag className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-slate-900">
+                {language === 'ku'
+                  ? 'کۆدی پڕۆمۆ / بانگهێشت'
+                  : language === 'ar'
+                    ? 'كود البرومو / الدعوة'
+                    : 'Invite / Promo Code'}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500">
+                {boundPromoterCode
+                  ? `${boundPromoterCode} ✓`
+                  : language === 'ku'
+                    ? 'کۆدی هاوڕێ یان پرۆمۆتەرەکەت لێرە بنووسە'
+                    : language === 'ar'
+                      ? 'أدخل كود الصديق أو المسوّق هنا'
+                      : 'Enter a promoter or invite code once'}
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 text-slate-400 transition-transform ${
+              promoBoxOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {promoBoxOpen && (
+          <div className="border-t border-slate-100 px-4 pb-4 pt-3">
+            {boundPromoterCode ? (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-900">
+                <Gift className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span>
+                  {language === 'ku'
+                    ? 'کۆدی بانگهێشتی تۆمارکراو:'
+                    : language === 'ar'
+                      ? 'كود الدعوة المرتبط بحسابك:'
+                      : 'Linked Invite Code:'}{' '}
+                  <strong dir="ltr" className="font-mono">
+                    {boundPromoterCode}
+                  </strong>
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    data-testid="profile-promoter-code-input"
+                    value={promoterCodeInput}
+                    onChange={(e) =>
+                      setPromoterCodeInput(e.target.value.toUpperCase())
+                    }
+                    placeholder="e.g. ARMAN25"
+                    maxLength={24}
+                    className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-testid="profile-promoter-code-save-btn"
+                    disabled={promoterBinding || promoterCodeInput.trim().length < 3}
+                    onClick={() => void handleBindPromoterCode()}
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-50"
+                  >
+                    {promoterBinding && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
+                      {language === 'ku'
+                        ? 'تۆمارکردن'
+                        : language === 'ar'
+                          ? 'تطبيق'
+                          : 'Apply'}
+                    </span>
+                  </button>
+                </div>
+                {promoterFeedback && (
+                  <p
+                    className={`text-xs font-bold ${
+                      promoterFeedback.ok ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {promoterFeedback.text}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* SupperMart Club Digital Membership Card */}
       <SupperMartClubCard

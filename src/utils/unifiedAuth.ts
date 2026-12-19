@@ -232,11 +232,6 @@ export async function loginUnifiedUser(
             driverName = String(d.name || driverName);
             driverPhone = String(d.phone || driverPhone);
             driverCode = String(d.driverCode || snap.id);
-          } else if (candidateId === 'driver1' && cleanPin === '1234') {
-            driverId = 'driver1';
-            driverName = 'Karwan Driver';
-            driverPhone = '0750 123 4567';
-            driverCode = 'DRV-01';
           } else {
             continue;
           }

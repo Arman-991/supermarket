@@ -4,9 +4,9 @@ import {
   Calendar,
   RefreshCw,
   ShoppingBag,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { HighlightBadgeSvg } from '../../components/icons/BrandIcons';
 import { formatIqd, getNameByLang } from '../../i18n/format';
 import type { Language, OrderRecord, OrderStatus } from '../../types/grocery';
 import { computeOrderReportMetrics } from '../../utils/adminLogic';
@@ -278,7 +278,7 @@ export function ReportsTab({ t, language, fallbackOrders }: ReportsTabProps) {
         <div className="rounded-xl border border-[#B9E2CB] bg-[#F3FAF6] p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-[#15663C]">
             <span>{t.reports.savingsDelivered}</span>
-            <Sparkles className="h-4 w-4 text-[#15663C]" />
+            <HighlightBadgeSvg className="h-4 w-4 text-[#15663C]" />
           </div>
           <p className="mt-2 text-xl font-bold tabular-nums text-[#15663C]">
             {formatIqd(metrics.totalSavingsDelivered, language)}

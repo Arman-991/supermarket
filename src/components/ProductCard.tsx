@@ -147,31 +147,65 @@ export function ProductCard({
           />
         </button>
 
-        {/* Top-Start Out-of-Stock OR Red -X% Discount Badge */}
-        {!inStock ? (
-          <span
-            data-testid={`product-oos-${product.id}`}
-            className="pointer-events-none absolute start-2 top-2 z-10 rounded-full bg-slate-900/90 px-2.5 py-0.5 text-[10px] font-bold text-white"
-          >
-            {t.product.outOfStock}
-          </span>
-        ) : showDiscountBadge ? (
-          <span
-            data-testid={`product-deal-badge-${product.id}`}
-            className="pointer-events-none absolute start-2 top-2 z-10 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white shadow-xs tabular-nums"
-          >
-            -{discount.discountPercent}%
-          </span>
-        ) : null}
+        {/* Top-Start Out-of-Stock OR Red -X% Discount Badge OR Paid Featured Emerald Pill */}
+        {(() => {
+          const isPaidFeatured = Boolean(
+            product.isSponsored ||
+              (typeof product.displayPriority === 'number' &&
+                product.displayPriority > 0)
+          );
+          const featuredLabel =
+            product.sponsorBadgeText?.trim() ||
+            (language === 'ku'
+              ? 'Featured • پێشنیارکراو'
+              : language === 'ar'
+                ? 'Featured • مميز'
+                : 'Featured');
+          return (
+            <>
+              {!inStock ? (
+                <span
+                  data-testid={`product-oos-${product.id}`}
+                  className="pointer-events-none absolute start-2 top-2 z-10 rounded-full bg-slate-900/90 px-2.5 py-0.5 text-[10px] font-bold text-white"
+                >
+                  {t.product.outOfStock}
+                </span>
+              ) : isPaidFeatured ? (
+                <span
+                  data-testid={`product-sponsored-badge-${product.id}`}
+                  className="pointer-events-none absolute start-1/2 top-2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#059669] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm ring-1 ring-white/80 rtl:translate-x-1/2"
+                >
+                  {featuredLabel}
+                </span>
+              ) : showDiscountBadge ? (
+                <span
+                  data-testid={`product-deal-badge-${product.id}`}
+                  className="pointer-events-none absolute start-2 top-2 z-10 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white shadow-xs tabular-nums"
+                >
+                  -{discount.discountPercent}%
+                </span>
+              ) : null}
 
-        {product.vipWholesaleBundle && (
-          <span
-            data-testid={`product-vip-badge-${product.id}`}
-            className="pointer-events-none absolute end-2 top-2 z-10 rounded-full border border-amber-300/60 bg-[#064E3B] px-2 py-0.5 text-[9px] font-black tracking-wide text-amber-300 shadow-xs uppercase"
-          >
-            VIP
-          </span>
-        )}
+              {isPaidFeatured && inStock && showDiscountBadge && (
+                <span
+                  data-testid={`product-deal-badge-${product.id}`}
+                  className="pointer-events-none absolute bottom-2.5 start-2.5 z-10 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs tabular-nums"
+                >
+                  -{discount.discountPercent}%
+                </span>
+              )}
+
+              {product.vipWholesaleBundle && !isPaidFeatured && (
+                <span
+                  data-testid={`product-vip-badge-${product.id}`}
+                  className="pointer-events-none absolute end-2 top-2 z-10 rounded-full border border-amber-300/60 bg-[#064E3B] px-2 py-0.5 text-[9px] font-black tracking-wide text-amber-300 shadow-xs uppercase"
+                >
+                  VIP
+                </span>
+              )}
+            </>
+          );
+        })()}
 
         {/* Bottom-End Circular Emerald "+" or Compact "- qty +" Stepper */}
         {inStock && (

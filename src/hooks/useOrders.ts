@@ -5,6 +5,7 @@ import {
   subscribeToCustomerOrders,
 } from '../services/firestoreService';
 import type {
+  MembershipCardTierId,
   OrderDepartmentId,
   OrderRecord,
   ResolvedCartLine,
@@ -96,6 +97,9 @@ export function useOrders(uid: string | null, authReady: boolean) {
       isVipOrder?: boolean;
       membershipCode?: string | null;
       vipDiscountAmount?: number;
+      membershipTierId?: MembershipCardTierId | null;
+      memberDiscountIqd?: number;
+      priorityDispatchLabel?: string | null;
       onOrderIdAllocated?: (orderId: string) => void;
     }): Promise<OrderRecord | null> => {
       if (submittingRef.current) return null;
@@ -156,6 +160,9 @@ export function useOrders(uid: string | null, authReady: boolean) {
           isVipOrder: params.isVipOrder,
           membershipCode: params.membershipCode,
           vipDiscountAmount: params.vipDiscountAmount,
+          membershipTierId: params.membershipTierId,
+          memberDiscountIqd: params.memberDiscountIqd,
+          priorityDispatchLabel: params.priorityDispatchLabel,
           onOrderIdAllocated: params.onOrderIdAllocated,
         });
         return order;

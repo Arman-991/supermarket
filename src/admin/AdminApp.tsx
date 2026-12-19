@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import {
@@ -27,10 +27,12 @@ import {
   Sliders,
   Store,
   Tag,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
 import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
+import { SponsoredTagSvg } from '../components/icons/BrandIcons';
 import { APP_CONFIG } from '../config/appConfig';
 import { DEFAULT_STORE_SETTINGS } from '../data/erbilSeedData';
 import { auth, db } from '../lib/firebase';
@@ -134,7 +136,9 @@ import { ProductsTab } from './tabs/ProductsTab';
 import { QuickPriceEditorTab } from './tabs/QuickPriceEditorTab';
 import { ReportsTab } from './tabs/ReportsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { SponsoredAdsTab } from './tabs/SponsoredAdsTab';
 import { StoreControlTab } from './tabs/StoreControlTab';
+import { TopPersonPromoTab } from './tabs/TopPersonPromoTab';
 import { DEFAULT_CLUB_CONFIG } from '../utils/clubEngine';
 import { fetchClubConfig } from '../services/clubFirestoreService';
 import {
@@ -169,12 +173,6 @@ const OwnerLoginGate = lazy(() =>
   }))
 );
 
-const AdminFourDeviceHub = lazy(() =>
-  import('../components/admin/AdminFourDeviceHub').then((m) => ({
-    default: m.AdminFourDeviceHub,
-  }))
-);
-
 const AdminWarehouseManager = lazy(() =>
   import('../components/admin/AdminWarehouseManager').then((m) => ({
     default: m.AdminWarehouseManager,
@@ -201,13 +199,15 @@ const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
   { code: 'en', label: 'EN' },
 ];
 
-const TAB_ICONS: Record<AdminTabId, typeof ClipboardList> = {
+const TAB_ICONS: Record<AdminTabId, ComponentType<{ className?: string }>> = {
   ceo: Gauge,
   orders: ClipboardList,
   warehouse: PackageCheck,
   storeControl: Sliders,
   quickPrices: Tag,
   membership: Crown,
+  sponsoredAds: SponsoredTagSvg,
+  topPromoters: Trophy,
   products: Package,
   investors: Briefcase,
   flex: CreditCard,
@@ -600,13 +600,13 @@ export default function AdminApp() {
       const res = await ensureDefaultTestAccountsSeededAdmin(actor);
       await loadCatalogAndSettings();
       const parts: string[] = [];
-      if (res.createdStaff) parts.push('staff1/1234');
-      if (res.createdDriver) parts.push('driver1/1234');
-      if (res.initializedOwner) parts.push('owner/Suppermart@2026');
+      if (res.createdStaff) parts.push('staff1 (Warehouse)');
+      if (res.createdDriver) parts.push('driver1 (Driver)');
+      if (res.initializedOwner) parts.push('owner (initialized)');
       setBackupToast(
         parts.length > 0
-          ? `Synced test accounts in Firestore: ${parts.join(', ')}`
-          : 'All 4-device test accounts (staff1, driver1, owner) are already ready in Firestore.'
+          ? `Created sample test accounts in Firestore: ${parts.join(', ')}`
+          : 'Sample test accounts already exist in Firestore.'
       );
     } catch (err) {
       console.error('Seed default test accounts failed:', err);
@@ -999,17 +999,6 @@ export default function AdminApp() {
               />
             )}
 
-          {adminUser.role === 'owner' && (
-            <Suspense fallback={null}>
-              <AdminFourDeviceHub
-                language={language}
-                ownerUsername={ownerAuthSettings.username}
-                onSeedTestAccounts={handleSeedDefaultTestAccounts}
-                seedingAccounts={seedingAccounts}
-              />
-            </Suspense>
-          )}
-
           {activeTab === 'ceo' && adminUser.role === 'owner' && (
             <CeoCommandCenterTab
               language={language}
@@ -1090,6 +1079,29 @@ export default function AdminApp() {
               language={language}
               actor={actor}
               orders={orders}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'sponsoredAds' && adminUser.role === 'owner' && (
+            <SponsoredAdsTab
+              language={language}
+              actor={actor}
+              products={products}
+              categories={categories}
+              loading={dataLoading}
+              onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
+            />
+          )}
+
+          {activeTab === 'topPromoters' && adminUser.role === 'owner' && (
+            <TopPersonPromoTab
+              language={language}
+              actor={actor}
+              orders={orders}
+              users={users}
               onRefresh={loadCatalogAndSettings}
               onToast={(msg) => setBackupToast(msg)}
             />
@@ -1286,9 +1298,15 @@ export default function AdminApp() {
               language={language}
               actor={actor}
               admins={adminUsers}
+              warehouseStaff={warehouseStaff}
+              drivers={drivers}
+              ownerUsername={ownerAuthSettings.username}
               ordersCount={orders.length}
               loading={dataLoading}
+              seedingAccounts={seedingAccounts}
+              onSeedTestAccounts={handleSeedDefaultTestAccounts}
               onRefresh={loadCatalogAndSettings}
+              onToast={(msg) => setBackupToast(msg)}
               onOpenResetOrders={() => setResetOrdersModalOpen(true)}
             />
           )}

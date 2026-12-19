@@ -267,7 +267,7 @@ const CATEGORY_SPECS: CategorySeedSpec[] = [
     nameKu: 'چاودێری قژ',
     nameAr: 'العناية بالشعر',
     nameEn: 'Haircare',
-    icon: '✨',
+    icon: '🧴',
     sortOrder: 304,
   },
   {

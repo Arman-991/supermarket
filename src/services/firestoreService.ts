@@ -61,6 +61,7 @@ import type {
   DepartmentOverride,
   DepartmentsSettingsDoc,
   Language,
+  MembershipCardTierId,
   OrderDepartmentId,
   OrderItemSnapshot,
   OrderRecord,
@@ -744,6 +745,16 @@ function mapProductDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Product {
     ...(typeof d.highMargin === 'boolean' ? { highMargin: d.highMargin } : {}),
     ...(typeof d.vipWholesaleBundle === 'boolean' ? { vipWholesaleBundle: d.vipWholesaleBundle } : {}),
     ...(typeof d.isDaily250Deal === 'boolean' ? { isDaily250Deal: d.isDaily250Deal } : {}),
+    ...(typeof d.displayPriority === 'number' && Number.isFinite(d.displayPriority)
+      ? { displayPriority: Math.round(d.displayPriority) }
+      : {}),
+    ...(typeof d.isSponsored === 'boolean' ? { isSponsored: d.isSponsored } : {}),
+    ...(typeof d.brandName === 'string' && d.brandName.trim()
+      ? { brandName: d.brandName.trim().slice(0, 80) }
+      : {}),
+    ...(typeof d.sponsorBadgeText === 'string' && d.sponsorBadgeText.trim()
+      ? { sponsorBadgeText: d.sponsorBadgeText.trim().slice(0, 40) }
+      : {}),
     createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
     updatedAt: d.updatedAt ? timestampToMs(d.updatedAt) : null,
   };
@@ -984,6 +995,16 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
           ? d.referralCode.trim()
           : buildReferralCodeForUser(uid),
       referredBy: typeof d.referredBy === 'string' && d.referredBy.trim() ? d.referredBy.trim() : null,
+      referredByPromoCode:
+        typeof d.referredByPromoCode === 'string' && d.referredByPromoCode.trim()
+          ? d.referredByPromoCode.trim().toUpperCase().slice(0, 32)
+          : null,
+      cashBankBalance:
+        typeof d.cashBankBalance === 'number' && Number.isFinite(d.cashBankBalance)
+          ? Math.max(0, Math.round(d.cashBankBalance))
+          : typeof d.walletBalance === 'number' && Number.isFinite(d.walletBalance)
+            ? Math.max(0, Math.round(d.walletBalance))
+            : 0,
       savedLists: Array.isArray(d.savedLists)
         ? (d.savedLists as SavedWeeklyList[]).slice(0, 12)
         : [],
@@ -1046,6 +1067,13 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
           ? {
               active: Boolean((d.vipMembership as { active?: unknown }).active),
               code: String((d.vipMembership as { code?: unknown }).code),
+              tierId:
+                (d.vipMembership as { tierId?: unknown }).tierId === 'silver' ||
+                (d.vipMembership as { tierId?: unknown }).tierId === 'gold' ||
+                (d.vipMembership as { tierId?: unknown }).tierId === 'platinum' ||
+                (d.vipMembership as { tierId?: unknown }).tierId === 'vip'
+                  ? ((d.vipMembership as { tierId: MembershipCardTierId }).tierId)
+                  : undefined,
               planName: String(
                 (d.vipMembership as { planName?: unknown }).planName ||
                   'Suppermart VIP Card'
@@ -1056,6 +1084,18 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
               freeDelivery: Boolean(
                 (d.vipMembership as { freeDelivery?: unknown }).freeDelivery ?? true
               ),
+              freeDeliveryMinIqd:
+                typeof (d.vipMembership as { freeDeliveryMinIqd?: unknown }).freeDeliveryMinIqd === 'number'
+                  ? Number((d.vipMembership as { freeDeliveryMinIqd: number }).freeDeliveryMinIqd)
+                  : undefined,
+              cashBankPercent:
+                typeof (d.vipMembership as { cashBankPercent?: unknown }).cashBankPercent === 'number'
+                  ? Number((d.vipMembership as { cashBankPercent: number }).cashBankPercent)
+                  : undefined,
+              priorityLabel:
+                typeof (d.vipMembership as { priorityLabel?: unknown }).priorityLabel === 'string'
+                  ? String((d.vipMembership as { priorityLabel: string }).priorityLabel)
+                  : undefined,
               cashbackMultiplier: Number(
                 (d.vipMembership as { cashbackMultiplier?: unknown }).cashbackMultiplier || 1
               ),
@@ -1064,6 +1104,60 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
                   ? (d.vipMembership as { activatedAt: number }).activatedAt
                   : null,
               expiresAt: Number((d.vipMembership as { expiresAt: number }).expiresAt),
+            }
+          : null,
+      membership:
+        d.membership &&
+        typeof d.membership === 'object' &&
+        typeof (d.membership as { code?: unknown }).code === 'string' &&
+        typeof (d.membership as { expiresAt?: unknown }).expiresAt === 'number'
+          ? {
+              active: Boolean((d.membership as { active?: unknown }).active),
+              tierId:
+                (d.membership as { tierId?: unknown }).tierId === 'silver' ||
+                (d.membership as { tierId?: unknown }).tierId === 'gold' ||
+                (d.membership as { tierId?: unknown }).tierId === 'platinum' ||
+                (d.membership as { tierId?: unknown }).tierId === 'vip'
+                  ? ((d.membership as { tierId: MembershipCardTierId }).tierId)
+                  : 'vip',
+              code: String((d.membership as { code?: unknown }).code),
+              planName: String(
+                (d.membership as { planName?: unknown }).planName ||
+                  'Suppermart Membership'
+              ),
+              discountPercent: Number(
+                (d.membership as { discountPercent?: unknown }).discountPercent || 0
+              ),
+              freeDelivery: Boolean(
+                (d.membership as { freeDelivery?: unknown }).freeDelivery ??
+                  Number(
+                    (d.membership as { freeDeliveryMinIqd?: unknown })
+                      .freeDeliveryMinIqd ?? 0
+                  ) === 0
+              ),
+              freeDeliveryMinIqd: Number(
+                (d.membership as { freeDeliveryMinIqd?: unknown }).freeDeliveryMinIqd ?? 0
+              ),
+              cashBankPercent: Number(
+                (d.membership as { cashBankPercent?: unknown }).cashBankPercent ?? 1
+              ),
+              cashbackMultiplier: Number(
+                (d.membership as { cashbackMultiplier?: unknown }).cashbackMultiplier ??
+                  Math.max(
+                    1,
+                    Number(
+                      (d.membership as { cashBankPercent?: unknown }).cashBankPercent ?? 1
+                    )
+                  )
+              ),
+              priorityLabel: String(
+                (d.membership as { priorityLabel?: unknown }).priorityLabel || 'VIP Express'
+              ),
+              activatedAt:
+                typeof (d.membership as { activatedAt?: unknown }).activatedAt === 'number'
+                  ? (d.membership as { activatedAt: number }).activatedAt
+                  : Date.now(),
+              expiresAt: Number((d.membership as { expiresAt: number }).expiresAt),
             }
           : null,
       createdAt: d.createdAt ? timestampToMs(d.createdAt) : null,
@@ -1474,6 +1568,9 @@ export async function placeCashOnDeliveryOrder(params: {
   isVipOrder?: boolean;
   membershipCode?: string | null;
   vipDiscountAmount?: number;
+  membershipTierId?: MembershipCardTierId | null;
+  memberDiscountIqd?: number;
+  priorityDispatchLabel?: string | null;
   onOrderIdAllocated?: (orderId: string) => void;
 }): Promise<OrderRecord> {
   const { uid, profile, lines, settings } = params;
@@ -1719,9 +1816,8 @@ export async function placeCashOnDeliveryOrder(params: {
   const safeMembershipTierAtOrder = normalizeMembershipTier(
     params.membershipTierAtOrder ?? profile.membershipTier
   );
-  const safePromoCode = params.promoCode
-    ? normalizePromoCode(params.promoCode)
-    : '';
+  const rawPromoInput = params.promoCode || profile.referredByPromoCode || '';
+  const safePromoCode = rawPromoInput ? normalizePromoCode(rawPromoInput) : '';
   const safePromoCodeType: 'referral' | 'campaign' | null =
     safePromoCode.length >= 3 &&
     (params.promoCodeType === 'referral' || params.promoCodeType === 'campaign')
@@ -1751,7 +1847,22 @@ export async function placeCashOnDeliveryOrder(params: {
     typeof params.vipDiscountAmount === 'number' &&
     Number.isFinite(params.vipDiscountAmount)
       ? Math.max(0, Math.min(safeSubtotal, Math.round(params.vipDiscountAmount)))
-      : 0;
+      : typeof params.memberDiscountIqd === 'number' &&
+          Number.isFinite(params.memberDiscountIqd)
+        ? Math.max(0, Math.min(safeSubtotal, Math.round(params.memberDiscountIqd)))
+        : 0;
+  const safeMembershipTierId: MembershipCardTierId | null =
+    params.membershipTierId === 'silver' ||
+    params.membershipTierId === 'gold' ||
+    params.membershipTierId === 'platinum' ||
+    params.membershipTierId === 'vip'
+      ? params.membershipTierId
+      : null;
+  const safePriorityDispatchLabel =
+    typeof params.priorityDispatchLabel === 'string' &&
+    params.priorityDispatchLabel.trim().length > 0
+      ? params.priorityDispatchLabel.trim().slice(0, 40)
+      : null;
   const safeContainsMembershipCard = Boolean(params.containsMembershipCard);
   const safeMembershipPlanId =
     safeContainsMembershipCard &&
@@ -1759,7 +1870,7 @@ export async function placeCashOnDeliveryOrder(params: {
     params.membershipPlanId.trim().length > 0
       ? params.membershipPlanId.trim().slice(0, 60)
       : null;
-  const safeIsVipOrder = Boolean(params.isVipOrder);
+  const safeIsVipOrder = Boolean(params.isVipOrder || safeMembershipTierId);
   const safeMembershipCode =
     safeIsVipOrder &&
     typeof params.membershipCode === 'string' &&
@@ -1918,11 +2029,11 @@ export async function placeCashOnDeliveryOrder(params: {
       ...(params.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
       ...(params.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
       ...(params.salaryWeekBonusEligible ? { salaryWeekBonusEligible: true } : {}),
-      ...(safePromoCode && safePromoCodeType
+      ...(safePromoCode.length >= 2
         ? {
             promoCode: safePromoCode,
-            promoCodeType: safePromoCodeType,
-            promoDiscountIqd: safePromoDiscount,
+            ...(safePromoCodeType ? { promoCodeType: safePromoCodeType } : {}),
+            ...(safePromoDiscount > 0 ? { promoDiscountIqd: safePromoDiscount } : {}),
           }
         : {}),
       ...(safeReferrerUid
@@ -1950,8 +2061,14 @@ export async function placeCashOnDeliveryOrder(params: {
       ...(safeIsVipOrder
         ? {
             isVipOrder: true,
+            ...(safeMembershipTierId ? { membershipTierId: safeMembershipTierId } : {}),
             ...(safeMembershipCode ? { membershipCode: safeMembershipCode } : {}),
-            ...(safeVipDiscount > 0 ? { vipDiscountAmount: safeVipDiscount } : {}),
+            ...(safeVipDiscount > 0
+              ? { vipDiscountAmount: safeVipDiscount, memberDiscountIqd: safeVipDiscount }
+              : {}),
+            ...(safePriorityDispatchLabel
+              ? { priorityDispatchLabel: safePriorityDispatchLabel }
+              : {}),
           }
         : {}),
       clubRewardsSettled: false,
@@ -2086,11 +2203,11 @@ export async function placeCashOnDeliveryOrder(params: {
     ...(params.warehousePriorityPick ? { warehousePriorityPick: true } : {}),
     ...(params.warehouseMysteryGift ? { warehouseMysteryGift: true } : {}),
     ...(params.salaryWeekBonusEligible ? { salaryWeekBonusEligible: true } : {}),
-    ...(safePromoCode && safePromoCodeType
+    ...(safePromoCode.length >= 2
       ? {
           promoCode: safePromoCode,
-          promoCodeType: safePromoCodeType,
-          promoDiscountIqd: safePromoDiscount,
+          ...(safePromoCodeType ? { promoCodeType: safePromoCodeType } : {}),
+          ...(safePromoDiscount > 0 ? { promoDiscountIqd: safePromoDiscount } : {}),
         }
       : {}),
     ...(safeReferrerUid
@@ -2118,8 +2235,14 @@ export async function placeCashOnDeliveryOrder(params: {
     ...(safeIsVipOrder
       ? {
           isVipOrder: true,
+          ...(safeMembershipTierId ? { membershipTierId: safeMembershipTierId } : {}),
           ...(safeMembershipCode ? { membershipCode: safeMembershipCode } : {}),
-          ...(safeVipDiscount > 0 ? { vipDiscountAmount: safeVipDiscount } : {}),
+          ...(safeVipDiscount > 0
+            ? { vipDiscountAmount: safeVipDiscount, memberDiscountIqd: safeVipDiscount }
+            : {}),
+          ...(safePriorityDispatchLabel
+            ? { priorityDispatchLabel: safePriorityDispatchLabel }
+            : {}),
         }
       : {}),
     clubRewardsSettled: false,
@@ -2255,11 +2378,23 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): OrderRecord 
       ? { membershipPlanId: d.membershipPlanId.trim() }
       : {}),
     ...(typeof d.isVipOrder === 'boolean' ? { isVipOrder: d.isVipOrder } : {}),
+    ...(d.membershipTierId === 'silver' ||
+    d.membershipTierId === 'gold' ||
+    d.membershipTierId === 'platinum' ||
+    d.membershipTierId === 'vip'
+      ? { membershipTierId: d.membershipTierId }
+      : {}),
     ...(typeof d.membershipCode === 'string' && d.membershipCode.trim()
       ? { membershipCode: d.membershipCode.trim() }
       : {}),
     ...(typeof d.vipDiscountAmount === 'number'
       ? { vipDiscountAmount: Math.max(0, Math.round(d.vipDiscountAmount)) }
+      : {}),
+    ...(typeof d.memberDiscountIqd === 'number'
+      ? { memberDiscountIqd: Math.max(0, Math.round(d.memberDiscountIqd)) }
+      : {}),
+    ...(typeof d.priorityDispatchLabel === 'string' && d.priorityDispatchLabel.trim()
+      ? { priorityDispatchLabel: d.priorityDispatchLabel.trim() }
       : {}),
     ...(typeof d.cashbackCredited === 'boolean' ? { cashbackCredited: d.cashbackCredited } : {}),
     ...(typeof d.walletRefunded === 'boolean' ? { walletRefunded: d.walletRefunded } : {}),

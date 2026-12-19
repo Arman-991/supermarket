@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CheckCircle2, Gift, Sparkles } from 'lucide-react';
+import { CheckCircle2, Gift } from 'lucide-react';
+import { HighlightBadgeSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import type { Language, SurpriseScratchCard } from '../types/grocery';
 
@@ -86,7 +87,7 @@ export function SurpriseRewardCard({
             <p className="font-display text-sm font-extrabold">{c.lockedTitle}</p>
             <p className="mt-0.5 text-xs text-white/90">{c.lockedSub}</p>
             <span className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-extrabold text-orange-700 shadow-xs">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <HighlightBadgeSvg className="h-3.5 w-3.5" />
               <span>{busy ? c.claiming : c.tapReveal}</span>
             </span>
           </div>

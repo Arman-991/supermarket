@@ -8,11 +8,11 @@ import {
   MessageCircle,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Truck,
   X,
   Zap,
 } from 'lucide-react';
+import { CrownVipSvg } from './icons/BrandIcons';
 import { formatIqd } from '../i18n/format';
 import type {
   ClubSettingsConfig,
@@ -224,7 +224,7 @@ export function SupperMartClubCard({
       return [
         { icon: Truck, label: c.perks.platinumDelivery },
         {
-          icon: Sparkles,
+          icon: CrownVipSvg,
           label: c.perks.cashback.replace('{pct}', String(cfg.platinumCashbackPct)),
         },
         {
@@ -240,7 +240,7 @@ export function SupperMartClubCard({
       return [
         { icon: Truck, label: c.perks.goldDelivery },
         {
-          icon: Sparkles,
+          icon: CrownVipSvg,
           label: c.perks.cashback.replace('{pct}', String(cfg.goldCashbackPct)),
         },
         {
@@ -258,7 +258,7 @@ export function SupperMartClubCard({
           : c.perks.silverDeliveryReg,
       },
       {
-        icon: Sparkles,
+        icon: CrownVipSvg,
         label: c.perks.cashback.replace('{pct}', String(cfg.silverCashbackPct)),
       },
       { icon: ShieldCheck, label: c.perks.flashDeals },
@@ -437,7 +437,7 @@ export function SupperMartClubCard({
                     : 'bg-[#141A15] text-amber-300'
                 }`}
               >
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                <CrownVipSvg className="h-3 w-3" />
                 {c.foundingBadge}
               </span>
             )}

@@ -9,9 +9,9 @@ import {
   X,
 } from 'lucide-react';
 import { useCartContext } from '../context/CartContext';
-import { formatIqd } from '../i18n/format';
+import { formatIqd, getCategoryName } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
-import type { AppView, DepartmentId, Language } from '../types/grocery';
+import type { AppView, Category, DepartmentId, Language } from '../types/grocery';
 import { TOP_HEADER_BASKET_ID } from '../utils/flyToBasket';
 
 interface HeaderProps {
@@ -25,6 +25,9 @@ interface HeaderProps {
   activeView?: AppView;
   isDealsActive?: boolean;
   hasActiveOrder?: boolean;
+  categories?: Category[];
+  selectedCategoryId?: string | null;
+  onSelectCategory?: (categoryId: string) => void;
   onChangeLanguage: (lang: Language) => void;
   onSelectMarket: () => void;
   onOpenCart: () => void;
@@ -61,6 +64,9 @@ export function Header({
   activeView = 'market',
   isDealsActive = false,
   hasActiveOrder = false,
+  categories,
+  selectedCategoryId = null,
+  onSelectCategory,
   onChangeLanguage,
   onOpenCart,
   onOpenHub,
@@ -332,6 +338,57 @@ export function Header({
           </button>
         </div>
       </div>
+
+      {/* Horizontal Rounded Category Pills (Grocery Market view only) */}
+      {!isSecondaryPage &&
+        departmentId === 'grocery' &&
+        activeView === 'market' &&
+        categories &&
+        categories.length > 0 &&
+        onSelectCategory && (
+          <div
+            data-testid="header-category-pills"
+            className="mx-auto mt-2 flex w-full max-w-[1400px] items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            <button
+              type="button"
+              data-testid="header-category-pill-all"
+              onClick={() => onSelectCategory('all')}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
+                !selectedCategoryId || selectedCategoryId === 'all'
+                  ? 'bg-[#059669] text-white shadow-xs'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-800'
+              }`}
+            >
+              {language === 'ku'
+                ? 'هەموو'
+                : language === 'ar'
+                  ? 'الكل'
+                  : 'All'}
+            </button>
+            {categories
+              .filter((c) => c.isActive !== false)
+              .map((cat) => {
+                const active = selectedCategoryId === cat.id;
+                const label = getCategoryName(cat, language);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`header-category-pill-${cat.id}`}
+                    onClick={() => onSelectCategory(cat.id)}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                      active
+                        ? 'bg-[#059669] text-white shadow-xs'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+          </div>
+        )}
     </header>
   );
 }
