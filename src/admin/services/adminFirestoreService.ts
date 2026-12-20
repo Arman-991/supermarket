@@ -923,6 +923,45 @@ function buildProductWritePayload(product: Product, includeCreatedAt: boolean) {
   if (typeof product.prepTime === 'string' && product.prepTime.trim()) {
     base.prepTime = product.prepTime.trim().slice(0, 30);
   }
+  if (
+    typeof product.prepTimeMinutes === 'number' &&
+    Number.isFinite(product.prepTimeMinutes) &&
+    product.prepTimeMinutes > 0
+  ) {
+    base.prepTimeMinutes = Math.max(5, Math.min(180, Math.round(product.prepTimeMinutes)));
+  }
+  if (typeof product.cravingCategory === 'string' && product.cravingCategory.trim()) {
+    base.cravingCategory = product.cravingCategory.trim().slice(0, 30);
+  }
+  if (
+    typeof product.rating === 'number' &&
+    Number.isFinite(product.rating) &&
+    product.rating >= 1 &&
+    product.rating <= 5
+  ) {
+    base.rating = Math.round(product.rating * 10) / 10;
+  }
+  if (typeof product.isFamilyBox === 'boolean') {
+    base.isFamilyBox = product.isFamilyBox;
+  }
+  if (Array.isArray(product.sizes) && product.sizes.length > 0) {
+    base.sizes = product.sizes.slice(0, 8);
+  }
+  if (
+    product.sizePriceDeltas &&
+    typeof product.sizePriceDeltas === 'object' &&
+    Object.keys(product.sizePriceDeltas).length > 0
+  ) {
+    const cleanDeltas: Record<string, number> = {};
+    for (const [k, v] of Object.entries(product.sizePriceDeltas)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        cleanDeltas[k.slice(0, 30)] = Math.round(v);
+      }
+    }
+    if (Object.keys(cleanDeltas).length > 0) {
+      base.sizePriceDeltas = cleanDeltas;
+    }
+  }
   if (typeof product.descriptionKu === 'string' && product.descriptionKu.trim()) {
     base.descriptionKu = product.descriptionKu.trim().slice(0, 300);
   }

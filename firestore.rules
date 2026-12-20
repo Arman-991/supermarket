@@ -395,6 +395,7 @@ service cloud.firestore {
           'size', 'ourPrice', 'marketPrice', 'marketPriceNote', 'marketPriceUpdatedAt',
           'imageUrl', 'section', 'inStock', 'showInDeals', 'showInPopular', 'isNew',
           'isActive', 'departmentId', 'restaurantName', 'prepTime',
+          'prepTimeMinutes', 'cravingCategory', 'rating', 'isFamilyBox', 'sizePriceDeltas',
           'descriptionKu', 'descriptionAr', 'descriptionEn', 'addons',
           'brand', 'warranty', 'sizes', 'colors', 'variants',
           'material', 'dimensions', 'isFragile', 'colorSwatches',
@@ -418,6 +419,11 @@ service cloud.firestore {
         data.imageUrl is string && data.imageUrl.size() <= 90000 &&
         data.section in ['deals', 'popular', 'new', 'recommended'] &&
         data.isActive is bool &&
+        (!('prepTimeMinutes' in data) || (data.prepTimeMinutes is number && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 180)) &&
+        (!('cravingCategory' in data) || (data.cravingCategory is string && data.cravingCategory.size() <= 30)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5)) &&
+        (!('isFamilyBox' in data) || data.isFamilyBox is bool) &&
+        (!('sizePriceDeltas' in data) || data.sizePriceDeltas is map) &&
         (!('ownerType' in data) || data.ownerType in ['suppermart', 'fba_merchant', 'investor_lot']) &&
         (!('isPerishable' in data) || data.isPerishable != true || data.get('ownerType', 'suppermart') == 'suppermart') &&
         (!('stock' in data) || (data.stock is number && data.stock >= 0 && data.stock <= 100000)) &&
@@ -921,7 +927,7 @@ service cloud.firestore {
           'workingHoursKu', 'workingHoursAr', 'workingHoursEn',
           'estimatedDeliveryTimeKu', 'estimatedDeliveryTimeAr', 'estimatedDeliveryTimeEn',
           'warehouseLateMinutes', 'onboardingEnabled', 'membership',
-          'normalUserRules', 'membershipTiers', 'adInterval', 'promoRules',
+          'normalUserRules', 'membershipTiers', 'adInterval', 'restaurantAdInterval', 'promoRules',
           'updatedAtMs', 'updatedAt'
         ]) &&
         (!('deliveryFeeIqd' in data) || (data.deliveryFeeIqd is number && data.deliveryFeeIqd >= 0 && data.deliveryFeeIqd <= 500000)) &&
@@ -936,6 +942,7 @@ service cloud.firestore {
         (!('normalUserRules' in data) || data.normalUserRules is map) &&
         (!('membershipTiers' in data) || data.membershipTiers is map) &&
         (!('adInterval' in data) || (data.adInterval is number && data.adInterval >= 4 && data.adInterval <= 12)) &&
+        (!('restaurantAdInterval' in data) || (data.restaurantAdInterval is number && data.restaurantAdInterval >= 4 && data.restaurantAdInterval <= 12)) &&
         (!('promoRules' in data) || data.promoRules is map) &&
         (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
@@ -987,7 +994,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'brandName', 'headlineKu', 'headlineAr', 'headlineEn',
           'taglineKu', 'taglineAr', 'taglineEn', 'logoUrl', 'bannerImageUrl',
-          'linkedProductIds', 'departmentId', 'active', 'sortOrder',
+          'linkedProductIds', 'departmentId', 'adPlacement',
+          'badgeTextKu', 'badgeTextAr', 'badgeTextEn',
+          'active', 'sortOrder',
           'clicksCount', 'impressionsCount', 'createdAtMs', 'updatedAtMs',
           'createdAt', 'updatedAt'
         ]) &&
@@ -1003,6 +1012,10 @@ service cloud.firestore {
         (!('bannerImageUrl' in data) || (data.bannerImageUrl is string && data.bannerImageUrl.size() <= 500)) &&
         (!('linkedProductIds' in data) || (data.linkedProductIds is list && data.linkedProductIds.size() <= 24)) &&
         (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 40)) &&
+        (!('adPlacement' in data) || data.adPlacement in ['in_feed', 'top_slider']) &&
+        (!('badgeTextKu' in data) || (data.badgeTextKu is string && data.badgeTextKu.size() <= 60)) &&
+        (!('badgeTextAr' in data) || (data.badgeTextAr is string && data.badgeTextAr.size() <= 60)) &&
+        (!('badgeTextEn' in data) || (data.badgeTextEn is string && data.badgeTextEn.size() <= 60)) &&
         data.active is bool &&
         (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= -999 && data.sortOrder <= 9999)) &&
         (!('clicksCount' in data) || (data.clicksCount is number && data.clicksCount >= 0)) &&

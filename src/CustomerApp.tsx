@@ -22,7 +22,7 @@ import {
 } from './components/OrderStatusBanner';
 import { RadialDepartmentHub } from './components/RadialDepartmentHub';
 import { MarketPage } from './pages/MarketPage';
-import { CartProvider, useCartContext } from './context/CartContext';
+import { CartProvider, useCartContext, type AddWithOptionsInput } from './context/CartContext';
 import { useStoreConfig } from './context/StoreConfigContext';
 import { DEPARTMENT_DEFAULT_IMAGES } from './data/departmentAssets';
 import { useAuthProfile } from './hooks/useAuthProfile';
@@ -132,6 +132,14 @@ const DepartmentStorefrontPage = lazyWithRetry(
     })),
   'DepartmentStorefrontPage'
 );
+const RestaurantDepartmentView = lazyWithRetry(
+  () =>
+    import('./components/restaurant/RestaurantDepartmentView').then((m) => ({
+      default: m.RestaurantDepartmentView,
+    })),
+  'RestaurantDepartmentView'
+);
+import type { RestaurantQuickOrderPayload } from './components/restaurant/RestaurantDishDetailSheet';
 const OrdersPage = lazyWithRetry(
   () =>
     import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })),
@@ -447,6 +455,7 @@ function CustomerAppShell({
       readCachedVipMembership()
     );
   const [sponsoredAds, setSponsoredAds] = useState<SponsoredBrandAd[]>([]);
+  const [restaurantQuickOrdering, setRestaurantQuickOrdering] = useState(false);
 
   useEffect(() => {
     return subscribeActiveSponsoredAds((ads) => setSponsoredAds(ads));
@@ -1299,6 +1308,61 @@ function CustomerAppShell({
     ]
   );
 
+  const handleRestaurantQuickOrderNow = useCallback(
+    async (payload: RestaurantQuickOrderPayload): Promise<boolean> => {
+      if (!authProfile.profile) return false;
+      setRestaurantQuickOrdering(true);
+      try {
+        const line = {
+          product: payload.dish,
+          quantity: payload.quantity,
+          selectedSize: payload.selectedSize,
+          selectedAddons: payload.selectedAddons,
+          kitchenNote: payload.kitchenNote,
+          lineTotal: payload.subtotalIqd,
+          lineSavings: 0,
+        };
+        const created = await ordersHook.placeOrder({
+          profile: authProfile.profile,
+          lines: [line],
+          settings: effectiveSettings,
+          departmentId: 'food-restaurants',
+          cityId: authProfile.profile.cityId,
+          zoneId: authProfile.profile.zoneId,
+          deliveryFeeOverride: payload.deliveryFeeIqd,
+          grandTotalOverride: payload.grandTotalIqd,
+          memberDiscountIqd: payload.memberDiscountIqd,
+          cashbackEarned: payload.cashBankEarnedIqd,
+          isVipOrder: isVipActive,
+          membershipCode: isVipActive ? activeVip?.code : undefined,
+          vipDiscountAmount: payload.memberDiscountIqd,
+        });
+        if (created) {
+          setOrderCompleteOrder(created);
+          return true;
+        }
+        return false;
+      } finally {
+        setRestaurantQuickOrdering(false);
+      }
+    },
+    [
+      activeVip?.code,
+      authProfile.profile,
+      effectiveSettings,
+      isVipActive,
+      ordersHook,
+    ]
+  );
+
+  const handleRestaurantJumpToCart = useCallback(
+    (dish: Product, options: AddWithOptionsInput) => {
+      cart.addWithOptions(dish, options);
+      setIsCartOpen(true);
+    },
+    [cart]
+  );
+
   const handleVipActivated = useCallback(
     (membership: CustomerCardMembership) => {
       setLocalVipOverride(membership);
@@ -1629,7 +1693,79 @@ function CustomerAppShell({
     );
   }
 
-  // NON-GROCERY DEPARTMENT VIEW (Clothes, Cosmetics, Home, Electronics, Food & Restaurants)
+  // FOOD & RESTAURANTS DEPARTMENT ONLY: Dedicated Dark Native Culinary Experience
+  // (No light green header bar, no bell icon, no duplicate logo; keeps bottom glassy pill nav & compact basket FAB)
+  if (activeDepartment === 'food-restaurants') {
+    return (
+      <div
+        data-testid="restaurant-app-shell"
+        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0B0F0E] text-[#F8FAFC]"
+      >
+        {primaryActiveOrder &&
+          splashDone &&
+          !shouldShowFirstTimeOnboarding && (
+            <div className="mx-auto w-full max-w-[1280px] px-3.5 pt-3">
+              <Suspense fallback={null}>
+                <LiveOrderTracker
+                  order={primaryActiveOrder}
+                  language={language}
+                  variant="compact"
+                  onOpenOrders={handleSelectOrdersView}
+                />
+              </Suspense>
+            </div>
+          )}
+
+        <Suspense
+          fallback={
+            <div className="mx-auto w-full max-w-[1280px] space-y-3.5 px-3.5 pt-4">
+              <div className="h-11 animate-pulse rounded-full bg-[#141A18]" />
+              <div className="h-44 animate-pulse rounded-[22px] bg-[#141A18]" />
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="aspect-[4/4.6] animate-pulse rounded-[20px] bg-[#141A18]"
+                  />
+                ))}
+              </div>
+            </div>
+          }
+        >
+          <RestaurantDepartmentView
+            products={activeDepartmentProducts}
+            sponsoredAds={sponsoredAds}
+            language={language}
+            profile={authProfile.profile}
+            storeConfig={storeConfig}
+            activeMembership={activeVip}
+            quickOrderSubmitting={restaurantQuickOrdering}
+            getQuantity={cart.getQuantity}
+            onIncrement={cart.increment}
+            onDecrement={cart.decrement}
+            onAddWithOptions={cart.addWithOptions}
+            onQuickOrderNow={handleRestaurantQuickOrderNow}
+            onJumpToCartCheckout={handleRestaurantJumpToCart}
+          />
+        </Suspense>
+
+        <MobileBottomNav
+          t={t}
+          language={language}
+          activeView="market"
+          isCartOpen={isCartOpen}
+          cartCount={cart.itemCount}
+          hasActiveOrder={hasActiveOrder}
+          logoIconUrl={catalog.branding.logoIconUrl}
+          onSelectTab={handleBottomNavTab}
+        />
+
+        {sharedModals}
+      </div>
+    );
+  }
+
+  // NON-GROCERY DEPARTMENT VIEW (Clothes, Cosmetics, Home, Electronics, Pharmacy, etc.)
   if (activeDepartment !== 'grocery' && activeDepartmentConfig) {
     const activeDeptTitle = getDepartmentLabel(activeDepartmentConfig, language);
     return (

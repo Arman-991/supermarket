@@ -242,6 +242,25 @@ export interface ProductAddon {
   price: number;
 }
 
+export type RestaurantCravingCategory =
+  | 'kebab'
+  | 'burger'
+  | 'pizza'
+  | 'shawarma'
+  | 'kurdish'
+  | 'crispy'
+  | 'sweets'
+  | 'breakfast';
+
+export type RestaurantPriorityFilter =
+  | 'fastest'
+  | 'best_price'
+  | 'top_rated'
+  | 'deals'
+  | 'family_box';
+
+export type SponsoredAdPlacement = 'in_feed' | 'top_slider';
+
 export interface Product {
   id: string;
   itemCode?: string;
@@ -277,6 +296,11 @@ export interface Product {
   departmentId?: DepartmentId;
   restaurantName?: string;
   prepTime?: string;
+  prepTimeMinutes?: number;
+  cravingCategory?: RestaurantCravingCategory;
+  rating?: number;
+  isFamilyBox?: boolean;
+  sizePriceDeltas?: Record<string, number>;
   descriptionKu?: string;
   descriptionAr?: string;
   descriptionEn?: string;
@@ -1210,6 +1234,10 @@ export interface SponsoredBrandAd {
   bannerImageUrl: string;
   linkedProductIds: string[];
   departmentId: DepartmentId | 'all';
+  adPlacement?: SponsoredAdPlacement;
+  badgeTextKu?: string;
+  badgeTextAr?: string;
+  badgeTextEn?: string;
   active: boolean;
   sortOrder: number;
   clicksCount: number;
@@ -1341,6 +1369,7 @@ export interface StoreMasterConfig {
   membershipTiers: MembershipTiersMap;
   // In-Feed Sponsored Brand Ad Injection Interval (6 or 7 items)
   adInterval: number;
+  restaurantAdInterval?: number;
   // Top Person Promo Monthly Affiliate Rules
   promoRules: PromoRulesConfig;
   updatedAtMs?: number;

@@ -678,6 +678,27 @@ function mapProductDoc(docSnap: QueryDocumentSnapshot<DocumentData>): Product {
     ...(typeof d.prepTime === 'string' && d.prepTime.trim()
       ? { prepTime: d.prepTime.trim().slice(0, 30) }
       : {}),
+    ...(typeof d.prepTimeMinutes === 'number' && Number.isFinite(d.prepTimeMinutes) && d.prepTimeMinutes > 0
+      ? { prepTimeMinutes: Math.round(d.prepTimeMinutes) }
+      : {}),
+    ...(typeof d.cravingCategory === 'string' &&
+    ['kebab', 'burger', 'pizza', 'shawarma', 'kurdish', 'crispy', 'sweets', 'breakfast'].includes(d.cravingCategory)
+      ? { cravingCategory: d.cravingCategory as Product['cravingCategory'] }
+      : {}),
+    ...(typeof d.rating === 'number' && Number.isFinite(d.rating) && d.rating > 0 && d.rating <= 5
+      ? { rating: Math.round(d.rating * 10) / 10 }
+      : {}),
+    ...(d.isFamilyBox === true ? { isFamilyBox: true } : {}),
+    ...(d.sizePriceDeltas && typeof d.sizePriceDeltas === 'object' && !Array.isArray(d.sizePriceDeltas)
+      ? {
+          sizePriceDeltas: Object.fromEntries(
+            Object.entries(d.sizePriceDeltas as Record<string, unknown>)
+              .filter(([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'number' && Number.isFinite(v) && v >= 0)
+              .slice(0, 8)
+              .map(([k, v]) => [k.trim().slice(0, 24), Math.round(Number(v) / 250) * 250])
+          ),
+        }
+      : {}),
     ...(typeof d.descriptionKu === 'string' && d.descriptionKu.trim()
       ? { descriptionKu: d.descriptionKu.trim().slice(0, 300) }
       : {}),

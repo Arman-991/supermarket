@@ -40,6 +40,7 @@ import type {
   DepartmentId,
   Language,
   Product,
+  SponsoredAdPlacement,
   SponsoredBrandAd,
 } from '../../types/grocery';
 import type { AdminActor } from '../services/adminFirestoreService';
@@ -76,6 +77,10 @@ interface AdFormState {
   bannerImageUrl: string;
   linkedProductIds: string[];
   departmentId: DepartmentId | 'all';
+  adPlacement: SponsoredAdPlacement;
+  badgeTextKu: string;
+  badgeTextAr: string;
+  badgeTextEn: string;
   active: boolean;
   sortOrder: number;
   clicksCount?: number;
@@ -95,6 +100,10 @@ const EMPTY_AD_FORM: AdFormState = {
   bannerImageUrl: '',
   linkedProductIds: [],
   departmentId: 'grocery',
+  adPlacement: 'in_feed',
+  badgeTextKu: '',
+  badgeTextAr: '',
+  badgeTextEn: '',
   active: true,
   sortOrder: 10,
 };
@@ -393,6 +402,10 @@ export function SponsoredAdsTab({
       bannerImageUrl: ad.bannerImageUrl,
       linkedProductIds: [...ad.linkedProductIds],
       departmentId: ad.departmentId || 'all',
+      adPlacement: ad.adPlacement === 'top_slider' ? 'top_slider' : 'in_feed',
+      badgeTextKu: ad.badgeTextKu || '',
+      badgeTextAr: ad.badgeTextAr || '',
+      badgeTextEn: ad.badgeTextEn || '',
       active: ad.active,
       sortOrder: ad.sortOrder,
       clicksCount: ad.clicksCount,
@@ -943,7 +956,7 @@ export function SponsoredAdsTab({
                           className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-slate-50 object-contain p-1"
                         />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <h3 className="truncate font-display text-sm font-black text-slate-900">
                               {ad.brandName}
                             </h3>
@@ -955,6 +968,17 @@ export function SponsoredAdsTab({
                               }`}
                             >
                               {ad.active ? 'Active' : 'Paused'}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                                ad.adPlacement === 'top_slider'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {ad.adPlacement === 'top_slider'
+                                ? 'Top Auto-Slide Banner'
+                                : 'In-Feed Every 6 Items'}
                             </span>
                           </div>
                           <p className="truncate text-xs font-bold text-slate-700">
@@ -1113,6 +1137,66 @@ export function SponsoredAdsTab({
                     }
                     className="min-h-[38px] w-full rounded-xl border border-slate-300 px-3 text-xs font-black tabular-nums"
                   />
+                </div>
+              </div>
+
+              {/* Ad Placement & Optional Badge Text */}
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700">
+                    Ad Placement
+                  </label>
+                  <select
+                    data-testid="admin-ad-placement-select"
+                    value={adForm.adPlacement}
+                    onChange={(e) =>
+                      setAdForm((p) => ({
+                        ...p,
+                        adPlacement: e.target.value as SponsoredAdPlacement,
+                      }))
+                    }
+                    className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold"
+                  >
+                    <option value="in_feed">In-Feed Every 6 Items</option>
+                    <option value="top_slider">Top Auto-Slide Banner (Restaurants)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-slate-700">
+                    Badge Text (EN / KU / AR — optional)
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={adForm.badgeTextEn}
+                      onChange={(e) =>
+                        setAdForm((p) => ({ ...p, badgeTextEn: e.target.value }))
+                      }
+                      placeholder="EN: Free Delivery"
+                      className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-2 text-[11px] font-semibold"
+                    />
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={adForm.badgeTextKu}
+                      onChange={(e) =>
+                        setAdForm((p) => ({ ...p, badgeTextKu: e.target.value }))
+                      }
+                      placeholder="KU: گەیاندنی بەخۆڕایی"
+                      className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-2 text-[11px] font-semibold"
+                    />
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={adForm.badgeTextAr}
+                      onChange={(e) =>
+                        setAdForm((p) => ({ ...p, badgeTextAr: e.target.value }))
+                      }
+                      placeholder="AR: توصيل مجاني"
+                      className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white px-2 text-[11px] font-semibold"
+                    />
+                  </div>
                 </div>
               </div>
 

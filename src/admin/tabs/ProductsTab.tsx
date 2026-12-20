@@ -20,6 +20,7 @@ import {
   TactileDownloadButton,
 } from '../../components/ui/TactileControls';
 import { formatIqd, getNameByLang } from '../../i18n/format';
+import { DEFAULT_ERBIL_RESTAURANT_DISHES } from '../../data/restaurantSeedData';
 import type {
   Category,
   DepartmentId,
@@ -27,6 +28,7 @@ import type {
   PartnerRecord,
   Product,
   ProductOwnerType,
+  RestaurantCravingCategory,
 } from '../../types/grocery';
 import {
   applyBulkPricePercent,
@@ -192,6 +194,28 @@ export function ProductsTab({
     null
   );
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [seedingRestaurantDishes, setSeedingRestaurantDishes] = useState(false);
+
+  const handleSeedErbilRestaurantDishes = async () => {
+    setSeedingRestaurantDishes(true);
+    setStatusNotice(null);
+    try {
+      let seeded = 0;
+      for (const dish of DEFAULT_ERBIL_RESTAURANT_DISHES) {
+        const exists = products.some((p) => p.id === dish.id);
+        await saveProductAdmin(actor, dish, !exists);
+        seeded += 1;
+      }
+      await onRefresh();
+      setStatusNotice(`Seeded ${seeded} Erbil restaurant dishes into Firestore!`);
+    } catch (err) {
+      setStatusNotice(
+        err instanceof Error ? err.message : 'Failed to seed restaurant dishes.'
+      );
+    } finally {
+      setSeedingRestaurantDishes(false);
+    }
+  };
 
   const departmentProductCounts = useMemo(() => {
     const counts: Record<DepartmentId, number> = {
@@ -562,6 +586,28 @@ export function ProductsTab({
               <span>{seeding ? t.common.seedingCatalog : t.common.seedCatalog}</span>
             </button>
           )}
+
+          {departmentFilter === 'food-restaurants' &&
+            departmentProductCounts['food-restaurants'] < 6 && (
+              <button
+                type="button"
+                data-testid="admin-seed-erbil-restaurants-btn"
+                disabled={seedingRestaurantDishes}
+                onClick={() => void handleSeedErbilRestaurantDishes()}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-black text-slate-950 shadow-xs hover:bg-amber-400 disabled:opacity-60"
+              >
+                {seedingRestaurantDishes ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Database className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {seedingRestaurantDishes
+                    ? 'Seeding Erbil Dishes...'
+                    : 'Seed 12 Erbil Restaurant Dishes'}
+                </span>
+              </button>
+            )}
 
           <button
             type="button"
@@ -1398,42 +1444,276 @@ export function ProductsTab({
 
               {/* Optional Restaurant Details when Food & Restaurants is selected */}
               {editingDepartmentId === 'food-restaurants' && (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#3F4841]">
-                      {t.products.restaurantNameLabel}
-                    </label>
+                <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5 sm:col-span-2">
+                  <p className="text-xs font-extrabold text-emerald-900">
+                    Restaurant Dish Settings (Dark Culinary Feed)
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3F4841]">
+                        {t.products.restaurantNameLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingProduct.restaurantName ?? ''}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            restaurantName: e.target.value,
+                          })
+                        }
+                        placeholder="e.g. Erbil Royal Grill"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3F4841]">
+                        Craving Category
+                      </label>
+                      <select
+                        value={editingProduct.cravingCategory ?? 'kebab'}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            cravingCategory: e.target.value as RestaurantCravingCategory,
+                          })
+                        }
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm"
+                      >
+                        <option value="kebab">Kebab &amp; Grills</option>
+                        <option value="burger">Burgers</option>
+                        <option value="pizza">Pizza</option>
+                        <option value="shawarma">Shawarma</option>
+                        <option value="kurdish">Kurdish Dishes</option>
+                        <option value="crispy">Crispy Chicken</option>
+                        <option value="sweets">Sweets &amp; Cafe</option>
+                        <option value="breakfast">Breakfast</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#3F4841]">
+                        Prep Time (mins) &amp; Label
+                      </label>
+                      <div className="mt-1 flex gap-1.5">
+                        <input
+                          type="number"
+                          min={5}
+                          max={120}
+                          value={editingProduct.prepTimeMinutes ?? 20}
+                          onChange={(e) => {
+                            const mins = Math.max(5, Math.min(120, Number(e.target.value) || 20));
+                            setEditingProduct({
+                              ...editingProduct,
+                              prepTimeMinutes: mins,
+                              prepTime: `${mins} min`,
+                            });
+                          }}
+                          className="min-h-[44px] w-20 rounded-xl border border-[#D4DAD2] bg-white px-2.5 text-sm font-bold tabular-nums"
+                        />
+                        <input
+                          type="text"
+                          value={editingProduct.prepTime ?? ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              prepTime: e.target.value,
+                            })
+                          }
+                          placeholder="18-25 min"
+                          className="min-h-[44px] flex-1 rounded-xl border border-[#D4DAD2] bg-white px-3 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sizes & Size Price Deltas */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#3F4841]">
+                        Large Size Extra (+IQD)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={250}
+                        value={editingProduct.sizePriceDeltas?.Large ?? 0}
+                        onChange={(e) => {
+                          const large = Math.max(0, Number(e.target.value) || 0);
+                          const family = editingProduct.sizePriceDeltas?.Family ?? 0;
+                          setEditingProduct({
+                            ...editingProduct,
+                            sizes: ['Regular', 'Large', 'Family'],
+                            sizePriceDeltas: { Regular: 0, Large: large, Family: family },
+                          });
+                        }}
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#3F4841]">
+                        Family Size Extra (+IQD)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={250}
+                        value={editingProduct.sizePriceDeltas?.Family ?? 0}
+                        onChange={(e) => {
+                          const family = Math.max(0, Number(e.target.value) || 0);
+                          const large = editingProduct.sizePriceDeltas?.Large ?? 0;
+                          setEditingProduct({
+                            ...editingProduct,
+                            sizes: ['Regular', 'Large', 'Family'],
+                            sizePriceDeltas: { Regular: 0, Large: large, Family: family },
+                          });
+                        }}
+                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <label className="inline-flex min-h-[40px] w-full cursor-pointer items-center gap-2 rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs font-bold text-[#141A15]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingProduct.isFamilyBox)}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              isFamilyBox: e.target.checked,
+                            })
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                        />
+                        <span>Family Box Meal</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Trilingual Dish Descriptions */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <input
                       type="text"
-                      value={editingProduct.restaurantName ?? ''}
+                      dir="rtl"
+                      value={editingProduct.descriptionKu ?? ''}
                       onChange={(e) =>
                         setEditingProduct({
                           ...editingProduct,
-                          restaurantName: e.target.value,
+                          descriptionKu: e.target.value,
                         })
                       }
-                      placeholder="e.g. Kebab Yasin / Erbil Grill"
-                      className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm"
+                      placeholder="وەسفی خواردن (کوردی)"
+                      className="min-h-[40px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#3F4841]">
-                      {t.products.prepTimeLabel}
-                    </label>
                     <input
                       type="text"
-                      value={editingProduct.prepTime ?? ''}
+                      dir="rtl"
+                      value={editingProduct.descriptionAr ?? ''}
                       onChange={(e) =>
                         setEditingProduct({
                           ...editingProduct,
-                          prepTime: e.target.value,
+                          descriptionAr: e.target.value,
                         })
                       }
-                      placeholder="20-30 min"
-                      className="mt-1 min-h-[48px] w-full rounded-xl border border-[#D4DAD2] px-3.5 text-sm"
+                      placeholder="وصف الطبق (عربي)"
+                      className="min-h-[40px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs"
+                    />
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={editingProduct.descriptionEn ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          descriptionEn: e.target.value,
+                        })
+                      }
+                      placeholder="Dish description (English)"
+                      className="min-h-[40px] w-full rounded-xl border border-[#D4DAD2] bg-white px-3 text-xs"
                     />
                   </div>
-                </>
+
+                  {/* Quick Add-ons Editor */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#3F4841]">
+                        Optional Add-ons ({(editingProduct.addons ?? []).length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextAddons = [
+                            ...(editingProduct.addons ?? []),
+                            {
+                              id: `addon-${Date.now().toString(36)}`,
+                              nameEn: 'Extra Cheese',
+                              nameKu: 'پەنیری زیادە',
+                              nameAr: 'جبنة إضافية',
+                              price: 1000,
+                            },
+                          ];
+                          setEditingProduct({ ...editingProduct, addons: nextAddons });
+                        }}
+                        className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800"
+                      >
+                        + Add Extra
+                      </button>
+                    </div>
+                    {(editingProduct.addons ?? []).map((addon, idx) => (
+                      <div key={addon.id || idx} className="grid grid-cols-12 gap-1.5">
+                        <input
+                          type="text"
+                          value={addon.nameEn}
+                          onChange={(e) => {
+                            const list = [...(editingProduct.addons ?? [])];
+                            list[idx] = { ...list[idx], nameEn: e.target.value };
+                            setEditingProduct({ ...editingProduct, addons: list });
+                          }}
+                          placeholder="Name EN"
+                          className="col-span-4 min-h-[36px] rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs"
+                        />
+                        <input
+                          type="text"
+                          dir="rtl"
+                          value={addon.nameKu}
+                          onChange={(e) => {
+                            const list = [...(editingProduct.addons ?? [])];
+                            list[idx] = { ...list[idx], nameKu: e.target.value };
+                            setEditingProduct({ ...editingProduct, addons: list });
+                          }}
+                          placeholder="ناو کوردی"
+                          className="col-span-4 min-h-[36px] rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          step={250}
+                          value={addon.price}
+                          onChange={(e) => {
+                            const list = [...(editingProduct.addons ?? [])];
+                            list[idx] = {
+                              ...list[idx],
+                              price: Math.max(0, Number(e.target.value) || 0),
+                            };
+                            setEditingProduct({ ...editingProduct, addons: list });
+                          }}
+                          className="col-span-3 min-h-[36px] rounded-lg border border-[#D4DAD2] bg-white px-2 text-xs font-bold tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove add-on"
+                          onClick={() => {
+                            const list = (editingProduct.addons ?? []).filter(
+                              (_, i) => i !== idx
+                            );
+                            setEditingProduct({ ...editingProduct, addons: list });
+                          }}
+                          className="col-span-1 flex items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               <div>

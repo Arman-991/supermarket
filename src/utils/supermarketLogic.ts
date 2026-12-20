@@ -457,6 +457,14 @@ export function resolveLiveCartLines(
       0
     );
     const selectedSize = (item.selectedSize ?? '').trim().slice(0, 40);
+    const sizeDeltaRaw =
+      selectedSize && product.sizePriceDeltas
+        ? Number(product.sizePriceDeltas[selectedSize] ?? 0)
+        : 0;
+    const sizeDelta =
+      Number.isFinite(sizeDeltaRaw) && sizeDeltaRaw > 0
+        ? Math.round(sizeDeltaRaw / 250) * 250
+        : 0;
     const selectedColor = (item.selectedColor ?? '').trim().slice(0, 40);
     const selectedVariant = (item.selectedVariant ?? '').trim().slice(0, 80);
     const selectedOptionLabel = (item.selectedOptionLabel ?? '').trim().slice(0, 140);
@@ -470,7 +478,7 @@ export function resolveLiveCartLines(
     lines.push({
       product,
       quantity: qty,
-      lineTotal: (product.ourPrice + addonsUnitTotal) * qty,
+      lineTotal: (product.ourPrice + sizeDelta + addonsUnitTotal) * qty,
       lineSavings: unitSavings * qty,
       ...(selectedSize ? { selectedSize } : {}),
       ...(selectedColor ? { selectedColor } : {}),

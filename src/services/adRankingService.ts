@@ -74,6 +74,7 @@ export function chunkProductsWithSponsoredAds(
   const eligibleAds = ads
     .filter((ad) => {
       if (!ad.active) return false;
+      if (ad.adPlacement === 'top_slider') return false;
       if (!departmentId || departmentId === 'all') return true;
       return !ad.departmentId || ad.departmentId === 'all' || ad.departmentId === departmentId;
     })
@@ -256,6 +257,17 @@ function normalizeSponsoredAdDoc(
       ? data.linkedProductIds.map(String).filter(Boolean)
       : [],
     departmentId: (String(data.departmentId || 'all') as DepartmentId | 'all'),
+    adPlacement:
+      data.adPlacement === 'top_slider' ? 'top_slider' : 'in_feed',
+    ...(typeof data.badgeTextKu === 'string' && data.badgeTextKu.trim()
+      ? { badgeTextKu: data.badgeTextKu.trim().slice(0, 60) }
+      : {}),
+    ...(typeof data.badgeTextAr === 'string' && data.badgeTextAr.trim()
+      ? { badgeTextAr: data.badgeTextAr.trim().slice(0, 60) }
+      : {}),
+    ...(typeof data.badgeTextEn === 'string' && data.badgeTextEn.trim()
+      ? { badgeTextEn: data.badgeTextEn.trim().slice(0, 60) }
+      : {}),
     active: Boolean(data.active ?? true),
     sortOrder: Number(data.sortOrder) || 0,
     clicksCount: Math.max(0, Number(data.clicksCount) || 0),
@@ -321,6 +333,16 @@ export async function saveSponsoredAdAdmin(
     bannerImageUrl: ad.bannerImageUrl.trim().slice(0, 500),
     linkedProductIds: ad.linkedProductIds.slice(0, 24),
     departmentId: ad.departmentId || 'all',
+    adPlacement: ad.adPlacement === 'top_slider' ? 'top_slider' : 'in_feed',
+    ...(ad.badgeTextKu?.trim()
+      ? { badgeTextKu: ad.badgeTextKu.trim().slice(0, 60) }
+      : {}),
+    ...(ad.badgeTextAr?.trim()
+      ? { badgeTextAr: ad.badgeTextAr.trim().slice(0, 60) }
+      : {}),
+    ...(ad.badgeTextEn?.trim()
+      ? { badgeTextEn: ad.badgeTextEn.trim().slice(0, 60) }
+      : {}),
     active: Boolean(ad.active),
     sortOrder: Math.round(Number(ad.sortOrder) || 0),
     clicksCount: Math.max(0, Number(ad.clicksCount) || 0),

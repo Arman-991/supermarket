@@ -98,6 +98,7 @@ export const DEFAULT_STORE_MASTER_CONFIG: StoreMasterConfig = {
   normalUserRules: DEFAULT_NORMAL_USER_RULES,
   membershipTiers: DEFAULT_MEMBERSHIP_TIERS,
   adInterval: 6,
+  restaurantAdInterval: 6,
   promoRules: DEFAULT_PROMO_RULES,
 };
 
@@ -431,6 +432,9 @@ export function mergeStoreMasterConfig(
   const adInterval = Math.round(
     clampNum(raw?.adInterval, DEFAULT_STORE_MASTER_CONFIG.adInterval, 4, 12)
   );
+  const restaurantAdInterval = Math.round(
+    clampNum(raw?.restaurantAdInterval, 6, 4, 12)
+  );
 
   return {
     deliveryFeeIqd: roundTo250Iqd(
@@ -568,6 +572,7 @@ export function mergeStoreMasterConfig(
     normalUserRules,
     membershipTiers,
     adInterval,
+    restaurantAdInterval,
     promoRules,
     updatedAtMs:
       typeof raw?.updatedAtMs === 'number' ? raw.updatedAtMs : undefined,
