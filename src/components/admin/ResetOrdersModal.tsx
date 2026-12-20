@@ -20,6 +20,7 @@ import {
   type ResetStoreOrdersActor,
   type ResetStoreOrdersResult,
 } from '../../utils/resetOrdersService';
+import { HoldToDeleteButton } from '../ui/TactileControls';
 
 export interface ResetOrdersModalProps {
   isOpen: boolean;
@@ -198,8 +199,7 @@ export function ResetOrdersModal({
 
   const canSubmit = ownerPassword.trim().length > 0 && !running;
 
-  async function handleConfirmDelete(event: FormEvent) {
-    event.preventDefault();
+  async function executeResetOrders() {
     if (!canSubmit) return;
 
     setRunning(true);
@@ -303,7 +303,12 @@ export function ResetOrdersModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleConfirmDelete} className="space-y-4 p-5">
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+          }}
+          className="space-y-4 p-5"
+        >
           {/* Scope Radio Selection */}
           <fieldset className="space-y-2.5" disabled={running}>
             <legend className="text-xs font-extrabold text-slate-700">
@@ -471,27 +476,14 @@ export function ResetOrdersModal({
             >
               {copy.cancelBtn}
             </button>
-            <button
-              type="submit"
+            <HoldToDeleteButton
               data-testid="reset-orders-confirm-btn"
               disabled={!canSubmit}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-black text-white shadow-xs transition hover:bg-rose-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-rose-300"
-            >
-              {running ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 shrink-0 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{progressText || copy.deletingProgress}</span>
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{copy.confirmBtn}</span>
-                </>
-              )}
-            </button>
+              label={running ? progressText || copy.deletingProgress : copy.confirmBtn}
+              holdingLabel={copy.confirmBtn}
+              onConfirmDelete={() => void executeResetOrders()}
+              className="min-h-[48px] px-5 text-sm"
+            />
           </div>
 
           <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] font-semibold text-emerald-900">

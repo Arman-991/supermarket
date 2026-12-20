@@ -33,6 +33,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { OrderPickingDrawer } from '../components/warehouse/OrderPickingDrawer';
+import { TactileMuteSwitch } from '../components/ui/TactileControls';
 import { useStoreConfig } from '../context/StoreConfigContext';
 import { APP_CONFIG } from '../config/appConfig';
 import { SEED_PRODUCTS } from '../data/erbilSeedData';
@@ -339,6 +340,13 @@ function buildSeedVisualLookup(): Record<string, WarehouseProductVisualEntry> {
 export default function WarehouseApp() {
   const { storeConfig } = useStoreConfig();
   const [language, setLanguage] = useState<Language>(() => loadCachedLanguage());
+  const [chimeMuted, setChimeMuted] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('suppermart_warehouse_chime_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [session, setSession] = useState<WarehouseSession | null>(() =>
     loadStoredWarehouseSession()
   );
@@ -676,10 +684,10 @@ export default function WarehouseApp() {
         }
       }
     }
-    if (shouldChime) {
+    if (shouldChime && !chimeMuted) {
       playLateOrderChime();
     }
-  }, [dailyOrders, lateMinutes, nowMs, session]);
+  }, [chimeMuted, dailyOrders, lateMinutes, nowMs, session]);
 
   function showToast(message: string) {
     setToast(message);
@@ -1147,6 +1155,24 @@ export default function WarehouseApp() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <TactileMuteSwitch
+              data-testid="warehouse-chime-mute-switch"
+              muted={chimeMuted}
+              onChange={(nextMuted) => {
+                setChimeMuted(nextMuted);
+                try {
+                  window.localStorage.setItem(
+                    'suppermart_warehouse_chime_muted',
+                    nextMuted ? '1' : '0'
+                  );
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              activeLabel={language === 'ku' ? 'دەنگ چالاک' : language === 'ar' ? 'الصوت مفعل' : 'Chime On'}
+              mutedLabel={language === 'ku' ? 'بێدەنگ' : language === 'ar' ? 'صامت' : 'Muted'}
+              ariaLabel="Toggle warehouse audio chime"
+            />
             <div className="flex items-center gap-0.5 rounded-xl bg-slate-800 p-1 text-[11px] font-bold">
               {(['ku', 'ar', 'en'] as Language[]).map((code) => (
                 <button

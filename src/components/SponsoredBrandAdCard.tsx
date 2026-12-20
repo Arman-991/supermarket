@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import {
   incrementSponsoredAdMetric,
@@ -9,6 +9,7 @@ import type { Language, Product, SponsoredBrandAd } from '../types/grocery';
 import { FastProductImage } from './FastProductImage';
 import { resolveProductFallbackPhotoUrl } from '../utils/productFallbackMedia';
 import { SponsoredTagSvg } from './icons/BrandIcons';
+import { TactileAddButton } from './ui/TactileControls';
 
 interface SponsoredBrandAdCardProps {
   ad: SponsoredBrandAd;
@@ -161,21 +162,14 @@ export function SponsoredBrandAdCard({
                     {formatIqd(product.ourPrice, language)}
                   </span>
 
-                  <button
-                    type="button"
+                  <TactileAddButton
                     data-testid={`sponsored-ad-add-${product.id}`}
-                    onClick={() => handleQuickAdd(product)}
-                    aria-label={`Add ${name}`}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#059669] text-white transition hover:bg-emerald-700 active:scale-90"
-                  >
-                    {qty > 0 ? (
-                      <span className="text-[10px] font-black tabular-nums">
-                        {qty}
-                      </span>
-                    ) : (
-                      <Plus className="h-3.5 w-3.5 stroke-[2.8]" aria-hidden="true" />
-                    )}
-                  </button>
+                    quantity={qty}
+                    size="sm"
+                    showCountInside
+                    onAdd={() => handleQuickAdd(product)}
+                    ariaLabel={`Add ${name}`}
+                  />
                 </div>
               </div>
             );

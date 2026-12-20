@@ -19,6 +19,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { CrownVipSvg } from '../../components/icons/BrandIcons';
+import { TactileDownloadButton } from '../../components/ui/TactileControls';
 import { useStoreConfig } from '../../context/StoreConfigContext';
 import { formatIqd } from '../../i18n/format';
 import {
@@ -941,15 +942,12 @@ export function MembershipCardsTab({
               Generate unique tier-prefixed codes (SM-SLV-, SM-GLD-, SM-PLT-, SM-VIP-) for physical printing.
             </p>
           </div>
-          <button
-            type="button"
+          <TactileDownloadButton
             data-testid="export-unused-vip-codes-btn"
-            onClick={handleExportUnusedExcel}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            <span>Export Unused Codes (.xlsx)</span>
-          </button>
+            variant="surface"
+            label="Export Unused Codes (.xlsx)"
+            onDownload={handleExportUnusedExcel}
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">

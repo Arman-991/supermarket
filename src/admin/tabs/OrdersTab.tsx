@@ -16,6 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { CrownVipSvg } from '../../components/icons/BrandIcons';
+import {
+  ExpandingPillSelector,
+  type ExpandingPillOption,
+} from '../../components/ui/TactileControls';
 import { formatIqd, formatOrderTimestamp, getNameByLang } from '../../i18n/format';
 import { TRANSLATIONS } from '../../i18n/translations';
 import type {
@@ -511,36 +515,39 @@ export function OrdersTab({
         </div>
       </div>
 
-      {/* Status Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setStatusFilter('All')}
-          className={`min-h-[48px] shrink-0 rounded-xl px-4 text-xs font-semibold whitespace-nowrap ${
-            statusFilter === 'All'
-              ? 'bg-[#15663C] text-white'
-              : 'border border-[#E5E7E4] bg-white text-[#4E5750] hover:bg-[#F3F5F2]'
-          }`}
-        >
-          {t.orders.allStatuses} ({orders.length})
-        </button>
-        {ALL_STATUSES.map((st) => {
-          const count = orders.filter((o) => o.status === st).length;
-          return (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`min-h-[48px] shrink-0 rounded-xl px-4 text-xs font-semibold whitespace-nowrap tabular-nums ${
-                statusFilter === st
-                  ? 'bg-[#15663C] text-white'
-                  : 'border border-[#E5E7E4] bg-white text-[#4E5750] hover:bg-[#F3F5F2]'
-              }`}
-            >
-              {statusLabel(st)} ({count})
-            </button>
-          );
-        })}
+      {/* Status Filter Expanding Tactile Pill Selector */}
+      <div className="flex items-center justify-between gap-2 pb-1">
+        <ExpandingPillSelector
+          data-testid="admin-orders-status-selector"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          ariaLabel={t.orders.allStatuses}
+          options={
+            [
+              {
+                id: 'All',
+                label: t.orders.allStatuses,
+                dotColor: '#059669',
+                count: orders.length,
+              },
+              ...ALL_STATUSES.map((st) => ({
+                id: st,
+                label: statusLabel(st),
+                dotColor:
+                  st === 'New' || st === 'Pending'
+                    ? '#d97706'
+                    : st === 'Packing' || st === 'Ready for Pickup'
+                      ? '#0284c7'
+                      : st === 'On the Way' || st === 'Delivered'
+                        ? '#059669'
+                        : st === 'Cancelled' || st === 'Fake'
+                          ? '#e11d48'
+                          : '#475569',
+                count: orders.filter((o) => o.status === st).length,
+              })),
+            ] as Array<ExpandingPillOption<'All' | OrderStatus>>
+          }
+        />
       </div>
 
       {/* Orders Table */}

@@ -1635,7 +1635,7 @@ function CustomerAppShell({
     return (
       <div
         data-testid="customer-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-24"
       >
         <Header
           t={t}
@@ -1732,7 +1732,7 @@ function CustomerAppShell({
   return (
     <div
       data-testid="customer-app-shell"
-      className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-0"
+      className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-24"
     >
       {activeView !== 'membership' && (
         <Header

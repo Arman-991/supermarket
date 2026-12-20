@@ -90,8 +90,19 @@ import {
   normalizePromoCode,
 } from '../utils/viralGrowthEngine';
 import { buildWhatsAppReceiptPayload } from '../utils/whatsappReceipt';
+import {
+  formatDeliverySlotParts,
+  getDefaultScheduledSlotMinutes,
+  snapDeliverySlotMinutes,
+} from '../utils/tactileMath';
 import { OrderStatusBanner, type ActiveOrderAlert } from './OrderStatusBanner';
 import { ProductMediaImage } from './ProductMediaImage';
+import {
+  ConfirmOrderButton,
+  DeliveryTimeWheel,
+  RollingCounter,
+  SwipeActionRow,
+} from './ui/TactileControls';
 
 export interface CheckoutSubmissionOptions {
   deliverySlot: DeliverySlotOption;
@@ -168,19 +179,55 @@ interface CartDrawerProps {
   onResetConfirmation: () => void;
 }
 
-const DELIVERY_SLOTS: Array<{
-  id: DeliverySlotOption;
-  ku: string;
-  ar: string;
-  en: string;
-}> = [
-  { id: 'express-45m', ku: 'خێرا (~٤٥ خولەک)', ar: 'سريع (~45 دقيقة)', en: 'Express (~45 min)' },
-  { id: 'slot-10-11', ku: '١٠:٠٠ – ١١:٠٠', ar: '10:00 – 11:00', en: '10:00 – 11:00' },
-  { id: 'slot-12-13', ku: '١٢:٠٠ – ١٣:٠٠', ar: '12:00 – 13:00', en: '12:00 – 13:00' },
-  { id: 'slot-16-17', ku: '١٦:٠٠ – ١٧:٠٠', ar: '16:00 – 17:00', en: '16:00 – 17:00' },
-  { id: 'slot-19-20', ku: '١٩:٠٠ – ٢٠:٠٠', ar: '19:00 – 20:00', en: '19:00 – 20:00' },
-  { id: 'slot-21-22', ku: '٢١:٠٠ – ٢٢:٠٠', ar: '21:00 – 22:00', en: '21:00 – 22:00' },
-];
+function mapMinutesToDeliverySlot(minutes: number): DeliverySlotOption {
+  const hour = Math.floor(minutes / 60);
+  if (hour < 12) return 'slot-10-11';
+  if (hour < 15) return 'slot-12-13';
+  if (hour < 18) return 'slot-16-17';
+  if (hour < 21) return 'slot-19-20';
+  return 'slot-21-22';
+}
+
+const TACTILE_CART_COPY: Record<
+  Language,
+  {
+    expressNow: string;
+    scheduleToday: string;
+    wheelTitle: string;
+    wheelHint: string;
+    removedPrefix: string;
+    undo: string;
+    orderPlaced: string;
+  }
+> = {
+  ku: {
+    expressNow: 'خێرا ئێستا (٢٥ خولەک)',
+    scheduleToday: 'دیاریکردنی کاتی ئەمڕۆ',
+    wheelTitle: 'کاتی گەیاندنی ئەمڕۆ',
+    wheelHint: 'ڕابکێشە یان تیرەکان داگرە',
+    removedPrefix: 'لابرا',
+    undo: 'گەڕاندنەوە',
+    orderPlaced: 'داواکاری تۆمارکرا',
+  },
+  ar: {
+    expressNow: 'سريع الآن (25 دقيقة)',
+    scheduleToday: 'جدولة اليوم',
+    wheelTitle: 'وقت التوصيل اليوم',
+    wheelHint: 'اسحب أو اضغط الأسهم',
+    removedPrefix: 'تمت إزالة',
+    undo: 'تراجع',
+    orderPlaced: 'تم تأكيد الطلب',
+  },
+  en: {
+    expressNow: 'Express Now (25m)',
+    scheduleToday: 'Schedule Today',
+    wheelTitle: 'Delivery Time Today',
+    wheelHint: 'Drag or tap arrows',
+    removedPrefix: 'Removed',
+    undo: 'Undo',
+    orderPlaced: 'Order Placed',
+  },
+};
 
 const CART_PRO_COPY = {
   ku: {
@@ -488,17 +535,83 @@ export function CartDrawer({
     cartCount: itemCount,
     getLiveLines,
     increment: onIncrement,
+    addWithOptions: onAddWithOptions,
     decrement: onDecrement,
     remove: onRemove,
     clearCart: onClearCart,
   } = useCartContext();
 
   const [useWalletBalance, setUseWalletBalance] = useState(false);
-  const [deliverySlot, setDeliverySlot] = useState<DeliverySlotOption>('express-45m');
+  const [deliveryMode, setDeliveryMode] = useState<'express' | 'scheduled'>('express');
+  const [scheduledMinutes, setScheduledMinutes] = useState<number>(() =>
+    getDefaultScheduledSlotMinutes()
+  );
   const [landmarkNote, setLandmarkNote] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
   const [selectedPayment, setSelectedPayment] = useState<OrderPaymentMethod>('cod');
   const [settlePreviousBalance, setSettlePreviousBalance] = useState(false);
+  const [recentlyRemoved, setRecentlyRemoved] = useState<{
+    line: ResolvedCartLine;
+    name: string;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRemoveWithUndo = useCallback(
+    (line: ResolvedCartLine, displayName: string) => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+      setRecentlyRemoved({ line, name: displayName });
+      onRemove(line.product.id);
+      undoTimerRef.current = window.setTimeout(() => {
+        setRecentlyRemoved(null);
+        undoTimerRef.current = null;
+      }, 4000);
+    },
+    [onRemove]
+  );
+
+  const handleUndoRemove = useCallback(() => {
+    if (!recentlyRemoved) return;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    const { line } = recentlyRemoved;
+    setRecentlyRemoved(null);
+
+    const hasOpts = Boolean(
+      line.selectedSize ||
+        line.selectedColor ||
+        line.selectedVariant ||
+        line.selectedOptionLabel ||
+        (line.selectedAddons && line.selectedAddons.length > 0) ||
+        line.kitchenNote
+    );
+    if (hasOpts) {
+      onAddWithOptions(line.product, {
+        selectedSize: line.selectedSize,
+        selectedColor: line.selectedColor,
+        selectedVariant: line.selectedVariant,
+        selectedOptionLabel: line.selectedOptionLabel,
+        selectedAddonIds: line.selectedAddons?.map((a) => a.id),
+        kitchenNote: line.kitchenNote,
+        quantityDelta: line.quantity,
+      });
+    } else {
+      for (let i = 0; i < line.quantity; i += 1) {
+        onIncrement(line.product);
+      }
+    }
+  }, [onAddWithOptions, onIncrement, recentlyRemoved]);
 
   // Promo, Personal Referral & Top Person Promoter Code state
   const [promoBoxExpanded, setPromoBoxExpanded] = useState(
@@ -877,6 +990,7 @@ export function CartDrawer({
   if (!isOpen) return null;
 
   const pc = CART_PRO_COPY[language] ?? CART_PRO_COPY.ku;
+  const tc = TACTILE_CART_COPY[language] ?? TACTILE_CART_COPY.en;
 
   const getErrorMessage = (code: OrderSubmitErrorCode): string => {
     switch (code) {
@@ -1027,10 +1141,22 @@ export function CartDrawer({
       )
     );
 
+    const effectiveSlot: DeliverySlotOption =
+      deliveryMode === 'scheduled'
+        ? mapMinutesToDeliverySlot(scheduledMinutes)
+        : 'express-45m';
+    const scheduledTag =
+      deliveryMode === 'scheduled'
+        ? `[${tc.scheduleToday}: ${formatDeliverySlotParts(scheduledMinutes).label}]`
+        : '';
+    const composedLandmarkNote = [scheduledTag, landmarkNote.trim()]
+      .filter(Boolean)
+      .join(' · ');
+
     void onPlaceOrder(
       {
-        deliverySlot,
-        landmarkNote: landmarkNote.trim(),
+        deliverySlot: effectiveSlot,
+        landmarkNote: composedLandmarkNote,
         whatsappOptIn,
         useWalletBalance,
         walletUsedIqd: liveWalletUsed,
@@ -1265,10 +1391,29 @@ export function CartDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="mt-6 min-h-[48px] rounded-xl bg-[#15803D] px-6 text-sm font-semibold text-white hover:bg-[#166534]"
+              className="sm-key-emerald mt-6 min-h-[48px] rounded-xl px-6 text-sm font-semibold text-white"
             >
               {t.cart.browseCta}
             </button>
+            {recentlyRemoved && (
+              <div
+                data-testid="cart-undo-remove-banner"
+                role="status"
+                className="sm-key mt-4 flex w-full max-w-xs items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-[#162c24]"
+              >
+                <span className="truncate">
+                  {tc.removedPrefix}: {recentlyRemoved.name}
+                </span>
+                <button
+                  type="button"
+                  data-testid="cart-undo-remove-btn"
+                  onClick={handleUndoRemove}
+                  className="shrink-0 rounded-full bg-[#059669] px-3 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                >
+                  {tc.undo}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -1589,8 +1734,29 @@ export function CartDrawer({
                 </div>
               )}
 
-              {/* Cart Items List */}
-              <ul className="divide-y divide-[#ECEFEA]">
+              {/* Inline 4-Second Undo Strip after Swipe / Tap Remove */}
+              {recentlyRemoved && (
+                <div
+                  data-testid="cart-undo-remove-banner"
+                  role="status"
+                  className="sm-key mb-3 flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-[#162c24]"
+                >
+                  <span className="truncate">
+                    {tc.removedPrefix}: {recentlyRemoved.name}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="cart-undo-remove-btn"
+                    onClick={handleUndoRemove}
+                    className="shrink-0 rounded-full bg-[#059669] px-3 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                  >
+                    {tc.undo}
+                  </button>
+                </div>
+              )}
+
+              {/* Cart Items List (Pointer-Captured Swipe-to-Remove) */}
+              <ul className="space-y-2">
                 {lines.map((line) => {
                   const {
                     product,
@@ -1619,89 +1785,100 @@ export function CartDrawer({
                         : '';
 
                   return (
-                    <li key={product.id} className="flex gap-3 py-3">
-                      <ProductMediaImage
-                        product={product}
-                        categories={categories}
-                        alt={name}
-                        className="relative h-15 w-15 shrink-0 overflow-hidden rounded-xl bg-[#F8FAFC] p-1"
-                        imgClassName="h-full w-full object-contain"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate font-display text-sm font-bold text-[#141A15]">
-                              {name}
-                            </p>
-                            {isDaily250DealProduct(product) && (
-                              <span className="mt-0.5 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
-                                {pc.dailyDealBadge}
-                              </span>
-                            )}
-                            <p className="text-xs text-[#616B63]">
-                              <bdi dir="ltr">{product.size}</bdi> ·{' '}
-                              <bdi className="tabular-nums">
-                                {formatIqd(unitPriceWithAddons, language)}
-                              </bdi>
-                            </p>
-                            {optionSummary && (
-                              <p
-                                data-testid={`cart-line-option-${product.id}`}
-                                className="mt-0.5 text-[11px] font-semibold text-[#15803D]"
+                    <li key={product.id}>
+                      <SwipeActionRow
+                        data-testid={`cart-swipe-row-${product.id}`}
+                        actionLabel={t.cart.remove}
+                        tone="danger"
+                        isRtl={language !== 'en'}
+                        onCommit={() => handleRemoveWithUndo(line, name)}
+                      >
+                        <div className="flex gap-3 rounded-2xl border border-[#ECEFEA] bg-white p-2.5">
+                          <ProductMediaImage
+                            product={product}
+                            categories={categories}
+                            alt={name}
+                            className="relative h-15 w-15 shrink-0 overflow-hidden rounded-xl bg-[#F8FAFC] p-1"
+                            imgClassName="h-full w-full object-contain"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate font-display text-sm font-bold text-[#141A15]">
+                                  {name}
+                                </p>
+                                {isDaily250DealProduct(product) && (
+                                  <span className="mt-0.5 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                    {pc.dailyDealBadge}
+                                  </span>
+                                )}
+                                <p className="text-xs text-[#616B63]">
+                                  <bdi dir="ltr">{product.size}</bdi> ·{' '}
+                                  <bdi className="tabular-nums">
+                                    {formatIqd(unitPriceWithAddons, language)}
+                                  </bdi>
+                                </p>
+                                {optionSummary && (
+                                  <p
+                                    data-testid={`cart-line-option-${product.id}`}
+                                    className="mt-0.5 text-[11px] font-semibold text-[#15803D]"
+                                  >
+                                    {optionSummary}
+                                  </p>
+                                )}
+                                {selectedAddons && selectedAddons.length > 0 && (
+                                  <p className="mt-0.5 text-[11px] text-[#4E5750]">
+                                    + {selectedAddons.map((a) => getNameByLang(a, language)).join(', ')}
+                                  </p>
+                                )}
+                                {kitchenNote && (
+                                  <p className="mt-0.5 text-[11px] italic text-[#5B665D]">
+                                    “{kitchenNote}”
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                data-testid={`cart-remove-${product.id}`}
+                                onClick={() => handleRemoveWithUndo(line, name)}
+                                aria-label={`${t.cart.remove} ${name}`}
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#7A847C] hover:bg-[#F3F5F2] hover:text-[#B42318]"
                               >
-                                {optionSummary}
-                              </p>
-                            )}
-                            {selectedAddons && selectedAddons.length > 0 && (
-                              <p className="mt-0.5 text-[11px] text-[#4E5750]">
-                                + {selectedAddons.map((a) => getNameByLang(a, language)).join(', ')}
-                              </p>
-                            )}
-                            {kitchenNote && (
-                              <p className="mt-0.5 text-[11px] italic text-[#5B665D]">
-                                “{kitchenNote}”
-                              </p>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onRemove(product.id)}
-                            aria-label={`${t.cart.remove} ${name}`}
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#7A847C] hover:bg-[#F3F5F2] hover:text-[#B42318]"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
 
-                        <div className="mt-1.5 flex items-center justify-between gap-2">
-                          <div className="inline-flex min-h-[40px] items-center rounded-xl border border-[#DCE1DB] bg-[#FAFBF9]">
-                            <button
-                              type="button"
-                              onClick={() => onDecrement(product)}
-                              aria-label={`${t.product.decreaseQty} ${name}`}
-                              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#141A15] hover:bg-[#ECEFEA] active:scale-95"
-                            >
-                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                            <span className="min-w-[26px] text-center text-sm font-bold text-[#141A15] tabular-nums">
-                              {quantity}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isDaily250DealProduct(product) && quantity >= 1}
-                              onClick={() => onIncrement(product)}
-                              aria-label={`${t.product.increaseQty} ${name}`}
-                              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#141A15] hover:bg-[#ECEFEA] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
+                            <div className="mt-1.5 flex items-center justify-between gap-2">
+                              <div className="sm-well inline-flex min-h-[40px] items-center rounded-xl p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onDecrement(product)}
+                                  aria-label={`${t.product.decreaseQty} ${name}`}
+                                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#141A15] hover:bg-white/80 active:scale-95"
+                                >
+                                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <span className="min-w-[26px] text-center text-sm font-extrabold text-[#162c24]">
+                                  <RollingCounter value={quantity} />
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isDaily250DealProduct(product) && quantity >= 1}
+                                  onClick={() => onIncrement(product)}
+                                  aria-label={`${t.product.increaseQty} ${name}`}
+                                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#141A15] hover:bg-white/80 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                                >
+                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
 
-                          <span className="font-display text-sm font-bold text-[#141A15] tabular-nums">
-                            {formatIqd(lineTotal, language)}
-                          </span>
+                              <span className="font-display text-sm font-bold text-[#141A15] tabular-nums">
+                                {formatIqd(lineTotal, language)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                      </SwipeActionRow>
                     </li>
                   );
                 })}
@@ -2216,34 +2393,65 @@ export function CartDrawer({
                 )}
               </div>
 
-              {/* Delivery Slot Selector */}
-              <div className="mt-4 space-y-2">
+              {/* Delivery Timing: Express Now (25m) vs Schedule Today (DeliveryTimeWheel) */}
+              <div className="mt-4 space-y-2.5">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                  <Clock className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                  <Clock className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
                   <span>{pc.slotTitle}</span>
                 </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {DELIVERY_SLOTS.map((slot) => {
-                    const active = deliverySlot === slot.id;
-                    const label =
-                      language === 'ku' ? slot.ku : language === 'ar' ? slot.ar : slot.en;
-                    return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        data-testid={`cart-slot-${slot.id}`}
-                        onClick={() => setDeliverySlot(slot.id)}
-                        className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition-colors ${
-                          active
-                            ? 'border-[#15803D] bg-emerald-50 text-emerald-900'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+
+                <div
+                  role="tablist"
+                  aria-label={pc.slotTitle}
+                  className="sm-well grid grid-cols-2 gap-1 rounded-2xl p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deliveryMode === 'express'}
+                    data-testid="cart-mode-express"
+                    onClick={() => {
+                      setDeliveryMode('express');
+                    }}
+                    className={`min-h-[40px] rounded-xl px-2.5 text-xs font-extrabold transition-all ${
+                      deliveryMode === 'express'
+                        ? 'sm-tactile-pill-active text-[#047857]'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tc.expressNow}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deliveryMode === 'scheduled'}
+                    data-testid="cart-mode-scheduled"
+                    onClick={() => {
+                      setDeliveryMode('scheduled');
+                      const snapped = snapDeliverySlotMinutes(scheduledMinutes);
+                      setScheduledMinutes(snapped);
+                    }}
+                    className={`min-h-[40px] rounded-xl px-2.5 text-xs font-extrabold transition-all ${
+                      deliveryMode === 'scheduled'
+                        ? 'sm-tactile-pill-active text-[#047857]'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tc.scheduleToday}
+                  </button>
                 </div>
+
+                {deliveryMode === 'scheduled' && (
+                  <DeliveryTimeWheel
+                    data-testid="cart-delivery-time-wheel"
+                    valueMinutes={scheduledMinutes}
+                    onChangeMinutes={(nextMinutes) => {
+                      setScheduledMinutes(nextMinutes);
+                    }}
+                    title={tc.wheelTitle}
+                    dragHint={tc.wheelHint}
+                  />
+                )}
               </div>
 
               {/* Landmark Note + Transactional WhatsApp Opt-In */}
@@ -2435,19 +2643,18 @@ export function CartDrawer({
                 </div>
               </dl>
 
-              <button
+              <ConfirmOrderButton
                 type="button"
                 data-testid="cart-place-order-btn"
+                label={t.cart.buyButton}
+                submittingLabel={t.cart.placingOrder}
+                placedLabel={tc.orderPlaced}
                 disabled={!canBuy}
-                aria-busy={isSubmitting}
+                submitting={isSubmitting}
+                placed={Boolean(confirmedOrder)}
                 onClick={handleCheckoutClick}
-                className="mt-3.5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-5 text-sm font-extrabold text-white shadow-sm transition-all hover:bg-[#166534] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {isSubmitting && (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                )}
-                <span>{isSubmitting ? t.cart.placingOrder : t.cart.buyButton}</span>
-              </button>
+                className="mt-3.5"
+              />
             </div>
           </>
         )}

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { StoreHubSvg } from '../../components/icons/BrandIcons';
+import { HoldToDeleteButton } from '../../components/ui/TactileControls';
 import { formatOrderTimestamp } from '../../i18n/format';
 import type {
   AdminRole,
@@ -1179,15 +1180,14 @@ export function AdminUsersTab({
               >
                 {copy.cancel}
               </button>
-              <button
-                type="button"
-                disabled={saving}
+              <HoldToDeleteButton
                 data-testid="team-confirm-delete-btn"
-                onClick={() => void handleConfirmDelete()}
-                className="min-h-[40px] rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
-              >
-                {saving ? '...' : copy.delete}
-              </button>
+                disabled={saving}
+                label={saving ? '...' : copy.delete}
+                holdingLabel={copy.delete}
+                onConfirmDelete={() => void handleConfirmDelete()}
+                className="min-h-[40px] px-4"
+              />
             </div>
           </div>
         </div>

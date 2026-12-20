@@ -20,6 +20,10 @@ import { SavingsWalletCard } from '../components/SavingsWalletCard';
 import { SponsoredBrandAdCard } from '../components/SponsoredBrandAdCard';
 import { StreakCard } from '../components/StreakCard';
 import { SupperMartClubCard } from '../components/SupperMartClubCard';
+import {
+  ExpandingPillSelector,
+  type ExpandingPillOption,
+} from '../components/ui/TactileControls';
 import { useCartContext } from '../context/CartContext';
 import { DEFAULT_HERO_BANNERS } from '../data/categories';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -146,6 +150,29 @@ const HOME_COPY = {
   },
 } as const;
 
+type FeedSortId = 'featured' | 'deals' | 'low_price' | 'savings';
+
+const FEED_SORT_LABELS: Record<Language, Record<FeedSortId, string>> = {
+  ku: {
+    featured: 'باشترینەکان',
+    deals: 'داشکاندن',
+    low_price: 'هەرزانترین',
+    savings: 'زۆرترین پاشەکەوت',
+  },
+  ar: {
+    featured: 'المميّز',
+    deals: 'العروض',
+    low_price: 'الأرخص',
+    savings: 'أكبر توفير',
+  },
+  en: {
+    featured: 'Featured',
+    deals: 'Flash Deals',
+    low_price: 'Lowest Price',
+    savings: 'Best Savings',
+  },
+};
+
 function getBannerTitle(banner: Banner, lang: Language): string {
   if (lang === 'ku') return banner.titleKu || banner.titleEn;
   if (lang === 'ar') return banner.titleAr || banner.titleEn;
@@ -197,11 +224,22 @@ export function Home({
     formatFlashCountdown(Date.now())
   );
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [feedSort, setFeedSort] = useState<FeedSortId>('featured');
   const [activeBrandShowcase, setActiveBrandShowcase] = useState<{
     ad: SponsoredBrandAd;
     products: Product[];
   } | null>(null);
   const heroCarouselRef = useRef<HTMLDivElement | null>(null);
+
+  const feedSortOptions = useMemo<Array<ExpandingPillOption<FeedSortId>>>(() => {
+    const labels = FEED_SORT_LABELS[language] ?? FEED_SORT_LABELS.en;
+    return [
+      { id: 'featured', label: labels.featured, dotColor: '#059669' },
+      { id: 'deals', label: labels.deals, dotColor: '#dc2626' },
+      { id: 'low_price', label: labels.low_price, dotColor: '#0284c7' },
+      { id: 'savings', label: labels.savings, dotColor: '#d97706' },
+    ];
+  }, [language]);
 
   // Live ticking countdown for Flash Deals
   useEffect(() => {
@@ -279,14 +317,34 @@ export function Home({
   }, [sponsoredAds, sourceProducts]);
 
   const masonryFeedChunks = useMemo(() => {
-    const activeSlice = sourceProducts.filter((p) => p.isActive).slice(0, 24);
+    let activeList = sourceProducts.filter((p) => p.isActive);
+    if (feedSort === 'deals') {
+      const discounted = activeList.filter((p) => computeCardDiscount(p).showDiscount);
+      activeList =
+        discounted.length > 0
+          ? [...discounted].sort(
+              (a, b) =>
+                computeCardDiscount(b).discountPercent -
+                computeCardDiscount(a).discountPercent
+            )
+          : activeList;
+    } else if (feedSort === 'low_price') {
+      activeList = [...activeList].sort((a, b) => a.ourPrice - b.ourPrice);
+    } else if (feedSort === 'savings') {
+      activeList = [...activeList].sort((a, b) => {
+        const saveA = Math.max(0, (a.referencePrice ?? a.marketPrice ?? a.ourPrice) - a.ourPrice);
+        const saveB = Math.max(0, (b.referencePrice ?? b.marketPrice ?? b.ourPrice) - b.ourPrice);
+        return saveB - saveA;
+      });
+    }
+    const activeSlice = activeList.slice(0, 24);
     return chunkProductsWithSponsoredAds(
       activeSlice,
       effectiveSponsoredAds,
       adInterval,
       'grocery'
     );
-  }, [sourceProducts, effectiveSponsoredAds, adInterval]);
+  }, [sourceProducts, effectiveSponsoredAds, adInterval, feedSort]);
 
   // Flash Deals shelf: items with genuine discount (referencePrice > ourPrice or marketPrice > ourPrice)
   const flashDeals = useMemo(() => {
@@ -672,7 +730,7 @@ export function Home({
               aria-labelledby="home-masonry-heading"
               className="space-y-4"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <HighlightBadgeSvg className="h-4 w-4 text-[#059669]" />
                   <h2
@@ -682,9 +740,13 @@ export function Home({
                     {copy.masonryTitle}
                   </h2>
                 </div>
-                <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-extrabold text-red-600">
-                  {copy.masonryBadge}
-                </span>
+                <ExpandingPillSelector
+                  data-testid="home-feed-sort-selector"
+                  options={feedSortOptions}
+                  value={feedSort}
+                  onChange={setFeedSort}
+                  ariaLabel="Sort and filter products"
+                />
               </div>
 
               {activeBrandShowcase && (

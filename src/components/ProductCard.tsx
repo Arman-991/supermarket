@@ -9,6 +9,7 @@ import { hasProductOptions } from '../utils/productOptionsLogic';
 import { getProductStockState } from '../utils/rewardEngine';
 import { computeCardDiscount } from '../utils/storefrontCatalogLogic';
 import { FastProductImage } from './FastProductImage';
+import { RollingCounter, TactileAddButton } from './ui/TactileControls';
 
 interface ProductCardProps {
   product: Product;
@@ -207,57 +208,47 @@ export function ProductCard({
           );
         })()}
 
-        {/* Bottom-End Circular Emerald "+" or Compact "- qty +" Stepper */}
+        {/* Bottom-End Circular Tactile Emerald "+" or Compact "- qty +" Stepper */}
         {inStock && (
           <div className="absolute bottom-2.5 end-2.5 z-10">
             {quantity > 0 && onDecrement && !hasProductOptions(product) ? (
               <div
                 key={popTick}
                 data-testid={`product-stepper-${product.id}`}
-                className="flex h-10 items-center gap-0.5 rounded-full bg-[#059669] px-1 text-white shadow-lg shadow-emerald-900/25 ring-2 ring-white"
+                className="sm-key-emerald flex h-10 items-center gap-0.5 rounded-full px-1 text-white ring-2 ring-white"
               >
                 <button
                   type="button"
                   onClick={handleDecrementTap}
                   aria-label={`${t.product.decreaseQty}: ${name}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-emerald-700 active:scale-90"
+                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 active:scale-90 focus-visible:outline-2 focus-visible:outline-white"
                 >
                   <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
                 <span
                   data-testid={`product-qty-badge-${product.id}`}
-                  className="min-w-[18px] text-center text-xs font-extrabold tabular-nums"
+                  className="min-w-[20px] text-center text-xs font-extrabold"
                 >
-                  {quantity}
+                  <RollingCounter value={quantity} />
                 </span>
                 <button
                   type="button"
                   data-testid={`product-add-${product.id}`}
                   onClick={handleAddTap}
                   aria-label={`${t.product.increaseQty}: ${name}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-emerald-700 active:scale-90"
+                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 active:scale-90 focus-visible:outline-2 focus-visible:outline-white"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
+              <TactileAddButton
                 data-testid={`product-add-${product.id}`}
-                onClick={handleAddTap}
-                aria-label={`${t.product.add}: ${name}`}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#059669] text-white shadow-lg shadow-emerald-900/25 ring-2 ring-white transition-transform duration-100 hover:bg-emerald-700 active:scale-90"
-              >
-                <Plus className="h-5 w-5 stroke-[2.6]" aria-hidden="true" />
-                {quantity > 0 && (
-                  <span
-                    data-testid={`product-qty-badge-${product.id}`}
-                    className="absolute -end-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-extrabold text-slate-950 ring-2 ring-white tabular-nums"
-                  >
-                    {quantity}
-                  </span>
-                )}
-              </button>
+                badgeTestId={`product-qty-badge-${product.id}`}
+                quantity={quantity}
+                onAdd={handleAddTap}
+                ariaLabel={`${t.product.add}: ${name}`}
+              />
             )}
           </div>
         )}

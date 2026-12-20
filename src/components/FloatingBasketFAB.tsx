@@ -5,6 +5,7 @@ import { useCartContext } from '../context/CartContext';
 import { formatIqd } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { AppView, DepartmentId, Language } from '../types/grocery';
+import { RollingCounter } from './ui/TactileControls';
 import {
   FLOATING_BASKET_FAB_ID,
   shouldShowFloatingBasketFAB,
@@ -82,11 +83,11 @@ export function FloatingBasketFAB({
       data-testid="floating-cart-fab"
       aria-label={`${t.nav.cart} (${itemCount})`}
       onClick={onOpenCart}
-      className={`fixed bottom-[calc(86px+env(safe-area-inset-bottom))] end-3.5 z-40 flex cursor-pointer items-center gap-2 rounded-full border-2 border-white bg-[#059669] px-3 py-1.5 text-white shadow-lg shadow-emerald-700/30 transition-transform hover:bg-emerald-700 active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#059669] md:bottom-6 md:end-6 ${
+      className={`sm-key-emerald fixed bottom-[calc(96px+env(safe-area-inset-bottom))] end-3.5 z-40 flex cursor-pointer items-center gap-2 rounded-full border-2 border-white px-3 py-1.5 text-white md:bottom-6 md:end-6 ${
         jiggling ? 'animate-basket-jiggle' : ''
       }`}
     >
-      {/* Compact Suppermart Logo Icon + Unclipped Red Count Badge */}
+      {/* Compact Suppermart Logo Icon + Unclipped Red Rolling Count Badge */}
       <span className="relative flex h-7 w-7 shrink-0 items-center justify-center">
         <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-white p-0.5 shadow-2xs">
           <img
@@ -98,11 +99,11 @@ export function FloatingBasketFAB({
         </span>
         <span
           data-testid="floating-cart-count"
-          className={`absolute -end-1.5 -top-1.5 z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#059669] bg-red-600 px-1 text-[10px] font-extrabold leading-none text-white shadow-xs tabular-nums ${
+          className={`absolute -end-1.5 -top-1.5 z-10 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#059669] bg-[#dc2626] px-1 text-[10px] font-extrabold leading-none text-white shadow-xs ${
             jiggling ? 'animate-basket-count-pop' : ''
           }`}
         >
-          {itemCount}
+          <RollingCounter value={itemCount} maxDisplay={99} />
         </span>
       </span>
 

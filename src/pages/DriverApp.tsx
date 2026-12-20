@@ -45,6 +45,10 @@ import {
 } from 'lucide-react';
 import { BrandWordmarkLogo } from '../components/BrandWordmarkLogo';
 import { LiveOrderTracker } from '../components/LiveOrderTracker';
+import {
+  TactileDownloadButton,
+  TactileMuteSwitch,
+} from '../components/ui/TactileControls';
 import { APP_CONFIG } from '../config/appConfig';
 import { useLanguage } from '../hooks/useLanguage';
 import { formatIqd } from '../i18n/format';
@@ -700,6 +704,13 @@ export default function DriverApp() {
   });
 
   const [fbUser, setFbUser] = useState<User | null>(null);
+  const [chimeMuted, setChimeMuted] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('suppermart_driver_chime_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
   const [hasDriverPortalSession, setHasDriverPortalSession] = useState(false);
 
@@ -1218,14 +1229,16 @@ export default function DriverApp() {
     readyList.forEach((o) => seenReadyOrderIdsRef.current.add(o.id));
 
     if (freshReady) {
-      playReadyPickupAlert();
+      if (!chimeMuted) {
+        playReadyPickupAlert();
+      }
       setNewlyReadyOrder(freshReady);
       const timer = window.setTimeout(() => {
         setNewlyReadyOrder((prev) => (prev?.id === freshReady.id ? null : prev));
       }, 12_000);
       return () => window.clearTimeout(timer);
     }
-  }, [orders, ordersLoading, playReadyPickupAlert, session]);
+  }, [chimeMuted, orders, ordersLoading, playReadyPickupAlert, session]);
 
   // Keep selected active order synced
   const currentActiveOrder = useMemo(() => {
@@ -2028,6 +2041,24 @@ export default function DriverApp() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <TactileMuteSwitch
+              data-testid="driver-chime-mute-switch"
+              muted={chimeMuted}
+              onChange={(nextMuted) => {
+                setChimeMuted(nextMuted);
+                try {
+                  window.localStorage.setItem(
+                    'suppermart_driver_chime_muted',
+                    nextMuted ? '1' : '0'
+                  );
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              activeLabel={language === 'ku' ? 'دەنگ چالاک' : language === 'ar' ? 'الصوت مفعل' : 'Chime On'}
+              mutedLabel={language === 'ku' ? 'بێدەنگ' : language === 'ar' ? 'صامت' : 'Muted'}
+              ariaLabel="Toggle driver audio chime"
+            />
             <div className="flex items-center rounded-lg bg-white/10 p-0.5 text-[11px] font-bold">
               {(['ku', 'ar', 'en'] as Language[]).map((lng) => (
                 <button
@@ -2994,16 +3025,20 @@ export default function DriverApp() {
               ))}
             </div>
 
-            {/* 1-Tap Download Button */}
-            <button
-              type="button"
+            {/* 1-Tap Tactile Download Button (Click-only SVG ring + checkmark) */}
+            <TactileDownloadButton
               data-testid="driver-download-excel-btn"
-              onClick={handleDownloadExcel}
-              className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-700 px-5 text-base font-black text-white shadow-md transition-transform hover:bg-emerald-800 active:scale-[0.98]"
-            >
-              <FileSpreadsheet className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>{c.downloadExcelBtn}</span>
-            </button>
+              label={c.downloadExcelBtn}
+              downloadedLabel={
+                language === 'ku'
+                  ? 'داگیرا ✓'
+                  : language === 'ar'
+                    ? 'تم التنزيل ✓'
+                    : 'Downloaded'
+              }
+              onDownload={handleDownloadExcel}
+              className="min-h-[56px] w-full rounded-2xl text-base"
+            />
 
             {/* Compact Summary Row */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#3C463E] tabular-nums">

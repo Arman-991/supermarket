@@ -20,6 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { TactileDownloadButton } from '../../components/ui/TactileControls';
 import { useStoreConfig } from '../../context/StoreConfigContext';
 import { formatIqd } from '../../i18n/format';
 import {
@@ -493,15 +494,13 @@ export function TopPersonPromoTab({
               <span>Rules</span>
             </button>
 
-            <button
-              type="button"
+            <TactileDownloadButton
               data-testid="promo-export-excel-btn"
-              onClick={handleExportExcel}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-300/50 bg-amber-400/20 px-3.5 text-xs font-extrabold text-amber-200 hover:bg-amber-400/30"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export (.xlsx)</span>
-            </button>
+              variant="emerald"
+              label="Export (.xlsx)"
+              onDownload={handleExportExcel}
+              className="min-h-[40px]"
+            />
 
             <button
               type="button"

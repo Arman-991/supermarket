@@ -15,6 +15,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  HoldToDeleteButton,
+  TactileDownloadButton,
+} from '../../components/ui/TactileControls';
 import { formatIqd, getNameByLang } from '../../i18n/format';
 import type {
   Category,
@@ -641,30 +645,20 @@ export function ProductsTab({
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>{t.products.importExcel}</span>
           </button>
-          <button
-            type="button"
+          <TactileDownloadButton
             data-testid="admin-download-excel-template-btn"
-            onClick={handleDownloadExcelTemplate}
-            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#15663C] bg-[#EFF6F2] px-3.5 text-xs font-semibold text-[#15663C] hover:bg-[#DFEDE5] active:scale-95"
-          >
-            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            <span>{t.products.downloadExcelTemplate}</span>
-          </button>
+            variant="surface"
+            label={t.products.downloadExcelTemplate}
+            onDownload={handleDownloadExcelTemplate}
+          />
           {onDownloadWeeklyBackup && (
-            <button
-              type="button"
+            <TactileDownloadButton
               data-testid="admin-products-weekly-backup-btn"
+              variant="surface"
               disabled={downloadingBackup}
-              onClick={() => void onDownloadWeeklyBackup()}
-              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#D4DAD2] bg-white px-3.5 text-xs font-semibold text-[#141A15] hover:bg-[#F5F7F4] disabled:opacity-60"
-            >
-              {downloadingBackup ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Download className="h-4 w-4 text-[#15663C]" aria-hidden="true" />
-              )}
-              <span>{t.products.weeklyBackupBtn}</span>
-            </button>
+              label={t.products.weeklyBackupBtn}
+              onDownload={onDownloadWeeklyBackup}
+            />
           )}
           <button
             type="button"
@@ -1055,14 +1049,13 @@ export function ProductsTab({
                             <EyeOff className="h-4 w-4 text-[#B42318]" aria-hidden="true" />
                           )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteProduct(p)}
-                          aria-label={`${t.common.delete} ${p.nameEn}`}
-                          className="flex h-12 w-12 items-center justify-center rounded-xl text-[#7A847C] hover:bg-[#FEE2E2] hover:text-[#B42318]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        <HoldToDeleteButton
+                          data-testid={`product-hold-delete-${p.id}`}
+                          label={t.common.delete}
+                          ariaLabel={`${t.common.delete} ${p.nameEn}`}
+                          onConfirmDelete={() => void handleDeleteProduct(p)}
+                          className="min-h-[38px] px-2.5 text-[11px]"
+                        />
                       </div>
                     </td>
                   </tr>

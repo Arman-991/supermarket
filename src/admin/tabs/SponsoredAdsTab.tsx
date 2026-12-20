@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { SponsoredTagSvg } from '../../components/icons/BrandIcons';
+import { PinRankRow } from '../../components/ui/TactileControls';
 import { useStoreConfig } from '../../context/StoreConfigContext';
 import { formatIqd, getNameByLang } from '../../i18n/format';
 import {
@@ -707,168 +708,154 @@ export function SponsoredAdsTab({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-start text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                  <th className="px-3 py-2.5">#</th>
-                  <th className="px-3 py-2.5">Product</th>
-                  <th className="px-3 py-2.5">Priority Score</th>
-                  <th className="px-3 py-2.5">Featured Badge</th>
-                  <th className="px-3 py-2.5">Brand Tag</th>
-                  <th className="px-3 py-2.5 text-end">1-Tap Position</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredProducts.slice(0, 100).map((product, idx) => {
-                  const draft = rankDrafts[product.id];
-                  const priorityVal =
-                    draft?.displayPriority ??
-                    (Number(product.displayPriority) || 0);
-                  const sponsoredVal =
-                    draft?.isSponsored ?? Boolean(product.isSponsored);
-                  const brandVal =
-                    draft?.brandName ??
-                    (product.brandName || product.brand || '');
-                  const badgeVal =
-                    draft?.sponsorBadgeText ?? (product.sponsorBadgeText || '');
-                  const isBusy = busyProductId === product.id;
+          <div className="space-y-2.5 p-3">
+            {filteredProducts.slice(0, 100).map((product, idx) => {
+              const draft = rankDrafts[product.id];
+              const priorityVal =
+                draft?.displayPriority ??
+                (Number(product.displayPriority) || 0);
+              const sponsoredVal =
+                draft?.isSponsored ?? Boolean(product.isSponsored);
+              const brandVal =
+                draft?.brandName ??
+                (product.brandName || product.brand || '');
+              const badgeVal =
+                draft?.sponsorBadgeText ?? (product.sponsorBadgeText || '');
+              const isBusy = busyProductId === product.id;
+              const isPinned = priorityVal > 0 || sponsoredVal;
 
-                  return (
-                    <tr
-                      key={product.id}
-                      className={`${
-                        sponsoredVal || priorityVal > 0
-                          ? 'bg-amber-50/35'
-                          : 'hover:bg-slate-50/60'
-                      }`}
-                    >
-                      <td className="px-3 py-2.5 font-mono text-xs font-black text-slate-400 tabular-nums">
-                        {idx + 1}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <img
-                            src={product.imageUrl || '/logo-icon.png'}
-                            alt={product.nameEn}
-                            className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate font-bold text-slate-900 max-w-[220px]">
-                              {getNameByLang(product, language)}
-                            </p>
-                            <p className="text-[11px] font-semibold text-red-600 tabular-nums">
-                              {formatIqd(product.ourPrice, language)}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <input
-                          type="number"
-                          dir="ltr"
-                          min={-999}
-                          max={9999}
-                          value={priorityVal}
-                          onChange={(e) =>
-                            updateRowDraft(product, {
-                              displayPriority: Number(e.target.value) || 0,
-                            })
-                          }
-                          className="min-h-[34px] w-24 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-black tabular-nums"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateRowDraft(product, {
-                                isSponsored: !sponsoredVal,
-                              })
-                            }
-                            className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-black transition ${
-                              sponsoredVal
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                            }`}
-                          >
-                            {sponsoredVal ? 'Featured ✓' : 'Normal'}
-                          </button>
-                          {sponsoredVal && (
-                            <input
-                              type="text"
-                              value={badgeVal}
-                              onChange={(e) =>
-                                updateRowDraft(product, {
-                                  sponsorBadgeText: e.target.value,
-                                })
-                              }
-                              placeholder="Featured"
-                              className="min-h-[32px] w-24 rounded-lg border border-amber-300 bg-white px-2 text-[11px] font-bold"
-                            />
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
+              return (
+                <PinRankRow
+                  key={product.id}
+                  data-testid={`pin-rank-row-${product.id}`}
+                  pinTestId={`pin-rank-toggle-${product.id}`}
+                  pinned={isPinned}
+                  pinAriaLabel={
+                    isPinned
+                      ? `Unpin ${product.nameEn} from top`
+                      : `Pin ${product.nameEn} to top`
+                  }
+                  onTogglePin={() => {
+                    if (isBusy) return;
+                    if (isPinned) {
+                      void handleQuickBottom(product);
+                    } else {
+                      void handleQuickPinTop(product);
+                    }
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="w-6 shrink-0 font-mono text-xs font-black text-slate-400 tabular-nums">
+                        #{idx + 1}
+                      </span>
+                      <img
+                        src={product.imageUrl || '/logo-icon.png'}
+                        alt={product.nameEn}
+                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
+                      />
+                      <div className="min-w-0">
+                        <p className="max-w-[200px] truncate font-bold text-slate-900">
+                          {getNameByLang(product, language)}
+                        </p>
+                        <p className="text-[11px] font-semibold text-red-600 tabular-nums">
+                          {formatIqd(product.ourPrice, language)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        dir="ltr"
+                        min={-999}
+                        max={9999}
+                        aria-label={`Priority score for ${product.nameEn}`}
+                        value={priorityVal}
+                        onChange={(e) =>
+                          updateRowDraft(product, {
+                            displayPriority: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="min-h-[34px] w-20 rounded-lg border border-slate-300 bg-white px-2 font-mono text-xs font-black tabular-nums"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRowDraft(product, {
+                            isSponsored: !sponsoredVal,
+                          })
+                        }
+                        className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-black transition ${
+                          sponsoredVal
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                        }`}
+                      >
+                        {sponsoredVal ? 'Featured ✓' : 'Normal'}
+                      </button>
+
+                      {sponsoredVal && (
                         <input
                           type="text"
-                          value={brandVal}
+                          value={badgeVal}
                           onChange={(e) =>
                             updateRowDraft(product, {
-                              brandName: e.target.value,
+                              sponsorBadgeText: e.target.value,
                             })
                           }
-                          placeholder="e.g. Almarai"
-                          className="min-h-[34px] w-32 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+                          placeholder="Featured"
+                          className="min-h-[32px] w-24 rounded-lg border border-amber-300 bg-white px-2 text-[11px] font-bold"
                         />
-                      </td>
-                      <td className="px-3 py-2.5 text-end">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleQuickPinTop(product)}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-emerald-700 px-2.5 text-[11px] font-extrabold text-white hover:bg-emerald-800 disabled:opacity-50"
-                            title="Pin to top (priority 100+)"
-                          >
-                            <Pin className="h-3 w-3" />
-                            <span>Pin Top</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleQuickBump(product, 10)}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                            title="Move Up (+10)"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleQuickBump(product, -10)}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                            title="Move Down (-10)"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleQuickBottom(product)}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                            title="Reset to bottom (0)"
-                          >
-                            <ArrowDownToLine className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      )}
+
+                      <input
+                        type="text"
+                        value={brandVal}
+                        onChange={(e) =>
+                          updateRowDraft(product, {
+                            brandName: e.target.value,
+                          })
+                        }
+                        placeholder="e.g. Almarai"
+                        className="min-h-[34px] w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
+                      />
+
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickBump(product, 10)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                          title="Move Up (+10)"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickBump(product, -10)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                          title="Move Down (-10)"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleQuickBottom(product)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          title="Reset to bottom (0)"
+                        >
+                          <ArrowDownToLine className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </PinRankRow>
+              );
+            })}
           </div>
         </section>
       )}

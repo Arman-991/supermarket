@@ -8,6 +8,14 @@
 :root {
   --brand-primary: #15803D;
   --brand-primary-fg: #FFFFFF;
+  --sm-surface: #eef5f1;
+  --sm-surface-soft: #f6faf8;
+  --sm-ink: #162c24;
+  --sm-emerald: #059669;
+  --sm-emerald-deep: #047857;
+  --sm-emerald-soft: #d1fae5;
+  --sm-price-red: #dc2626;
+  --sm-danger: #e11d48;
 }
 
 html {
@@ -19,7 +27,84 @@ html {
 body {
   overflow-x: clip;
   min-height: 100dvh;
-  background-color: #F8FAFC;
+  background-color: var(--sm-surface-soft);
+  color: var(--sm-ink);
+}
+
+/* Pine-Green Soft Tactile (Neumorphic + Glass) Lighting Utilities */
+.sm-key {
+  background-color: var(--sm-surface-soft);
+  color: var(--sm-ink);
+  box-shadow:
+    -4px -4px 10px rgba(255, 255, 255, 0.92),
+    4px 4px 10px rgba(15, 65, 45, 0.12);
+  transition: box-shadow 180ms ease, transform 180ms ease, background-color 180ms ease;
+}
+
+.sm-key:hover:not(:disabled) {
+  background-color: #ffffff;
+}
+
+.sm-key:active:not(:disabled),
+.sm-key[data-pressed="true"] {
+  box-shadow:
+    inset 3px 3px 7px rgba(15, 65, 45, 0.14),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.85);
+  transform: scale(0.985);
+}
+
+.sm-key:focus-visible,
+.sm-key-emerald:focus-visible,
+.sm-well-focus:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 4px #059669;
+}
+
+.sm-key-emerald {
+  background: linear-gradient(145deg, #07a875 0%, #059669 55%, #047857 100%);
+  color: #ffffff;
+  box-shadow:
+    -3px -3px 8px rgba(255, 255, 255, 0.72),
+    4px 5px 14px rgba(5, 150, 105, 0.34),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.35);
+  transition: box-shadow 180ms ease, transform 180ms ease, filter 180ms ease;
+}
+
+.sm-key-emerald:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.sm-key-emerald:active:not(:disabled),
+.sm-key-emerald[data-pressed="true"] {
+  box-shadow:
+    inset 3px 3px 8px rgba(4, 70, 50, 0.45),
+    inset -2px -2px 6px rgba(110, 231, 183, 0.25);
+  transform: scale(0.975);
+}
+
+.sm-well {
+  background-color: var(--sm-surface);
+  box-shadow:
+    inset 3px 3px 6px rgba(15, 65, 45, 0.13),
+    inset -2px -2px 6px rgba(255, 255, 255, 0.85);
+}
+
+.sm-tactile-pill-active {
+  background-color: rgba(255, 255, 255, 0.92);
+  color: #059669;
+  box-shadow:
+    -2px -2px 6px rgba(255, 255, 255, 0.95),
+    3px 3px 8px rgba(5, 150, 105, 0.18);
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.sm-tactile-pill-active:active {
+  box-shadow:
+    inset 2px 2px 5px rgba(5, 150, 105, 0.18),
+    inset -2px -2px 5px rgba(255, 255, 255, 0.9);
+  transform: scale(0.95);
 }
 
 /* Safe-area insets for iOS black-translucent PWA & native Android/iOS (Capacitor) */
