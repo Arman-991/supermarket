@@ -296,7 +296,7 @@ export function QuickPriceEditorTab({
           data-testid="quick-price-save-all-btn"
           disabled={dirtyIds.length === 0 || savingAll}
           onClick={() => void handleSaveAllChanged()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534] disabled:bg-slate-300 disabled:text-slate-500"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534] disabled:bg-slate-300 disabled:text-slate-500"
         >
           {savingAll ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -603,7 +603,7 @@ export function QuickPriceEditorTab({
                         onClick={() => void handleSaveSingleRow(product)}
                         className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-3 text-[11px] font-extrabold transition ${
                           dirty
-                            ? 'bg-[#15803D] text-white hover:bg-[#166534]'
+                            ? 'bg-[#2E6F40] text-white hover:bg-[#166534]'
                             : 'bg-slate-100 text-slate-400'
                         }`}
                       >

@@ -438,7 +438,7 @@ export function TeamLoginModal({ isOpen, onClose }: TeamLoginModalProps) {
                 onClose();
                 navigateAppRoute('/investor');
               }}
-              className="text-xs font-bold text-[#15803D] hover:underline"
+              className="text-xs font-bold text-[#2E6F40] hover:underline"
             >
               {language === 'ku'
                 ? 'پۆرتاڵی وەبەرهێنەر و بازرگانانی FBA ←'

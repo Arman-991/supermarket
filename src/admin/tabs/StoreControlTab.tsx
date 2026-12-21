@@ -166,7 +166,7 @@ export function StoreControlTab({
           data-testid="save-all-store-settings-btn"
           disabled={saving}
           onClick={() => void handleSaveAll()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#166534] disabled:opacity-60"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

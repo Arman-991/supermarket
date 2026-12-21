@@ -1,6 +1,6 @@
 import type { DepartmentId } from '../types/grocery';
 
-export type BubbleSizeTier = 'hero' | 'inner' | 'outer';
+export type BubbleSizeTier = 'hero' | 'inner' | 'cosmetics' | 'outer';
 
 export interface HubBubbleSpec {
   id: DepartmentId;
@@ -17,40 +17,41 @@ export interface HubBubbleSpec {
 
 export const CENTER_LOGO_TOP_PCT = 52;
 export const CENTER_LOGO_LEFT_PCT = 50;
-export const CENTER_LOGO_MOBILE_PX = 66;
-export const CENTER_LOGO_SM_PX = 76;
+export const CENTER_LOGO_MOBILE_PX = 58;
+export const CENTER_LOGO_SM_PX = 58;
 
 export const ONBOARDING_SKIPPED_SESSION_KEY = 'suppermart_onboarding_skipped';
 
 /**
- * Full-viewport organic 12-department bubble constellation.
- * Every single department bubble (74px–96px mobile, 86px–110px sm+) is
- * strictly larger than the intentionally compact center Suppermart logo (66px / 76px).
+ * Single-screen zero-scroll 12-department circular bubble constellation.
+ * Locked LTR coordinates (topPct / leftPct) with transform: translate(-50%, -50%).
+ * Every department bubble (62px–84px) is strictly larger than the compact center
+ * SupperMart logo (58px) with generous non-overlapping spacing on 360px–420px phones.
  */
 export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
-  // Hero Bubble (96px mobile / 110px sm)
+  // 1. Grocery (Hero Top Circle, Open badge): 84x84
   {
     id: 'grocery',
     tier: 'hero',
-    topPct: 20,
+    topPct: 17,
     leftPct: 50,
-    mobileDiameterPx: 96,
-    smDiameterPx: 110,
+    mobileDiameterPx: 84,
+    smDiameterPx: 84,
     popDelayMs: 0,
     floatVariant: 'a',
     floatDurationSec: 3.6,
     floatDelaySec: 0,
   },
 
-  // Large Inner Bubbles (84px mobile / 96px sm)
+  // 2–5. Inner Ring: 68x68
   {
     id: 'food-restaurants',
     tier: 'inner',
-    topPct: 35,
-    leftPct: 26,
-    mobileDiameterPx: 84,
-    smDiameterPx: 96,
-    popDelayMs: 45,
+    topPct: 36,
+    leftPct: 28,
+    mobileDiameterPx: 68,
+    smDiameterPx: 68,
+    popDelayMs: 40,
     floatVariant: 'b',
     floatDurationSec: 4.1,
     floatDelaySec: 0.35,
@@ -58,11 +59,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'pharmacy',
     tier: 'inner',
-    topPct: 35,
-    leftPct: 74,
-    mobileDiameterPx: 84,
-    smDiameterPx: 96,
-    popDelayMs: 90,
+    topPct: 36,
+    leftPct: 72,
+    mobileDiameterPx: 68,
+    smDiameterPx: 68,
+    popDelayMs: 80,
     floatVariant: 'a',
     floatDurationSec: 3.9,
     floatDelaySec: 0.7,
@@ -71,10 +72,10 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
     id: 'home',
     tier: 'inner',
     topPct: 68,
-    leftPct: 26,
-    mobileDiameterPx: 84,
-    smDiameterPx: 96,
-    popDelayMs: 135,
+    leftPct: 28,
+    mobileDiameterPx: 68,
+    smDiameterPx: 68,
+    popDelayMs: 120,
     floatVariant: 'a',
     floatDurationSec: 4.4,
     floatDelaySec: 0.2,
@@ -83,36 +84,38 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
     id: 'flowers-gifts',
     tier: 'inner',
     topPct: 68,
-    leftPct: 74,
-    mobileDiameterPx: 84,
-    smDiameterPx: 96,
-    popDelayMs: 180,
+    leftPct: 72,
+    mobileDiameterPx: 68,
+    smDiameterPx: 68,
+    popDelayMs: 160,
     floatVariant: 'b',
     floatDurationSec: 4.2,
     floatDelaySec: 0.55,
   },
+
+  // 6. Cosmetics (Bottom Center): 66x66
   {
     id: 'cosmetics',
-    tier: 'inner',
+    tier: 'cosmetics',
     topPct: 81,
     leftPct: 50,
-    mobileDiameterPx: 84,
-    smDiameterPx: 96,
-    popDelayMs: 225,
+    mobileDiameterPx: 66,
+    smDiameterPx: 66,
+    popDelayMs: 200,
     floatVariant: 'a',
     floatDurationSec: 3.8,
     floatDelaySec: 0.9,
   },
 
-  // Medium-Large Outer Bubbles (74px mobile / 86px sm)
+  // 7–12. Outer Ring: 62x62 (strictly bigger than 58px center logo, safely padded on 360px)
   {
     id: 'mobile-cards',
     tier: 'outer',
-    topPct: 12,
-    leftPct: 18,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 270,
+    topPct: 13,
+    leftPct: 17,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 240,
     floatVariant: 'b',
     floatDurationSec: 4.6,
     floatDelaySec: 0.15,
@@ -120,11 +123,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'sweets-nuts',
     tier: 'outer',
-    topPct: 12,
-    leftPct: 82,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 315,
+    topPct: 13,
+    leftPct: 83,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 280,
     floatVariant: 'a',
     floatDurationSec: 4.5,
     floatDelaySec: 0.45,
@@ -132,11 +135,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'electronics',
     tier: 'outer',
-    topPct: 50,
+    topPct: 52,
     leftPct: 14,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 360,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 320,
     floatVariant: 'b',
     floatDurationSec: 3.5,
     floatDelaySec: 0.65,
@@ -144,11 +147,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'clothes',
     tier: 'outer',
-    topPct: 50,
+    topPct: 52,
     leftPct: 86,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 405,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 360,
     floatVariant: 'a',
     floatDurationSec: 4.7,
     floatDelaySec: 0.25,
@@ -156,11 +159,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'pet-shop',
     tier: 'outer',
-    topPct: 87,
-    leftPct: 18,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 450,
+    topPct: 86,
+    leftPct: 17,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 400,
     floatVariant: 'a',
     floatDurationSec: 4.3,
     floatDelaySec: 0.8,
@@ -168,11 +171,11 @@ export const HUB_BUBBLE_SPECS: readonly HubBubbleSpec[] = [
   {
     id: 'baby-toys',
     tier: 'outer',
-    topPct: 87,
-    leftPct: 82,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: 495,
+    topPct: 86,
+    leftPct: 83,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: 440,
     floatVariant: 'b',
     floatDurationSec: 4.8,
     floatDelaySec: 0.4,
@@ -189,11 +192,11 @@ export function getHubBubbleSpec(id: DepartmentId, fallbackIndex = 0): HubBubble
   return {
     id,
     tier: 'outer',
-    topPct: 50,
+    topPct: 52,
     leftPct: 50,
-    mobileDiameterPx: 74,
-    smDiameterPx: 86,
-    popDelayMs: fallbackIndex * 45,
+    mobileDiameterPx: 62,
+    smDiameterPx: 62,
+    popDelayMs: fallbackIndex * 40,
     floatVariant: fallbackIndex % 2 === 0 ? 'a' : 'b',
     floatDurationSec: 4.0,
     floatDelaySec: 0,
@@ -201,9 +204,10 @@ export function getHubBubbleSpec(id: DepartmentId, fallbackIndex = 0): HubBubble
 }
 
 export function getBubbleSizeClasses(tier: BubbleSizeTier): string {
-  if (tier === 'hero') return 'h-[96px] w-[96px] sm:h-[110px] sm:w-[110px]';
-  if (tier === 'inner') return 'h-[84px] w-[84px] sm:h-[96px] sm:w-[96px]';
-  return 'h-[74px] w-[74px] sm:h-[86px] sm:w-[86px]';
+  if (tier === 'hero') return 'w-[84px] h-[84px]';
+  if (tier === 'inner') return 'w-[68px] h-[68px]';
+  if (tier === 'cosmetics') return 'w-[66px] h-[66px]';
+  return 'w-[62px] h-[62px]';
 }
 
 export interface OnboardingVisibilityInput {

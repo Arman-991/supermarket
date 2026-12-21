@@ -95,14 +95,14 @@ export function CategorySvgArt({
           {/* Fresh leafy greens */}
           <path d="M98 108C76 80 76 48 102 40C124 52 126 84 108 110Z" fill="#22C55E" />
           <path d="M104 108C128 84 148 64 150 48C130 48 110 72 98 104Z" fill="#16A34A" />
-          <path d="M94 110C72 90 54 74 52 56C72 58 92 80 98 106Z" fill="#15803D" />
+          <path d="M94 110C72 90 54 74 52 56C72 58 92 80 98 106Z" fill="#2E6F40" />
           {/* Orange */}
           <circle cx="136" cy="120" r="28" fill="#F97316" />
           <circle cx="128" cy="112" r="7" fill="#FDBA74" opacity="0.6" />
           {/* Red tomatoes */}
           <circle cx="72" cy="126" r="28" fill="#EF4444" />
           <circle cx="64" cy="118" r="7" fill="#FCA5A5" opacity="0.65" />
-          <path d="M66 98L72 104L78 98" stroke="#15803D" strokeWidth="4" strokeLinecap="round" />
+          <path d="M66 98L72 104L78 98" stroke="#2E6F40" strokeWidth="4" strokeLinecap="round" />
           {/* Cucumber */}
           <rect x="82" y="130" width="54" height="20" rx="10" transform="rotate(-14 82 130)" fill="#16A34A" />
           <rect x="88" y="135" width="38" height="5" rx="2.5" transform="rotate(-14 88 135)" fill="#86EFAC" opacity="0.55" />
@@ -178,7 +178,7 @@ export function CategorySvgArt({
           <rect x="92" y="96" width="26" height="26" rx="4" fill="#FFFFFF" opacity="0.9" />
           {/* Rice sack */}
           <path d="M44 102C44 90 54 84 64 84C74 84 82 90 82 102L84 148H42L44 102Z" fill="#E7E5E4" stroke="#A8A29E" strokeWidth="2.5" />
-          <path d="M52 118H74" stroke="#15803D" strokeWidth="4" strokeLinecap="round" />
+          <path d="M52 118H74" stroke="#2E6F40" strokeWidth="4" strokeLinecap="round" />
           {/* Lentils bowl */}
           <path d="M126 124H166C164 142 156 150 146 150C136 150 128 142 126 124Z" fill="#EA580C" />
           <ellipse cx="146" cy="124" rx="20" ry="7" fill="#FB923C" />
@@ -261,7 +261,7 @@ export function CategorySvgArt({
           <ellipse cx="61" cy="120" rx="20" ry="8" fill="#DC2626" />
           <path d="M74 102H116C114 118 106 126 95 126C84 126 76 118 74 102Z" fill="#FFFFFF" stroke="#D97706" strokeWidth="2.5" />
           <ellipse cx="95" cy="102" rx="20" ry="8" fill="#EAB308" />
-          <path d="M78 130H120C118 146 110 154 99 154C88 154 80 146 78 130Z" fill="#FFFFFF" stroke="#15803D" strokeWidth="2.5" />
+          <path d="M78 130H120C118 146 110 154 99 154C88 154 80 146 78 130Z" fill="#FFFFFF" stroke="#2E6F40" strokeWidth="2.5" />
           <ellipse cx="99" cy="130" rx="20" ry="8" fill="#16A34A" />
         </>
       )}
@@ -304,7 +304,7 @@ export function CategorySvgArt({
           <ellipse cx="100" cy="158" rx="62" ry="12" fill="#DCFCE7" />
           {/* Pump shampoo bottle */}
           <rect x="56" y="74" width="40" height="76" rx="12" fill="#16A34A" />
-          <path d="M76 54V74M68 54H88" stroke="#15803D" strokeWidth="5" strokeLinecap="round" />
+          <path d="M76 54V74M68 54H88" stroke="#2E6F40" strokeWidth="5" strokeLinecap="round" />
           <rect x="64" y="100" width="24" height="26" rx="4" fill="#DCFCE7" />
           {/* Lotion bottle */}
           <rect x="104" y="88" width="36" height="62" rx="10" fill="#FFFFFF" stroke="#86EFAC" strokeWidth="3" />
@@ -349,7 +349,7 @@ export function CategorySvgArt({
           <rect width="200" height="200" fill="#F0FDF4" />
           <ellipse cx="100" cy="156" rx="60" ry="12" fill="#DCFCE7" />
           <path d="M54 96H146L136 148H64L54 96Z" fill="#16A34A" />
-          <path d="M74 96L90 64M126 96L110 64" stroke="#15803D" strokeWidth="6" strokeLinecap="round" />
+          <path d="M74 96L90 64M126 96L110 64" stroke="#2E6F40" strokeWidth="6" strokeLinecap="round" />
           <path d="M76 112V134M100 112V134M124 112V134" stroke="#BBF7D0" strokeWidth="4" strokeLinecap="round" />
         </>
       )}

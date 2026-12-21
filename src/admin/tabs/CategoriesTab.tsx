@@ -298,7 +298,7 @@ export function CategoriesTab({
             type="button"
             onClick={() => setSeedNotice(null)}
             aria-label={t.common.close}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#15803D] hover:bg-[#DCFCE7]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#2E6F40] hover:bg-[#DCFCE7]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -603,7 +603,7 @@ export function CategoriesTab({
                     onChange={(e) =>
                       setEditing({ ...editing, highMargin: e.target.checked })
                     }
-                    className="mt-0.5 h-4 w-4 accent-[#15803D]"
+                    className="mt-0.5 h-4 w-4 accent-[#2E6F40]"
                   />
                   <span>
                     {language === 'ku'

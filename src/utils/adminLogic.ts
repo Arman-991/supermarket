@@ -17,6 +17,7 @@ export const OWNER_TABS: AdminTabId[] = [
   'orders',
   'warehouse',
   'storeControl',
+  'seasonalMask',
   'quickPrices',
   'membership',
   'sponsoredAds',

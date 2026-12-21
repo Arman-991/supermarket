@@ -3,8 +3,6 @@ import {
   AlertCircle,
   ChevronRight,
   Clock,
-  Flame,
-  MapPin,
   RefreshCw,
   Truck,
   WifiOff,
@@ -25,6 +23,8 @@ import {
   type ExpandingPillOption,
 } from '../components/ui/TactileControls';
 import { useCartContext } from '../context/CartContext';
+import { useSeasonalMask } from '../context/SeasonalMaskContext';
+import { SeasonalMaskHeader } from '../components/seasonal/SeasonalMaskOverlay';
 import { DEFAULT_HERO_BANNERS } from '../data/categories';
 import type { TranslationDictionary } from '../i18n/translations';
 import {
@@ -102,6 +102,7 @@ const HOME_COPY = {
     endsIn: 'کۆتایی دێت لە',
     shopByCategory: 'بەپێی بەش بکڕە',
     viewAll: 'هەمووی ببینە',
+    allPill: 'هەموو',
     popularIn: (zone: string) => `باوترینەکان لە ${zone}`,
     weeklyBest: 'پڕفرۆشترینەکانی هەفتە',
     promoHeadline: 'پاشەکەوتی ڕاستەقینە + گەیاندنی بێبەرامبەر سەرووی ٢٠٬٠٠٠ دینار',
@@ -109,16 +110,15 @@ const HOME_COPY = {
     searchPlaceholder: 'بگەڕێ بۆ شیر، تەماتە، نان، برنج...',
     searchResults: 'ئەنجامی گەڕان',
     clearFilter: 'گەڕانەوە بۆ سەرەتا',
-    zonePrefix: 'هەولێر',
     bannerCta: 'ئێستا بکڕە',
     masonryTitle: 'باشترین نرخەکان بۆ ئەمڕۆ',
-    masonryBadge: 'هەرزانتر لە بازاڕ',
   },
   ar: {
     flashTitle: 'عروض فلاش',
     endsIn: 'ينتهي خلال',
     shopByCategory: 'تسوّق حسب القسم',
     viewAll: 'عرض الكل',
+    allPill: 'الكل',
     popularIn: (zone: string) => `الأكثر طلباً في ${zone}`,
     weeklyBest: 'الأكثر مبيعاً هذا الأسبوع',
     promoHeadline: 'توفير حقيقي + توصيل مجاني فوق 20,000 د.ع',
@@ -126,16 +126,15 @@ const HOME_COPY = {
     searchPlaceholder: 'ابحث عن حليب، طماطم، خبز، أرز...',
     searchResults: 'نتائج البحث',
     clearFilter: 'العودة للرئيسية',
-    zonePrefix: 'أربيل',
     bannerCta: 'تسوّق الآن',
     masonryTitle: 'أفضل الأسعار اليوم في أربيل',
-    masonryBadge: 'أرخص من السوق',
   },
   en: {
     flashTitle: 'FLASH DEALS',
     endsIn: 'Ends in',
     shopByCategory: 'Shop by Category',
     viewAll: 'View All',
+    allPill: 'All',
     popularIn: (zone: string) => `Popular in ${zone}`,
     weeklyBest: 'Weekly Best Sellers',
     promoHeadline: 'Real savings + Free Delivery over 20,000 IQD',
@@ -143,10 +142,8 @@ const HOME_COPY = {
     searchPlaceholder: 'Search milk, tomatoes, bread, rice...',
     searchResults: 'Search Results',
     clearFilter: 'Back to Home',
-    zonePrefix: 'Erbil',
     bannerCta: 'Shop Now',
     masonryTitle: 'Today’s Lowest Erbil Prices',
-    masonryBadge: 'Beat Other Shops',
   },
 } as const;
 
@@ -203,7 +200,6 @@ export function Home({
   status,
   isOnline,
   getQuantity,
-  onSearchChange,
   onSelectCategory,
   onSelectSection,
   onResetFilters,
@@ -217,9 +213,22 @@ export function Home({
   adInterval = 6,
 }: HomePageProps) {
   const { dailyDealEval, remove: removeCartItem } = useCartContext();
+  const {
+    mask: seasonalMask,
+    isDarkSurface: isSeasonalDarkSurface,
+    isActiveForDepartment: isSeasonalMaskActiveFor,
+  } = useSeasonalMask();
+  const isGrocerySeasonalActive = isSeasonalMaskActiveFor('grocery');
+  const isDarkSeasonalBackdrop = isGrocerySeasonalActive && isSeasonalDarkSurface;
+
   const dir = language === 'en' ? 'ltr' : 'rtl';
   const copy = HOME_COPY[language] ?? HOME_COPY.ku;
 
+  const [isDesktopGrid, setIsDesktopGrid] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false
+  );
   const [countdown, setCountdown] = useState(() =>
     formatFlashCountdown(Date.now())
   );
@@ -231,13 +240,24 @@ export function Home({
   } | null>(null);
   const heroCarouselRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopGrid(e.matches);
+    setIsDesktopGrid(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const feedSortOptions = useMemo<Array<ExpandingPillOption<FeedSortId>>>(() => {
     const labels = FEED_SORT_LABELS[language] ?? FEED_SORT_LABELS.en;
     return [
-      { id: 'featured', label: labels.featured, dotColor: '#059669' },
-      { id: 'deals', label: labels.deals, dotColor: '#dc2626' },
+      { id: 'featured', label: labels.featured, dotColor: '#0B875B' },
+      { id: 'deals', label: labels.deals, dotColor: '#C81E3A' },
       { id: 'low_price', label: labels.low_price, dotColor: '#0284c7' },
-      { id: 'savings', label: labels.savings, dotColor: '#d97706' },
+      { id: 'savings', label: labels.savings, dotColor: '#F59E0B' },
     ];
   }, [language]);
 
@@ -254,7 +274,7 @@ export function Home({
     return filtered.length > 0 ? filtered : DEFAULT_HERO_BANNERS;
   }, [banners]);
 
-  // Auto-advance hero slideshow horizontally without ever hijacking vertical page scroll
+  // Auto-advance hero slideshow horizontally without hijacking vertical page scroll
   useEffect(() => {
     if (activeBanners.length <= 1) return;
     const timer = window.setInterval(() => {
@@ -337,16 +357,22 @@ export function Home({
         return saveB - saveA;
       });
     }
+    const effectiveInterval = isDesktopGrid && adInterval === 6 ? 8 : adInterval;
     const activeSlice = activeList.slice(0, 24);
     return chunkProductsWithSponsoredAds(
       activeSlice,
       effectiveSponsoredAds,
-      adInterval,
+      effectiveInterval,
       'grocery'
     );
-  }, [sourceProducts, effectiveSponsoredAds, adInterval, feedSort]);
+  }, [
+    sourceProducts,
+    effectiveSponsoredAds,
+    adInterval,
+    isDesktopGrid,
+    feedSort,
+  ]);
 
-  // Flash Deals shelf: items with genuine discount (referencePrice > ourPrice or marketPrice > ourPrice)
   const flashDeals = useMemo(() => {
     const discounted = sourceProducts.filter(
       (p) => p.isActive && p.inStock !== false && computeCardDiscount(p).showDiscount
@@ -360,7 +386,6 @@ export function Home({
     return sorted.slice(0, 10);
   }, [sourceProducts]);
 
-  // Popular in Zone shelf
   const popularProducts = useMemo(() => {
     const list = sourceProducts.filter(
       (p) => p.isActive && p.inStock !== false && (p.showInPopular || p.section === 'popular')
@@ -368,7 +393,6 @@ export function Home({
     return (list.length >= 4 ? list : sourceProducts.filter((p) => p.isActive)).slice(0, 10);
   }, [sourceProducts]);
 
-  // Weekly Best Sellers shelf
   const weeklyBestProducts = useMemo(() => {
     const flashSet = new Set(flashDeals.slice(0, 4).map((p) => p.id));
     const list = sourceProducts.filter(
@@ -392,31 +416,14 @@ export function Home({
     <main
       dir={dir}
       data-testid="grocery-home-page"
-      className="w-full space-y-5 pt-2.5 pb-6 sm:space-y-6 sm:pt-4"
+      className="w-full space-y-4 pt-0 pb-6 sm:space-y-5"
     >
-      {/* Active Delivery Zone Chip + Clear Filter */}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          data-testid="home-active-zone-chip"
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs"
-          >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
-            <span className="truncate">
-              {copy.zonePrefix} • {zoneName}
-            </span>
-          </div>
-
-        {isFilteredView && (
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-slate-900 px-3 text-xs font-bold text-white active:scale-95"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{copy.clearFilter}</span>
-          </button>
-        )}
-      </div>
+      {/* Layer 1: PNG Snow Awning + Left/Right Pine Garlands */}
+      {isGrocerySeasonalActive && (
+        <div className="-mx-3 sm:-mx-6 lg:-mx-8">
+          <SeasonalMaskHeader mask={seasonalMask} language={language} />
+        </div>
+      )}
 
       {/* Offline / Store Closed Status Banners */}
       {!isOnline && (
@@ -447,10 +454,9 @@ export function Home({
       {/* Loading / Error States */}
       {status === 'loading' ? (
         <div className="space-y-4">
-          <div className="aspect-[16/8] w-full animate-pulse rounded-2xl bg-slate-200" />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-52 animate-pulse rounded-2xl bg-slate-200/80" />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-56 animate-pulse rounded-[18px] bg-white/75" />
             ))}
           </div>
         </div>
@@ -463,7 +469,7 @@ export function Home({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-bold text-white hover:bg-[#16A34A]"
+            className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0B875B] px-5 text-sm font-bold text-white hover:bg-[#096E4A]"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>{t.storefront.retry}</span>
@@ -473,20 +479,42 @@ export function Home({
         /* Instant Search or Section Filter Results Grid */
         <section data-testid="home-filtered-results" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-extrabold text-slate-900">
+            <h2
+              className={`font-display text-sm font-extrabold sm:text-base ${
+                isDarkSeasonalBackdrop ? 'text-white' : 'text-[#123A2A]'
+              }`}
+            >
               {searchQuery.trim()
                 ? `${copy.searchResults}: "${searchQuery.trim()}"`
                 : selectedSection === 'deals'
                   ? copy.flashTitle
                   : t.storefront.sections[selectedSection]}
             </h2>
-            <span className="text-xs font-semibold text-slate-500 tabular-nums">
-              {visibleProducts.length} {t.storefront.itemsCount}
-            </span>
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-xs font-semibold tabular-nums ${
+                  isDarkSeasonalBackdrop ? 'text-white/80' : 'text-slate-500'
+                }`}
+              >
+                {visibleProducts.length} {t.storefront.itemsCount}
+              </span>
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-bold active:scale-95 ${
+                  isDarkSeasonalBackdrop
+                    ? 'bg-white text-[#123A2A]'
+                    : 'bg-[#123A2A] text-white'
+                }`}
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                <span>{copy.clearFilter}</span>
+              </button>
+            </div>
           </div>
 
           {visibleProducts.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
+            <div className="rounded-2xl border border-[#EAE2D2] bg-white px-6 py-12 text-center">
               <p className="font-display text-base font-bold text-slate-900">
                 {t.storefront.emptyTitle}
               </p>
@@ -494,7 +522,7 @@ export function Home({
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="mt-4 min-h-[44px] rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
+                className="mt-4 min-h-[40px] rounded-full bg-[#0B875B] px-5 text-xs font-bold text-white hover:bg-[#096E4A]"
               >
                 {copy.clearFilter}
               </button>
@@ -502,7 +530,7 @@ export function Home({
           ) : (
             <div
               data-testid="home-filtered-masonry"
-              className="columns-2 gap-3 sm:columns-3 lg:columns-4"
+              className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4"
             >
               {visibleProducts.map((product, idx) => (
                 <ProductCard
@@ -512,7 +540,7 @@ export function Home({
                   quantity={getQuantity(product.id)}
                   language={language}
                   t={t}
-                  layout="masonry"
+                  layout="supermarket"
                   masonryIndex={idx}
                   onIncrement={onIncrement}
                   onDecrement={onDecrement}
@@ -525,7 +553,7 @@ export function Home({
       ) : (
         <>
           {/* 1. HERO SLIDESHOW WITH SIDE PEEKS */}
-          <section aria-label="Featured promotions" className="-mx-3 sm:mx-0">
+          <section aria-label="Featured promotions" className="relative z-10 -mx-3 sm:mx-0">
             <div
               ref={heroCarouselRef}
               data-testid="home-hero-slideshow"
@@ -563,7 +591,7 @@ export function Home({
                       <h2 className="max-w-[78%] font-display text-sm font-extrabold leading-snug text-white drop-shadow-xs sm:text-xl">
                         {title}
                       </h2>
-                      <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#15803D] shadow-xs">
+                      <span className="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-[#0B875B] shadow-xs">
                         <span>{copy.bannerCta}</span>
                         <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
                       </span>
@@ -573,7 +601,6 @@ export function Home({
               })}
             </div>
 
-            {/* Bottom Center Pagination Dots */}
             {activeBanners.length > 1 && (
               <div className="mt-2.5 flex items-center justify-center gap-1.5">
                 {activeBanners.map((banner, idx) => (
@@ -584,7 +611,7 @@ export function Home({
                     onClick={() => scrollToSlide(idx)}
                     className={`h-1.5 rounded-full transition-all ${
                       activeSlideIdx === idx
-                        ? 'w-5 bg-[#15803D]'
+                        ? 'w-5 bg-[#0B875B]'
                         : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                     }`}
                   />
@@ -593,35 +620,13 @@ export function Home({
             )}
           </section>
 
-          {/* 1.5 GROWTH CAMPAIGNS (FOUNDING 500 + SALARY-WEEK BULK BONUS) */}
-          <ClubCampaignBanners
-            language={language}
-            profile={profile}
-            clubConfig={clubConfig}
-            cartSubtotalIqd={cartSubtotalIqd}
-            onStartOnboarding={onStartOnboarding}
-            onOpenCart={onOpenCart}
-          />
-
-          {/* 1.6 TODAY'S 250 IQD BASKET DEALS (CART-THRESHOLD HOOK) */}
-          <Daily250DealsStrip
-            language={language}
-            products={sourceProducts}
-            dailyDealEval={dailyDealEval}
-            getQuantity={getQuantity}
-            onAddDeal={onIncrement}
-            onRemoveDeal={removeCartItem}
-            onOpenDetail={onOpenDetail}
-          />
-
-          {/* 2. VIBRANT RED-ORANGE SCALLOPED "FLASH DEALS" SHELF */}
+          {/* 2. FLASH DEALS SHELF */}
           {flashDeals.length > 0 && (
             <section
               data-testid="flash-deals-shelf"
               aria-labelledby="flash-deals-heading"
               className="-mx-3 sm:mx-0"
             >
-              {/* Scalloped Wave Top Edge */}
               <div className="overflow-hidden leading-none text-[#EF4438] sm:rounded-t-2xl">
                 <svg
                   viewBox="0 0 1200 28"
@@ -636,8 +641,19 @@ export function Home({
               <div className="bg-[#EF4438] pt-2 pb-4 sm:rounded-b-2xl sm:px-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-0">
                   <div className="flex items-center gap-2 text-white">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20">
-                      <Flame className="h-4 w-4 fill-amber-300 text-amber-200" aria-hidden="true" />
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                      >
+                        <path d="M12.6 2.8c.4 3.4-1.6 5.2-2.9 6.6-1.4 1.5-2.2 3-2.2 5a4.5 4.5 0 0 0 9 0c0-2.6-1.4-4.7-2.6-6.2-.2 1.6-1.1 2.7-2.1 3.1.9-2.8 1.5-5.6.8-8.5Z" />
+                      </svg>
                     </span>
                     <h2
                       id="flash-deals-heading"
@@ -669,12 +685,11 @@ export function Home({
                   </div>
                 </div>
 
-                {/* Horizontal 3.5-item row of white square ProductCards */}
                 <div className="flex items-stretch snap-x snap-mandatory gap-2.5 overflow-x-auto no-scrollbar px-3 sm:px-0">
                   {flashDeals.map((product) => (
                     <div
                       key={product.id}
-                      className="w-[36%] min-w-[132px] flex-shrink-0 snap-start sm:w-[172px]"
+                      className="w-[42%] min-w-[144px] flex-shrink-0 snap-start sm:w-[176px]"
                     >
                       <ProductCard
                         product={product}
@@ -682,6 +697,7 @@ export function Home({
                         quantity={getQuantity(product.id)}
                         language={language}
                         t={t}
+                        layout="supermarket"
                         onIncrement={onIncrement}
                         onDecrement={onDecrement}
                         onOpenDetail={onOpenDetail}
@@ -693,15 +709,15 @@ export function Home({
             </section>
           )}
 
-          {/* 3. "SHOP BY CATEGORY" 3.5-ITEM HORIZONTAL LTR/RTL SLIDER (ALL 19 CATEGORIES — FRAMELESS ON WHITE) */}
+          {/* 3. SHOP BY CATEGORY SLIDER */}
           <section
             aria-labelledby="shop-by-category-heading"
-            className="-mx-3 space-y-2.5 bg-white py-3.5 sm:mx-0 sm:rounded-2xl sm:px-4"
+            className="-mx-3 space-y-1.5 bg-white py-2.5 sm:mx-0 sm:rounded-2xl sm:px-4 sm:py-3"
           >
             <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
               <h2
                 id="shop-by-category-heading"
-                className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
+                className="font-display text-[13px] font-extrabold text-slate-900 sm:text-sm"
               >
                 {copy.shopByCategory}
               </h2>
@@ -709,10 +725,10 @@ export function Home({
                 type="button"
                 data-testid="home-view-all-categories-btn"
                 onClick={onOpenCategoriesGrid}
-                className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold text-[#15803D] hover:text-[#16A34A]"
+                className="inline-flex min-h-[32px] items-center gap-0.5 text-[11px] font-bold text-[#0B875B] hover:text-[#096E4A]"
               >
                 <span>{copy.viewAll}</span>
-                <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
               </button>
             </div>
 
@@ -723,51 +739,32 @@ export function Home({
             />
           </section>
 
-          {/* 3.5 STAGGERED 2-COLUMN BIG-PHOTO MASONRY DISCOVERY FEED WITH INTERLEAVED SPONSORED BRAND SHOWCASES */}
+          {/* 4. PRIMARY 2-COLUMN SLEEK SUPERMARKET PRODUCT GRID + INTERLEAVED BROCHURE SPONSORED ADS */}
           {sourceProducts.length > 0 && (
             <section
               data-testid="home-masonry-feed"
               aria-labelledby="home-masonry-heading"
-              className="space-y-4"
+              className="relative space-y-3.5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <HighlightBadgeSvg className="h-4 w-4 text-[#059669]" />
-                  <h2
-                    id="home-masonry-heading"
-                    className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
-                  >
-                    {copy.masonryTitle}
-                  </h2>
-                </div>
-                <ExpandingPillSelector
-                  data-testid="home-feed-sort-selector"
-                  options={feedSortOptions}
-                  value={feedSort}
-                  onChange={setFeedSort}
-                  ariaLabel="Sort and filter products"
-                />
-              </div>
-
               {activeBrandShowcase && (
                 <div
                   data-testid="brand-showcase-filter-panel"
-                  className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 shadow-xs space-y-3"
+                  className="relative z-10 space-y-3 rounded-2xl border border-[#EAE2D2] bg-white/95 p-3.5 shadow-md"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
                       {activeBrandShowcase.ad.logoUrl ? (
                         <img
                           src={activeBrandShowcase.ad.logoUrl}
                           alt={activeBrandShowcase.ad.brandName}
-                          className="h-8 w-8 rounded-lg object-cover border border-emerald-200 bg-white"
+                          className="h-8 w-8 rounded-lg border border-emerald-200 bg-white object-cover"
                         />
                       ) : null}
                       <div className="min-w-0">
-                        <p className="text-xs font-black text-emerald-950 truncate">
+                        <p className="truncate text-xs font-black text-emerald-950">
                           {activeBrandShowcase.ad.brandName}
                         </p>
-                        <p className="text-[11px] font-semibold text-emerald-700 truncate">
+                        <p className="truncate text-[11px] font-semibold text-[#0B875B]">
                           {language === 'ku'
                             ? activeBrandShowcase.ad.headlineKu || activeBrandShowcase.ad.headlineEn
                             : language === 'ar'
@@ -779,13 +776,13 @@ export function Home({
                     <button
                       type="button"
                       onClick={() => setActiveBrandShowcase(null)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-slate-600 shadow-xs hover:bg-slate-100"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-stone-100 text-stone-700 hover:bg-stone-200"
                       aria-label={copy.clearFilter}
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                     {activeBrandShowcase.products.map((product, idx) => (
                       <ProductCard
                         key={`brand-showcase-${product.id}`}
@@ -794,7 +791,7 @@ export function Home({
                         quantity={getQuantity(product.id)}
                         language={language}
                         t={t}
-                        layout="masonry"
+                        layout="supermarket"
                         masonryIndex={idx}
                         onIncrement={onIncrement}
                         onDecrement={onDecrement}
@@ -813,7 +810,10 @@ export function Home({
                   const baseIdx = chunkIdx * Math.max(4, adInterval);
                   return (
                     <div key={`masonry-chunk-${chunkIdx}`} className="space-y-4">
-                      <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                      <div
+                        data-testid={chunkIdx === 0 ? 'supermarket-primary-grid' : undefined}
+                        className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4"
+                      >
                         {chunk.products.map((product, idx) => (
                           <ProductCard
                             key={`masonry-${product.id}`}
@@ -822,7 +822,7 @@ export function Home({
                             quantity={getQuantity(product.id)}
                             language={language}
                             t={t}
-                            layout="masonry"
+                            layout="supermarket"
                             masonryIndex={baseIdx + idx}
                             onIncrement={onIncrement}
                             onDecrement={onDecrement}
@@ -836,6 +836,7 @@ export function Home({
                           ad={chunk.adAfter}
                           allProducts={sourceProducts}
                           language={language}
+                          departmentId="grocery"
                           getQuantity={getQuantity}
                           onIncrement={onIncrement}
                           onOpenDetail={onOpenDetail}
@@ -856,8 +857,55 @@ export function Home({
                   );
                 })}
               </div>
+
+              {/* Quick Sort Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-2">
+                  <HighlightBadgeSvg
+                    className={`h-4 w-4 ${
+                      isDarkSeasonalBackdrop ? 'text-amber-300' : 'text-[#0B875B]'
+                    }`}
+                  />
+                  <h2
+                    id="home-masonry-heading"
+                    className={`font-display text-sm font-extrabold sm:text-base ${
+                      isDarkSeasonalBackdrop ? 'text-white' : 'text-[#123A2A]'
+                    }`}
+                  >
+                    {copy.masonryTitle}
+                  </h2>
+                </div>
+                <ExpandingPillSelector
+                  data-testid="home-feed-sort-selector"
+                  options={feedSortOptions}
+                  value={feedSort}
+                  onChange={setFeedSort}
+                  ariaLabel="Sort and filter products"
+                />
+              </div>
             </section>
           )}
+
+          {/* 4.5 GROWTH CAMPAIGNS */}
+          <ClubCampaignBanners
+            language={language}
+            profile={profile}
+            clubConfig={clubConfig}
+            cartSubtotalIqd={cartSubtotalIqd}
+            onStartOnboarding={onStartOnboarding}
+            onOpenCart={onOpenCart}
+          />
+
+          {/* 4.6 TODAY'S 250 IQD BASKET DEALS */}
+          <Daily250DealsStrip
+            language={language}
+            products={sourceProducts}
+            dailyDealEval={dailyDealEval}
+            getQuantity={getQuantity}
+            onAddDeal={onIncrement}
+            onRemoveDeal={removeCartItem}
+            onOpenDetail={onOpenDetail}
+          />
 
           {/* 4. CURATED SHELF: POPULAR IN [ZONE] */}
           {popularProducts.length > 0 && (
@@ -868,10 +916,16 @@ export function Home({
             >
               <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
                 <div className="flex items-center gap-2">
-                  <HighlightBadgeSvg className="h-4 w-4 text-[#15803D]" />
+                  <HighlightBadgeSvg
+                    className={`h-4 w-4 ${
+                      isDarkSeasonalBackdrop ? 'text-amber-300' : 'text-[#0B875B]'
+                    }`}
+                  />
                   <h2
                     id="home-popular-heading"
-                    className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
+                    className={`font-display text-base font-extrabold sm:text-lg ${
+                      isDarkSeasonalBackdrop ? 'text-white' : 'text-[#123A2A]'
+                    }`}
                   >
                     {copy.popularIn(zoneName)}
                   </h2>
@@ -879,7 +933,11 @@ export function Home({
                 <button
                   type="button"
                   onClick={() => onSelectSection('popular')}
-                  className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold text-[#15803D] hover:text-[#16A34A]"
+                  className={`inline-flex min-h-[44px] items-center gap-0.5 text-xs font-bold ${
+                    isDarkSeasonalBackdrop
+                      ? 'text-emerald-200 hover:text-white'
+                      : 'text-[#0B875B] hover:text-[#096E4A]'
+                  }`}
                 >
                   <span>{copy.viewAll}</span>
                   <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
@@ -890,7 +948,7 @@ export function Home({
                 {popularProducts.map((product) => (
                   <div
                     key={product.id}
-                    className="w-[36%] min-w-[132px] flex-shrink-0 snap-start sm:w-[172px]"
+                    className="w-[42%] min-w-[144px] flex-shrink-0 snap-start sm:w-[176px]"
                   >
                     <ProductCard
                       product={product}
@@ -898,6 +956,7 @@ export function Home({
                       quantity={getQuantity(product.id)}
                       language={language}
                       t={t}
+                      layout="supermarket"
                       onIncrement={onIncrement}
                       onDecrement={onDecrement}
                       onOpenDetail={onOpenDetail}
@@ -908,7 +967,7 @@ export function Home({
             </section>
           )}
 
-          {/* 5. RED FREE-DELIVERY PROMO BAR */}
+          {/* 5. FREE-DELIVERY PROMO BAR */}
           <section
             data-testid="free-delivery-promo-bar"
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#EF4438] to-[#DC2626] px-4 py-3.5 text-white shadow-sm"
@@ -924,7 +983,7 @@ export function Home({
             <button
               type="button"
               onClick={() => onSelectSection('deals')}
-              className="min-h-[36px] shrink-0 rounded-xl bg-white px-3.5 text-xs font-extrabold text-[#DC2626] shadow-xs transition-transform hover:bg-red-50 active:scale-95"
+              className="min-h-[36px] shrink-0 rounded-full bg-white px-3.5 text-xs font-extrabold text-[#DC2626] shadow-xs transition-transform hover:bg-red-50 active:scale-95"
             >
               {copy.promoCta}
             </button>
@@ -940,7 +999,9 @@ export function Home({
               <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
                 <h2
                   id="home-weekly-best-heading"
-                  className="font-display text-base font-extrabold text-slate-900 sm:text-lg"
+                  className={`font-display text-base font-extrabold sm:text-lg ${
+                    isDarkSeasonalBackdrop ? 'text-white' : 'text-[#123A2A]'
+                  }`}
                 >
                   {copy.weeklyBest}
                 </h2>
@@ -950,7 +1011,7 @@ export function Home({
                 {weeklyBestProducts.map((product) => (
                   <div
                     key={product.id}
-                    className="w-[36%] min-w-[132px] flex-shrink-0 snap-start sm:w-[172px]"
+                    className="w-[42%] min-w-[144px] flex-shrink-0 snap-start sm:w-[176px]"
                   >
                     <ProductCard
                       product={product}
@@ -958,6 +1019,7 @@ export function Home({
                       quantity={getQuantity(product.id)}
                       language={language}
                       t={t}
+                      layout="supermarket"
                       onIncrement={onIncrement}
                       onDecrement={onDecrement}
                       onOpenDetail={onOpenDetail}
@@ -968,7 +1030,7 @@ export function Home({
             </section>
           )}
 
-          {/* 7. SUPPERMART CLUB CARD, CASH BANK FIFO WALLET & LOYALTY STREAK */}
+          {/* 7. SUPPERMART CLUB CARD, CASH BANK WALLET & LOYALTY STREAK */}
           <div className="space-y-3 pt-1">
             <SupperMartClubCard
               language={language}

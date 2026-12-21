@@ -594,7 +594,7 @@ export function SponsoredAdsTab({
           onClick={() => setSubTab('ranking')}
           className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold transition ${
             subTab === 'ranking'
-              ? 'bg-[#15803D] text-white shadow-xs'
+              ? 'bg-[#2E6F40] text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
@@ -607,7 +607,7 @@ export function SponsoredAdsTab({
           onClick={() => setSubTab('ads')}
           className={`flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold transition ${
             subTab === 'ads'
-              ? 'bg-[#15803D] text-white shadow-xs'
+              ? 'bg-[#2E6F40] text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
@@ -698,7 +698,7 @@ export function SponsoredAdsTab({
                   data-testid="save-all-ranks-btn"
                   disabled={savingBatch}
                   onClick={() => void handleSaveBatchRanks()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#166534] disabled:opacity-60"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#166534] disabled:opacity-60"
                 >
                   {savingBatch ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -898,7 +898,7 @@ export function SponsoredAdsTab({
                     onClick={() => void handleSaveAdInterval(interval)}
                     className={`min-h-[34px] rounded-lg px-3 text-xs font-black transition ${
                       adIntervalDraft === interval
-                        ? 'bg-[#15803D] text-white shadow-xs'
+                        ? 'bg-[#2E6F40] text-white shadow-xs'
                         : 'text-slate-600 hover:bg-white'
                     }`}
                   >
@@ -934,7 +934,7 @@ export function SponsoredAdsTab({
               <button
                 type="button"
                 onClick={openCreateAd}
-                className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white"
+                className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white"
               >
                 <Plus className="h-4 w-4" />
                 <span>Create First Sponsored Ad</span>
@@ -1381,7 +1381,7 @@ export function SponsoredAdsTab({
                     type="button"
                     disabled={savingAd}
                     onClick={() => void handleSaveAd()}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-5 text-xs font-black text-white hover:bg-[#166534] disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-5 text-xs font-black text-white hover:bg-[#166534] disabled:opacity-60"
                   >
                     {savingAd ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

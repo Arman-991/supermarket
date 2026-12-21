@@ -101,6 +101,7 @@ export type AdminTabId =
   | 'orders'
   | 'warehouse'
   | 'storeControl'
+  | 'seasonalMask'
   | 'quickPrices'
   | 'membership'
   | 'sponsoredAds'

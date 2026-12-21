@@ -65,7 +65,7 @@ export function Footer({ t, language, settings }: FooterProps) {
               type="button"
               data-testid="footer-partner-portal-link"
               onClick={() => navigateAppRoute('/investor')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gray-200 bg-[#F8FAFC] px-3.5 text-xs font-bold text-[#15803D] transition hover:border-[#15803D]/40 hover:bg-[#F0FDF4]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gray-200 bg-[#F8FAFC] px-3.5 text-xs font-bold text-[#2E6F40] transition hover:border-[#2E6F40]/40 hover:bg-[#F0FDF4]"
             >
               <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{partnerPortalLabel}</span>

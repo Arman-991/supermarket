@@ -1,21 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-display: "Vazirmatn", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  --font-sans: "Vazirmatn", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
 }
 
 :root {
-  --brand-primary: #15803D;
+  /* Part 1 Locked Suppermart Design Tokens */
+  --sm-canvas: #FFFFFF;
+  --sm-paper: #FBF9F4;
+  --sm-ink: #1C1C1C;
+  --sm-leaf: #2E6F40;
+  --sm-leaf-deep: #245A33;
+  --sm-pomegranate: #B3203F;
+  --sm-wheat: #E9C46A;
+
+  /* Compatibility aliases for existing department components */
+  --brand-primary: #2E6F40;
   --brand-primary-fg: #FFFFFF;
-  --sm-surface: #eef5f1;
-  --sm-surface-soft: #f6faf8;
-  --sm-ink: #162c24;
-  --sm-emerald: #059669;
-  --sm-emerald-deep: #047857;
-  --sm-emerald-soft: #d1fae5;
-  --sm-price-red: #dc2626;
-  --sm-danger: #e11d48;
+  --sm-surface: #F3EFE6;
+  --sm-surface-soft: #FBF9F4;
+  --sm-emerald: #2E6F40;
+  --sm-emerald-deep: #245A33;
+  --sm-emerald-soft: #E5F1E8;
+  --sm-price-red: #B3203F;
+  --sm-danger: #B3203F;
+
+  /* Luxury Editorial Seasonal Layer Tokens */
+  --seasonal-everyday-bg: #F7FAF8;
+  --seasonal-emerald-bg: linear-gradient(180deg, #093526 0%, #06251B 100%);
+  --seasonal-emerald-gold: #C8A252;
+  --seasonal-burgundy-bg: linear-gradient(180deg, #6E141C 0%, #4A0C12 100%);
+  --seasonal-burgundy-gold: #D4AF63;
+  --seasonal-spring-bg: linear-gradient(180deg, #DCE8CE 0%, #F9F5EA 100%);
+  --seasonal-spring-gold: #9E8342;
+  --seasonal-ramadan-bg: linear-gradient(180deg, #082B24 0%, #0D3D33 100%);
+  --seasonal-ramadan-gold: #D6B265;
+  --seasonal-card-ivory: #FFFDF9;
 }
 
 html {
@@ -27,7 +48,7 @@ html {
 body {
   overflow-x: clip;
   min-height: 100dvh;
-  background-color: var(--sm-surface-soft);
+  background-color: var(--sm-paper);
   color: var(--sm-ink);
 }
 
@@ -399,6 +420,102 @@ h1, h2, h3, .font-display {
   will-change: transform;
 }
 
+@keyframes kineticBasketSpring {
+  0% {
+    transform: scale(1, 1);
+  }
+  32% {
+    transform: scale(1.08, 0.94);
+  }
+  68% {
+    transform: scale(0.97, 1.03);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+.animate-kinetic-basket-spring {
+  animation: kineticBasketSpring 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+@keyframes wheatPlusOneFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.72);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 0) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.92);
+  }
+}
+
+.animate-wheat-plus-one {
+  animation: wheatPlusOneFloat 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes addBtnSpringPop {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(0.86);
+  }
+  66% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-add-btn-spring {
+  animation: addBtnSpringPop 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+@keyframes basketTickBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0) scale(0.45);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(-50%, -2px, 0) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -10px, 0) scale(1.36);
+  }
+}
+
+.animate-basket-tick-burst {
+  animation: basketTickBurst 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes addTapRingPulse {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+.animate-add-ring-pulse {
+  animation: addTapRingPulse 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @keyframes navIconPop {
   0% {
     transform: scale(0.85) translateY(0px);
@@ -473,7 +590,156 @@ h1, h2, h3, .font-display {
   transition: transform 1.2s linear;
 }
 
+/* Inked forest-green APPROVED rubber stamp press animation (240ms settle) */
+@keyframes receiptStampPress {
+  0% {
+    opacity: 0;
+    transform: rotate(-18deg) scale(1.75);
+  }
+  65% {
+    opacity: 0.96;
+    transform: rotate(-11deg) scale(0.94);
+  }
+  100% {
+    opacity: 0.94;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+
+.animate-receipt-stamp {
+  animation: receiptStampPress 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* GPU-only 60fps Seasonal Brochure Animations (transform + opacity only) */
+@keyframes seasonalDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(2px, 6px, 0) rotate(6deg);
+    opacity: 0.72;
+  }
+}
+
+@keyframes seasonalDriftAlt {
+  0%, 100% {
+    transform: translate3d(0, 3px, 0) rotate(-4deg);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-2px, -5px, 0) rotate(5deg);
+    opacity: 0.4;
+  }
+}
+
+@keyframes seasonalSway {
+  0%, 100% {
+    transform: rotate(-3.2deg);
+  }
+  50% {
+    transform: rotate(3.2deg);
+  }
+}
+
+@keyframes basketRubberSquash {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  28% {
+    transform: scale3d(1.22, 0.82, 1);
+  }
+  56% {
+    transform: scale3d(0.92, 1.14, 1);
+  }
+  78% {
+    transform: scale3d(1.06, 0.96, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.animate-seasonal-drift {
+  animation: seasonalDrift 6.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-seasonal-drift-alt {
+  animation: seasonalDriftAlt 7.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-seasonal-sway {
+  animation: seasonalSway 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-kinetic-basket-spring {
+  animation: basketRubberSquash 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+@keyframes seasonalParticleFall {
+  0% {
+    transform: translate3d(0, -8vh, 0);
+  }
+  50% {
+    transform: translate3d(14px, 50vh, 0);
+  }
+  100% {
+    transform: translate3d(-10px, 108vh, 0);
+  }
+}
+
+@keyframes seasonalPetalDrift {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(22px, 50vh, 0) rotate(140deg);
+  }
+  100% {
+    transform: translate3d(-16px, 108vh, 0) rotate(280deg);
+  }
+}
+
+@keyframes seasonalBokehFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.94);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate3d(6px, -12px, 0) scale(1.1);
+    opacity: 0.5;
+  }
+}
+
+.seasonal-particle-snow {
+  animation-name: seasonalParticleFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.seasonal-particle-petal {
+  animation-name: seasonalPetalDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.seasonal-particle-bokeh {
+  animation-name: seasonalBokehFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .seasonal-particles-root {
+    display: none !important;
+  }
+
   *,
   *::before,
   *::after {
@@ -483,3 +749,4 @@ h1, h2, h3, .font-display {
     scroll-behavior: auto !important;
   }
 }
+

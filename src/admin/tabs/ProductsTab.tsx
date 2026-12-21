@@ -979,7 +979,7 @@ export function ProductsTab({
                               </span>
                             )}
                             {p.ownerType === 'investor_lot' && (
-                              <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                              <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#2E6F40]">
                                 Investor{p.shelfSlot ? ` · ${p.shelfSlot}` : ''}
                               </span>
                             )}
@@ -1002,7 +1002,7 @@ export function ProductsTab({
                           <p className="truncate text-xs text-[#6B756D]">
                             {p.nameEn} · <span className="font-mono">{p.id}</span>
                             {typeof p.qtyOnShelf === 'number' && p.ownerType && p.ownerType !== 'suppermart' && (
-                              <span className="ms-1.5 font-semibold text-[#15803D] tabular-nums">
+                              <span className="ms-1.5 font-semibold text-[#2E6F40] tabular-nums">
                                 · Shelf: {p.qtyOnShelf}
                                 {typeof p.qtyInitial === 'number' && p.qtyInitial > 0
                                   ? `/${p.qtyInitial}`
@@ -1983,7 +1983,7 @@ export function ProductsTab({
               <div className="space-y-3 rounded-xl border border-[#CBE7D5] bg-[#F8FAFC] p-4 sm:col-span-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-bold text-[#15803D]">
+                    <p className="text-xs font-bold text-[#2E6F40]">
                       {language === 'ku'
                         ? 'خاوەندارێتی کاڵا و ڕەفە (FBA / وەبەرهێنەر)'
                         : language === 'ar'
@@ -2013,7 +2013,7 @@ export function ProductsTab({
                             : {}),
                         });
                       }}
-                      className="h-4 w-4 accent-[#15803D]"
+                      className="h-4 w-4 accent-[#2E6F40]"
                     />
                     <span>
                       {language === 'ku'
@@ -2524,7 +2524,7 @@ export function ProductsTab({
                           bnplEligible: e.target.checked,
                         })
                       }
-                      className="mt-0.5 h-4 w-4 accent-[#15803D]"
+                      className="mt-0.5 h-4 w-4 accent-[#2E6F40]"
                     />
                     <span>
                       {language === 'ku'

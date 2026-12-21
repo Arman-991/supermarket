@@ -341,7 +341,7 @@ export function CeoCommandCenterTab({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-[#0F172A] shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60"
         >
           <RefreshCw
-            className={`h-4 w-4 text-[#15803D] ${loading ? 'animate-spin' : ''}`}
+            className={`h-4 w-4 text-[#2E6F40] ${loading ? 'animate-spin' : ''}`}
             aria-hidden="true"
           />
           <span>{copy.refresh}</span>
@@ -374,7 +374,7 @@ export function CeoCommandCenterTab({
                 ? 'bg-rose-600 text-white'
                 : hasPending
                   ? 'bg-[#F59E0B] text-slate-950'
-                  : 'bg-emerald-100 text-[#15803D]';
+                  : 'bg-emerald-100 text-[#2E6F40]';
 
             return (
               <button
@@ -386,7 +386,7 @@ export function CeoCommandCenterTab({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-[#0F172A] shadow-2xs">
-                    <Icon className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <Icon className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                   </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${badgeClass}`}
@@ -422,7 +422,7 @@ export function CeoCommandCenterTab({
           <p className="mt-1.5 text-2xl font-black tracking-tight text-[#0F172A] tabular-nums">
             {formatIqd(gmvMetrics.todayGrossGmvIqd, language)}
           </p>
-          <p className="mt-1 text-xs font-semibold text-[#15803D] tabular-nums">
+          <p className="mt-1 text-xs font-semibold text-[#2E6F40] tabular-nums">
             {gmvMetrics.todayOrders} {copy.ordersCount} ·{' '}
             {gmvMetrics.vsYesterdayPct >= 0 ? '+' : ''}
             {gmvMetrics.vsYesterdayPct}% {copy.vsYesterday}
@@ -433,7 +433,7 @@ export function CeoCommandCenterTab({
           <p className="text-xs font-semibold text-[#475569]">
             {copy.todayDeliveredGmv}
           </p>
-          <p className="mt-1.5 text-2xl font-black tracking-tight text-[#15803D] tabular-nums">
+          <p className="mt-1.5 text-2xl font-black tracking-tight text-[#2E6F40] tabular-nums">
             {formatIqd(gmvMetrics.todayDeliveredGmvIqd, language)}
           </p>
           <p className="mt-1 text-xs font-semibold text-[#475569] tabular-nums">
@@ -476,7 +476,7 @@ export function CeoCommandCenterTab({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+              <TrendingUp className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
               <h3 className="text-sm font-extrabold text-[#0F172A]">
                 {copy.chartTitle}
               </h3>
@@ -487,7 +487,7 @@ export function CeoCommandCenterTab({
                 {copy.grossLegend}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#15803D]" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#2E6F40]" aria-hidden="true" />
                 {copy.paidLegend}
               </span>
             </div>
@@ -541,7 +541,7 @@ export function CeoCommandCenterTab({
                       width={16}
                       height={paidH}
                       rx={4}
-                      fill={idx === gmvMetrics.series.length - 1 ? '#15803D' : '#16A34A'}
+                      fill={idx === gmvMetrics.series.length - 1 ? '#2E6F40' : '#16A34A'}
                     />
                     <text
                       x={centerX}
@@ -575,7 +575,7 @@ export function CeoCommandCenterTab({
             <h3 className="text-sm font-extrabold text-[#0F172A]">
               {copy.funnelTitle}
             </h3>
-            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-[#15803D] tabular-nums">
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-[#2E6F40] tabular-nums">
               {funnel.overallConversionPct}%
             </span>
           </div>
@@ -601,7 +601,7 @@ export function CeoCommandCenterTab({
                   <div
                     className={`h-full rounded-full transition-all ${
                       stage.key === 'delivered'
-                        ? 'bg-[#15803D]'
+                        ? 'bg-[#2E6F40]'
                         : stage.key === 'ordered'
                           ? 'bg-[#16A34A]'
                           : 'bg-emerald-500/80'
@@ -656,7 +656,7 @@ export function CeoCommandCenterTab({
             <button
               type="button"
               onClick={() => onNavigateTab('customers')}
-              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#15803D] hover:bg-emerald-50"
+              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#2E6F40] hover:bg-emerald-50"
             >
               {copy.openTab}
             </button>
@@ -694,7 +694,7 @@ export function CeoCommandCenterTab({
             </div>
           </div>
 
-          <div className="mt-3 flex items-center justify-between rounded-xl bg-emerald-50/80 px-3.5 py-2.5 text-xs font-bold text-[#15803D]">
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-emerald-50/80 px-3.5 py-2.5 text-xs font-bold text-[#2E6F40]">
             <span>{copy.foundingRemaining}</span>
             <span className="tabular-nums">
               {membershipMix.founding500Remaining} {copy.ofTotal} {membershipMix.founding500Total}
@@ -706,7 +706,7 @@ export function CeoCommandCenterTab({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CreditCard className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+              <CreditCard className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
               <h3 className="text-sm font-extrabold text-[#0F172A]">
                 {copy.flexTitle}
               </h3>
@@ -714,7 +714,7 @@ export function CeoCommandCenterTab({
             <button
               type="button"
               onClick={() => onNavigateTab('flex')}
-              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#15803D] hover:bg-emerald-50"
+              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#2E6F40] hover:bg-emerald-50"
             >
               {copy.openTab}
             </button>
@@ -744,10 +744,10 @@ export function CeoCommandCenterTab({
             </div>
 
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-              <p className="text-xs font-semibold text-[#15803D]">
+              <p className="text-xs font-semibold text-[#2E6F40]">
                 {copy.flexOnTimeRate}
               </p>
-              <p className="mt-1 text-2xl font-black text-[#15803D] tabular-nums">
+              <p className="mt-1 text-2xl font-black text-[#2E6F40] tabular-nums">
                 {flexKpis.onTimeRepaymentRatePct}%
               </p>
             </div>
@@ -758,7 +758,7 @@ export function CeoCommandCenterTab({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Briefcase className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+              <Briefcase className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
               <h3 className="text-sm font-extrabold text-[#0F172A]">
                 {copy.vaultTitle}
               </h3>
@@ -766,7 +766,7 @@ export function CeoCommandCenterTab({
             <button
               type="button"
               onClick={() => onNavigateTab('investors')}
-              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#15803D] hover:bg-emerald-50"
+              className="min-h-[36px] rounded-lg px-2.5 text-xs font-bold text-[#2E6F40] hover:bg-emerald-50"
             >
               {copy.openTab}
             </button>
@@ -795,7 +795,7 @@ export function CeoCommandCenterTab({
           <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-[#0F172A]">
             <span>
               {copy.suppermartSkus}:{' '}
-              <span className="text-[#15803D] tabular-nums">
+              <span className="text-[#2E6F40] tabular-nums">
                 {vaultSummary.suppermartSkuCount}
               </span>
             </span>
@@ -812,7 +812,7 @@ export function CeoCommandCenterTab({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+              <MapPin className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
               <h3 className="text-sm font-extrabold text-[#0F172A]">
                 {copy.zoneTitle}
               </h3>
@@ -820,7 +820,7 @@ export function CeoCommandCenterTab({
             <button
               type="button"
               onClick={() => onNavigateTab('growth')}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-[#15803D] hover:bg-emerald-50"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-[#2E6F40] hover:bg-emerald-50"
             >
               <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.openTab}</span>
@@ -847,7 +847,7 @@ export function CeoCommandCenterTab({
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-[#15803D]"
+                      className="h-full rounded-full bg-[#2E6F40]"
                       style={{ width: `${Math.max(zone.orderCount > 0 ? 5 : 0, zone.sharePct)}%` }}
                     />
                   </div>
@@ -878,7 +878,7 @@ export function CeoCommandCenterTab({
                       </span>
                     </div>
                     <div className="shrink-0 text-end font-bold tabular-nums">
-                      <span className="text-[#15803D]">
+                      <span className="text-[#2E6F40]">
                         {formatIqd(row.deliveredRevenueIqd, language)}
                       </span>
                       <span className="ms-2 text-[11px] text-[#475569]">

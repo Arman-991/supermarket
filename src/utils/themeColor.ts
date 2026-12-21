@@ -1,9 +1,9 @@
 import type { DepartmentId } from '../types/grocery';
 
-export const DEFAULT_THEME_COLOR = '#059669';
+export const DEFAULT_THEME_COLOR = '#2E6F40';
 
 export const DEPARTMENT_THEME_COLORS: Readonly<Record<DepartmentId, string>> = {
-  grocery: '#059669',
+  grocery: '#2E6F40',
   pharmacy: '#0D9488',
   'flowers-gifts': '#BE123C',
   'food-restaurants': '#EA580C',
@@ -13,12 +13,12 @@ export const DEPARTMENT_THEME_COLORS: Readonly<Record<DepartmentId, string>> = {
   electronics: '#0F172A',
   'sweets-nuts': '#B45309',
   'baby-toys': '#0284C7',
-  'pet-shop': '#15803D',
+  'pet-shop': '#2E6F40',
   'mobile-cards': '#1D4ED8',
 };
 
 export const DEPARTMENT_HEADER_GRADIENTS: Readonly<Record<DepartmentId, string>> = {
-  grocery: 'bg-gradient-to-b from-[#059669] to-[#047857]',
+  grocery: 'bg-gradient-to-b from-[#2E6F40] to-[#245A33]',
   pharmacy: 'bg-gradient-to-b from-[#0D9488] to-[#0F766E]',
   'flowers-gifts': 'bg-gradient-to-b from-[#BE123C] to-[#9F1239]',
   'food-restaurants': 'bg-gradient-to-b from-[#EA580C] to-[#C2410C]',
@@ -28,7 +28,7 @@ export const DEPARTMENT_HEADER_GRADIENTS: Readonly<Record<DepartmentId, string>>
   electronics: 'bg-gradient-to-b from-[#0F172A] to-[#020617]',
   'sweets-nuts': 'bg-gradient-to-b from-[#B45309] to-[#92400E]',
   'baby-toys': 'bg-gradient-to-b from-[#0284C7] to-[#0369A1]',
-  'pet-shop': 'bg-gradient-to-b from-[#15803D] to-[#166534]',
+  'pet-shop': 'bg-gradient-to-b from-[#2E6F40] to-[#245A33]',
   'mobile-cards': 'bg-gradient-to-b from-[#1D4ED8] to-[#1E40AF]',
 };
 

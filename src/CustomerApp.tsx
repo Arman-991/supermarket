@@ -9,21 +9,26 @@ import {
 import { CheckCircle2, X } from 'lucide-react';
 import type { CheckoutSubmissionOptions } from './components/CartDrawer';
 import type { DeliveredThankYouPayload } from './components/DeliveredThankYouModal';
+import { DepartmentAmbientBackdrop } from './components/DepartmentAmbientBackdrop';
 import { FloatingBasketFAB } from './components/FloatingBasketFAB';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import {
-  MobileBottomNav,
+  BottomNav,
   type BottomNavTab,
-} from './components/MobileBottomNav';
+} from './components/BottomNav';
 import {
   OrderStatusBanner,
   type ActiveOrderAlert,
 } from './components/OrderStatusBanner';
 import { RadialDepartmentHub } from './components/RadialDepartmentHub';
 import { MarketPage } from './pages/MarketPage';
+import { getDepartmentTheme, resolveDepartmentThemeId } from './styles/departmentThemes';
 import { CartProvider, useCartContext, type AddWithOptionsInput } from './context/CartContext';
+import { useSeasonalMask } from './context/SeasonalMaskContext';
 import { useStoreConfig } from './context/StoreConfigContext';
+import { SeasonalMaskBackdrop } from './components/seasonal/SeasonalMaskOverlay';
+import { SeasonalSnowfall } from './components/seasonal/SeasonalSnowfall';
 import { DEPARTMENT_DEFAULT_IMAGES } from './data/departmentAssets';
 import { useAuthProfile } from './hooks/useAuthProfile';
 import { useCatalog } from './hooks/useCatalog';
@@ -45,7 +50,6 @@ import {
 } from './services/firestoreService';
 import {
   filterByDepartment,
-  getDepartmentLabel,
   mergeDepartmentConfigs,
   parseInitialDepartmentFromUrl,
 } from './utils/departmentsLogic';
@@ -344,6 +348,11 @@ function CustomerAppShell({
   ordersHook,
 }: CustomerAppShellProps) {
   const { storeConfig } = useStoreConfig();
+  const {
+    mask: seasonalMask,
+    isDarkSurface: isSeasonalDarkSurface,
+    isActiveForDepartment: isSeasonalMaskActiveFor,
+  } = useSeasonalMask();
   const cart = useCartContext();
   const favorites = useFavorites(
     authProfile.user?.uid ?? null,
@@ -356,6 +365,10 @@ function CustomerAppShell({
       const params = new URLSearchParams(window.location.search);
       if (params.get('openCart') === '1' || params.get('view') === 'deals') {
         return 'grocery';
+      }
+      const rawDept = params.get('dept');
+      if (rawDept && rawDept.trim().length > 0) {
+        return resolveDepartmentThemeId(rawDept);
       }
       return parseInitialDepartmentFromUrl(window.location.search);
     }
@@ -1656,7 +1669,7 @@ function CustomerAppShell({
     </>
   );
 
-  // OPENING SCREEN: Full-Screen Scattered 12-Department Floating Bubble Hub + Floating Glassy Pill Navbar
+  // OPENING SCREEN (MAIN LAUNCH HUB): Single-Screen Zero-Scroll 12-Department Circular Hub + Sliding-Pill BottomNav
   if (activeDepartment === null) {
     return (
       <>
@@ -1664,6 +1677,8 @@ function CustomerAppShell({
           t={t}
           language={language}
           departments={departments}
+          products={catalog.allActiveProducts}
+          categories={catalog.categories}
           cartCount={cart.itemCount}
           cartSubtotal={cart.summary.subtotal}
           onChangeLanguage={setLanguage}
@@ -1672,11 +1687,15 @@ function CustomerAppShell({
           onSearchGrocery={handleHubSearchGrocery}
           isVipActive={isVipActive}
           onOpenMembership={handleOpenMembership}
+          getQuantity={cart.getQuantity}
+          onIncrement={cart.increment}
+          onDecrement={cart.decrement}
+          onOpenProductDetail={setSelectedProduct}
           logoTextUrl={catalog.branding.logoTextUrl}
           logoIconUrl={catalog.branding.logoIconUrl}
         />
         {!shouldShowFirstTimeOnboarding && !replayInstallGuideOpen && (
-          <MobileBottomNav
+          <BottomNav
             t={t}
             language={language}
             activeView={activeView}
@@ -1696,160 +1715,157 @@ function CustomerAppShell({
   // FOOD & RESTAURANTS DEPARTMENT ONLY: Dedicated Dark Native Culinary Experience
   // (No light green header bar, no bell icon, no duplicate logo; keeps bottom glassy pill nav & compact basket FAB)
   if (activeDepartment === 'food-restaurants') {
+    const restaurantTheme = getDepartmentTheme('food-restaurants');
     return (
       <div
         data-testid="restaurant-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#0B0F0E] text-[#F8FAFC]"
+        data-dept-theme={restaurantTheme.id}
+        className={`relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden ${restaurantTheme.pageBgClass} ${restaurantTheme.textPrimaryClass}`}
       >
-        {primaryActiveOrder &&
-          splashDone &&
-          !shouldShowFirstTimeOnboarding && (
-            <div className="mx-auto w-full max-w-[1280px] px-3.5 pt-3">
-              <Suspense fallback={null}>
-                <LiveOrderTracker
-                  order={primaryActiveOrder}
-                  language={language}
-                  variant="compact"
-                  onOpenOrders={handleSelectOrdersView}
-                />
-              </Suspense>
-            </div>
-          )}
+        <DepartmentAmbientBackdrop departmentId="food-restaurants" />
 
-        <Suspense
-          fallback={
-            <div className="mx-auto w-full max-w-[1280px] space-y-3.5 px-3.5 pt-4">
-              <div className="h-11 animate-pulse rounded-full bg-[#141A18]" />
-              <div className="h-44 animate-pulse rounded-[22px] bg-[#141A18]" />
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="aspect-[4/4.6] animate-pulse rounded-[20px] bg-[#141A18]"
+        <div className="relative z-10 flex flex-1 flex-col">
+          {primaryActiveOrder &&
+            splashDone &&
+            !shouldShowFirstTimeOnboarding && (
+              <div className="mx-auto w-full max-w-[1280px] px-3.5 pt-3">
+                <Suspense fallback={null}>
+                  <LiveOrderTracker
+                    order={primaryActiveOrder}
+                    language={language}
+                    variant="compact"
+                    onOpenOrders={handleSelectOrdersView}
                   />
-                ))}
+                </Suspense>
               </div>
-            </div>
-          }
-        >
-          <RestaurantDepartmentView
-            products={activeDepartmentProducts}
-            sponsoredAds={sponsoredAds}
-            language={language}
-            profile={authProfile.profile}
-            storeConfig={storeConfig}
-            activeMembership={activeVip}
-            quickOrderSubmitting={restaurantQuickOrdering}
-            getQuantity={cart.getQuantity}
-            onIncrement={cart.increment}
-            onDecrement={cart.decrement}
-            onAddWithOptions={cart.addWithOptions}
-            onQuickOrderNow={handleRestaurantQuickOrderNow}
-            onJumpToCartCheckout={handleRestaurantJumpToCart}
-          />
-        </Suspense>
+            )}
 
-        <MobileBottomNav
-          t={t}
-          language={language}
-          activeView="market"
-          isCartOpen={isCartOpen}
-          cartCount={cart.itemCount}
-          hasActiveOrder={hasActiveOrder}
-          logoIconUrl={catalog.branding.logoIconUrl}
-          onSelectTab={handleBottomNavTab}
-        />
-
-        {sharedModals}
-      </div>
-    );
-  }
-
-  // NON-GROCERY DEPARTMENT VIEW (Clothes, Cosmetics, Home, Electronics, Pharmacy, etc.)
-  if (activeDepartment !== 'grocery' && activeDepartmentConfig) {
-    const activeDeptTitle = getDepartmentLabel(activeDepartmentConfig, language);
-    return (
-      <div
-        data-testid="customer-app-shell"
-        className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-24"
-      >
-        <Header
-          t={t}
-          language={language}
-          departmentId={activeDepartment}
-          departmentTitle={activeDeptTitle}
-          searchQuery={deptSearchQuery}
-          onSearchChange={setDeptSearchQuery}
-          searchPlaceholder={t.hub.departmentSearchPlaceholder}
-          hasActiveOrder={hasActiveOrder}
-          onChangeLanguage={setLanguage}
-          onSelectMarket={() => handleSelectDepartment('grocery')}
-          onSelectDeals={handleSelectDeals}
-          onSelectOrders={handleSelectOrdersView}
-          onSelectProfile={handleSelectProfileView}
-          onOpenCart={handleOpenCart}
-          onOpenHub={handleOpenHub}
-        />
-
-        {primaryActiveOrder &&
-          splashDone &&
-          !shouldShowFirstTimeOnboarding && (
-            <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
-              <Suspense fallback={null}>
-                <LiveOrderTracker
-                  order={primaryActiveOrder}
-                  language={language}
-                  variant="compact"
-                  onOpenOrders={handleSelectOrdersView}
-                />
-              </Suspense>
-            </div>
-          )}
-
-        <div className="mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
           <Suspense
             fallback={
-              <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-3 md:grid-cols-4">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-56 animate-pulse rounded-2xl bg-slate-200/70"
-                  />
-                ))}
+              <div className="mx-auto w-full max-w-[1280px] space-y-3.5 px-3.5 pt-4">
+                <div className="h-11 animate-pulse rounded-full bg-[#141A18]" />
+                <div className="h-44 animate-pulse rounded-[22px] bg-[#141A18]" />
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="aspect-[4/4.6] animate-pulse rounded-[20px] bg-[#141A18]"
+                    />
+                  ))}
+                </div>
               </div>
             }
           >
-            <DepartmentStorefrontPage
-              department={activeDepartmentConfig}
-              categories={activeDepartmentCategories}
+            <RestaurantDepartmentView
               products={activeDepartmentProducts}
-              orders={ordersHook.orders}
-              favoriteIds={favorites.favoriteIds}
+              sponsoredAds={sponsoredAds}
               language={language}
-              t={t}
-              lowBandwidthSvgOnly={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
-              searchQuery={deptSearchQuery}
-              onSearchChange={setDeptSearchQuery}
+              profile={authProfile.profile}
+              storeConfig={storeConfig}
+              activeMembership={activeVip}
+              quickOrderSubmitting={restaurantQuickOrdering}
               getQuantity={cart.getQuantity}
-              isFavorite={favorites.isFavorite}
-              onToggleFavorite={favorites.toggleFavorite}
               onIncrement={cart.increment}
-              onAddWithOptions={cart.addWithOptions}
               onDecrement={cart.decrement}
-              onOpenDetail={setSelectedProduct}
-              onOpenGrocery={() => handleSelectDepartment('grocery')}
-              onOpenHub={handleOpenHub}
+              onAddWithOptions={cart.addWithOptions}
+              onQuickOrderNow={handleRestaurantQuickOrderNow}
+              onJumpToCartCheckout={handleRestaurantJumpToCart}
             />
           </Suspense>
         </div>
 
-        <Footer
+        <BottomNav
           t={t}
           language={language}
-          settings={effectiveSettings}
+          activeView="market"
+          isCartOpen={isCartOpen}
+          cartCount={cart.itemCount}
+          hasActiveOrder={hasActiveOrder}
+          logoIconUrl={catalog.branding.logoIconUrl}
+          darkMode
+          onSelectTab={handleBottomNavTab}
         />
 
-        <MobileBottomNav
+        {sharedModals}
+      </div>
+    );
+  }
+
+  // NON-GROCERY DEPARTMENT VIEW (Sweets & Bakery, Pharmacy, Flowers, Clothes, Cosmetics, Home, Electronics, etc.)
+  if (activeDepartment !== 'grocery' && activeDepartmentConfig) {
+    const activeDeptTheme = getDepartmentTheme(activeDepartment);
+    return (
+      <div
+        data-testid="customer-app-shell"
+        data-dept-theme={activeDeptTheme.id}
+        data-theme-layer="department"
+        data-seasonal-mask="off"
+        className={`relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden pb-[calc(125px+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] md:pb-[115px] ${activeDeptTheme.pageBgClass} ${activeDeptTheme.textPrimaryClass}`}
+      >
+        <DepartmentAmbientBackdrop departmentId={activeDepartment} />
+
+        <div className="relative z-10 flex flex-1 flex-col">
+
+          {primaryActiveOrder &&
+            splashDone &&
+            !shouldShowFirstTimeOnboarding && (
+              <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
+                <Suspense fallback={null}>
+                  <LiveOrderTracker
+                    order={primaryActiveOrder}
+                    language={language}
+                    variant="compact"
+                    onOpenOrders={handleSelectOrdersView}
+                  />
+                </Suspense>
+              </div>
+            )}
+
+          <div className="mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
+            <Suspense
+              fallback={
+                <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-3 md:grid-cols-4">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="h-56 animate-pulse rounded-2xl bg-slate-200/70"
+                    />
+                  ))}
+                </div>
+              }
+            >
+              <DepartmentStorefrontPage
+                department={activeDepartmentConfig}
+                categories={activeDepartmentCategories}
+                products={activeDepartmentProducts}
+                orders={ordersHook.orders}
+                favoriteIds={favorites.favoriteIds}
+                language={language}
+                t={t}
+                lowBandwidthSvgOnly={Boolean(catalog.settings.lowBandwidthCategorySvgOnly)}
+                searchQuery={deptSearchQuery}
+                onSearchChange={setDeptSearchQuery}
+                getQuantity={cart.getQuantity}
+                isFavorite={favorites.isFavorite}
+                onToggleFavorite={favorites.toggleFavorite}
+                onIncrement={cart.increment}
+                onAddWithOptions={cart.addWithOptions}
+                onDecrement={cart.decrement}
+                onOpenDetail={setSelectedProduct}
+                onOpenGrocery={() => handleSelectDepartment('grocery')}
+                onOpenHub={handleOpenHub}
+              />
+            </Suspense>
+          </div>
+
+          <Footer
+            t={t}
+            language={language}
+            settings={effectiveSettings}
+          />
+        </div>
+
+        <BottomNav
           t={t}
           language={language}
           activeView="market"
@@ -1865,12 +1881,54 @@ function CustomerAppShell({
     );
   }
 
+  const groceryTheme = getDepartmentTheme('grocery');
+  const isCleanSupermarketCanvas =
+    activeView === 'market' &&
+    !catalog.selectedCategory &&
+    (!catalog.selectedCategoryId || catalog.selectedCategoryId === 'all');
+  const grocerySeasonalActive =
+    activeView !== 'membership' && isSeasonalMaskActiveFor('grocery');
+
   return (
     <div
       data-testid="customer-app-shell"
-      className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[#F8FAFC] pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] text-[#141A15] md:pb-24"
+      data-dept-theme={groceryTheme.id}
+      data-theme-layer="supermarket"
+      data-seasonal-mask={grocerySeasonalActive ? seasonalMask.presetId : 'off'}
+      className={`relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden pb-[calc(125px+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] md:pb-[115px] ${
+        grocerySeasonalActive
+          ? isSeasonalDarkSurface
+            ? 'text-white'
+            : groceryTheme.textPrimaryClass
+          : isCleanSupermarketCanvas
+            ? `bg-[#FAF6EC] ${groceryTheme.textPrimaryClass}`
+            : `${groceryTheme.pageBgClass} ${groceryTheme.textPrimaryClass}`
+      }`}
     >
-      {activeView !== 'membership' && (
+      {activeView !== 'membership' &&
+        (grocerySeasonalActive ? (
+          <>
+            <SeasonalMaskBackdrop mask={seasonalMask} />
+            <SeasonalSnowfall
+              enabled={seasonalMask.enabled}
+              showParticles={seasonalMask.showParticles}
+              particleType={seasonalMask.particleType}
+            />
+          </>
+        ) : isCleanSupermarketCanvas ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          >
+            <div className="absolute -top-24 start-[-12%] h-72 w-72 rounded-full bg-[#0B875B]/[0.09] blur-3xl" />
+            <div className="absolute top-36 end-[-10%] h-64 w-64 rounded-full bg-[#F59E0B]/[0.10] blur-3xl" />
+            <div className="absolute bottom-24 start-[15%] h-72 w-72 rounded-full bg-[#0B875B]/[0.06] blur-3xl" />
+          </div>
+        ) : (
+          <DepartmentAmbientBackdrop departmentId="grocery" />
+        ))}
+
+      {activeView !== 'membership' && !isCleanSupermarketCanvas && (
         <Header
           t={t}
           language={language}
@@ -1897,7 +1955,7 @@ function CustomerAppShell({
       {flashBannerText && (
         <div
           data-testid="global-flash-sale-banner"
-          className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 px-3 py-1.5 text-center text-xs font-black text-slate-950 shadow-xs"
+          className="relative z-10 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 px-3 py-1.5 text-center text-xs font-black text-slate-950 shadow-xs"
         >
           {flashBannerText}
         </div>
@@ -1907,7 +1965,7 @@ function CustomerAppShell({
         activeView !== 'orders' &&
         splashDone &&
         !shouldShowFirstTimeOnboarding && (
-          <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
+          <div className="relative z-10 mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
             <Suspense fallback={null}>
               <LiveOrderTracker
                 order={primaryActiveOrder}
@@ -1920,7 +1978,7 @@ function CustomerAppShell({
         )}
 
       {orderAlert && activeView !== 'orders' && (
-        <div className="mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-[1400px] px-3 pt-3 sm:px-6 lg:px-8">
           <OrderStatusBanner
             alert={orderAlert}
             t={t}
@@ -1952,7 +2010,7 @@ function CustomerAppShell({
         </div>
       )}
 
-      <div className="animate-dept-page-enter mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
+      <div className="animate-dept-page-enter relative z-10 mx-auto w-full max-w-[1400px] flex-1 px-3 sm:px-6 lg:px-8">
         <Suspense
           fallback={
             <div className="grid grid-cols-2 gap-3 pt-4 sm:grid-cols-3 md:grid-cols-4">
@@ -2192,7 +2250,7 @@ function CustomerAppShell({
         settings={effectiveSettings}
       />
 
-      <MobileBottomNav
+      <BottomNav
         t={t}
         language={language}
         activeView={activeView}

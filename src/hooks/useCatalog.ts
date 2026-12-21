@@ -135,8 +135,12 @@ export function useCatalog() {
         const otherDeptCategories = liveAllCategories.filter(
           (cat) => cat.isActive && cat.departmentId && cat.departmentId !== 'grocery'
         );
+        const fallbackSeedDepartments = [
+          ...NON_GROCERY_DEPARTMENTS,
+          'sweets-nuts' as const,
+        ];
         const fallbackDeptCategories: Category[] = [];
-        for (const deptId of NON_GROCERY_DEPARTMENTS) {
+        for (const deptId of fallbackSeedDepartments) {
           const hasLive = otherDeptCategories.some(
             (cat) => cat.departmentId === deptId
           );
@@ -154,7 +158,7 @@ export function useCatalog() {
         const combinedAllProducts =
           allProducts.length > 0 ? allProducts : firstPage.products;
         const fallbackDeptProducts: Product[] = [];
-        for (const deptId of NON_GROCERY_DEPARTMENTS) {
+        for (const deptId of fallbackSeedDepartments) {
           const hasLive = combinedAllProducts.some(
             (prod) => prod.departmentId === deptId
           );

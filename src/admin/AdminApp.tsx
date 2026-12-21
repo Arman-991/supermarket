@@ -14,6 +14,7 @@ import {
   Gauge,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   LayoutTemplate,
   Lock,
   LogOut,
@@ -191,6 +192,10 @@ const AdminSecuritySettings = lazy(() =>
   }))
 );
 
+const AdminSeasonalMaskTab = lazy(
+  () => import('../components/admin/AdminSeasonalMaskTab')
+);
+
 type AuthGateState = 'checking' | 'login' | 'denied' | 'authorized';
 
 const LANG_OPTIONS: Array<{ code: Language; label: string }> = [
@@ -204,6 +209,7 @@ const TAB_ICONS: Record<AdminTabId, ComponentType<{ className?: string }>> = {
   orders: ClipboardList,
   warehouse: PackageCheck,
   storeControl: Sliders,
+  seasonalMask: Layers,
   quickPrices: Tag,
   membership: Crown,
   sponsoredAds: SponsoredTagSvg,
@@ -1060,6 +1066,16 @@ export default function AdminApp() {
               onRefresh={loadCatalogAndSettings}
               onToast={(msg) => setBackupToast(msg)}
             />
+          )}
+
+          {activeTab === 'seasonalMask' && adminUser.role === 'owner' && (
+            <Suspense
+              fallback={
+                <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
+              }
+            >
+              <AdminSeasonalMaskTab actor={actor} language={language} />
+            </Suspense>
           )}
 
           {activeTab === 'quickPrices' && adminUser.role === 'owner' && (

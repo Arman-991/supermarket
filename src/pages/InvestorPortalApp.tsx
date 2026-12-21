@@ -505,7 +505,7 @@ export default function InvestorPortalApp() {
   const renderVelocityBadge = (m: PartnerSkuMetrics) => {
     if (m.velocityStatus === 'hot_seller') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-[#2E6F40]">
           <Flame className="h-3 w-3" aria-hidden="true" />
           <span>{L.hotSeller}</span>
         </span>
@@ -535,13 +535,13 @@ export default function InvestorPortalApp() {
           : 0;
     const barColor =
       m.shelfTier === 'healthy'
-        ? 'bg-[#15803D]'
+        ? 'bg-[#2E6F40]'
         : m.shelfTier === 'medium'
           ? 'bg-[#F59E0B]'
           : 'bg-rose-600';
     const textColor =
       m.shelfTier === 'healthy'
-        ? 'text-[#15803D]'
+        ? 'text-[#2E6F40]'
         : m.shelfTier === 'medium'
           ? 'text-[#B45309]'
           : 'text-rose-700';
@@ -569,7 +569,7 @@ export default function InvestorPortalApp() {
     return (
       <div dir={dir} className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
         <div className="w-full max-w-sm rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center">
-          <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#15803D]" />
+          <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#2E6F40]" />
           <p className="mt-4 text-sm font-semibold text-[#475569]">{L.signingIn}</p>
         </div>
       </div>
@@ -600,7 +600,7 @@ export default function InvestorPortalApp() {
                   onClick={() => setLanguage(btn.code)}
                   className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold transition-colors ${
                     language === btn.code
-                      ? 'bg-[#15803D] text-white'
+                      ? 'bg-[#2E6F40] text-white'
                       : 'text-[#475569] hover:bg-[#F1F5F9]'
                   }`}
                 >
@@ -620,7 +620,7 @@ export default function InvestorPortalApp() {
               />
               <div className="min-w-0">
                 <BrandWordmarkLogo heightClassName="h-6" fallbackClassName="text-[#0F172A]" />
-                <p className="text-xs font-semibold text-[#15803D]">{L.portalTitle}</p>
+                <p className="text-xs font-semibold text-[#2E6F40]">{L.portalTitle}</p>
               </div>
             </div>
 
@@ -657,7 +657,7 @@ export default function InvestorPortalApp() {
                   value={partnerIdInput}
                   onChange={(e) => setPartnerIdInput(e.target.value)}
                   placeholder={L.partnerIdPlaceholder}
-                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[#15803D] focus:outline-none"
+                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[#2E6F40] focus:outline-none"
                 />
               </div>
 
@@ -678,7 +678,7 @@ export default function InvestorPortalApp() {
                   value={passcodeInput}
                   onChange={(e) => setPasscodeInput(e.target.value)}
                   placeholder={L.passcodePlaceholder}
-                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[#15803D] focus:outline-none"
+                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium text-[#0F172A] focus:border-[#2E6F40] focus:outline-none"
                 />
               </div>
 
@@ -686,7 +686,7 @@ export default function InvestorPortalApp() {
                 type="submit"
                 data-testid="partner-login-submit"
                 disabled={loginBusy}
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-sm font-bold text-white hover:bg-[#166534] disabled:opacity-50"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-sm font-bold text-white hover:bg-[#166534] disabled:opacity-50"
               >
                 {loginBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -698,7 +698,7 @@ export default function InvestorPortalApp() {
             </form>
 
             <div className="mt-5 flex items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] leading-relaxed text-[#475569]">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
               <span>{L.isolationNote}</span>
             </div>
           </div>
@@ -706,7 +706,7 @@ export default function InvestorPortalApp() {
           {/* Owner Preview Selector (Only visible when Owner is already signed in) */}
           {ownerPartnerList.length > 0 && (
             <div className="rounded-2xl border border-[#CBE7D5] bg-white p-5">
-              <p className="text-xs font-bold text-[#15803D]">{L.ownerPreviewTitle}</p>
+              <p className="text-xs font-bold text-[#2E6F40]">{L.ownerPreviewTitle}</p>
               <p className="mt-0.5 text-xs text-[#475569]">{L.ownerPreviewSubtitle}</p>
               <div className="mt-3 space-y-2">
                 {ownerPartnerList.map((p) => (
@@ -714,13 +714,13 @@ export default function InvestorPortalApp() {
                     key={p.id}
                     type="button"
                     onClick={() => void handleOwnerSelectPartner(p.id)}
-                    className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-start text-xs font-bold text-[#0F172A] hover:border-[#15803D] hover:bg-[#F0FDF4]"
+                    className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-start text-xs font-bold text-[#0F172A] hover:border-[#2E6F40] hover:bg-[#F0FDF4]"
                   >
                     <span>
                       {p.name}{' '}
                       <span className="font-mono font-normal text-[#64748B]">({p.id})</span>
                     </span>
-                    <ArrowUpRight className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <ArrowUpRight className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -753,7 +753,7 @@ export default function InvestorPortalApp() {
                     className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
                       partner.partnerType === 'fba_merchant'
                         ? 'bg-amber-100 text-amber-800'
-                        : 'bg-emerald-100 text-[#15803D]'
+                        : 'bg-emerald-100 text-[#2E6F40]'
                     }`}
                   >
                     {partner.partnerType === 'fba_merchant' ? L.fbaBadge : L.investorBadge}
@@ -784,7 +784,7 @@ export default function InvestorPortalApp() {
                   onClick={() => handleSwitchCurrency(cur)}
                   className={`min-h-[38px] rounded-lg px-3 text-xs font-extrabold transition-colors ${
                     currency === cur
-                      ? 'bg-[#15803D] text-white'
+                      ? 'bg-[#2E6F40] text-white'
                       : 'text-[#475569] hover:text-[#0F172A]'
                   }`}
                 >
@@ -841,7 +841,7 @@ export default function InvestorPortalApp() {
         {toast && (
           <div
             role="status"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#BCE0CA] bg-[#F0FDF4] px-4 py-3 text-xs font-bold text-[#15803D]"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#BCE0CA] bg-[#F0FDF4] px-4 py-3 text-xs font-bold text-[#2E6F40]"
           >
             <span className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -889,7 +889,7 @@ export default function InvestorPortalApp() {
               <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#64748B]">{L.kpiUnitsLeft}</span>
-                  <Boxes className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                  <Boxes className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                 </div>
                 <p className="mt-2 font-display text-3xl font-extrabold text-[#0F172A] tabular-nums">
                   {summary.totalUnitsLeft.toLocaleString('en-US')}
@@ -901,7 +901,7 @@ export default function InvestorPortalApp() {
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
                     <div
-                      className="h-full rounded-full bg-[#15803D]"
+                      className="h-full rounded-full bg-[#2E6F40]"
                       style={{ width: `${summary.overallSellThroughPct}%` }}
                     />
                   </div>
@@ -915,7 +915,7 @@ export default function InvestorPortalApp() {
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
                       summary.hasSoldToday
-                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        ? 'bg-[#DCFCE7] text-[#2E6F40]'
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
@@ -925,7 +925,7 @@ export default function InvestorPortalApp() {
                 <p className="mt-2 font-display text-3xl font-extrabold text-[#0F172A] tabular-nums">
                   {summary.unitsSoldToday.toLocaleString('en-US')}
                 </p>
-                <p className="mt-1 text-sm font-bold text-[#15803D] tabular-nums">
+                <p className="mt-1 text-sm font-bold text-[#2E6F40] tabular-nums">
                   {formatMoney(summary.revenueTodayIqd)}
                 </p>
               </div>
@@ -934,18 +934,18 @@ export default function InvestorPortalApp() {
               <button
                 type="button"
                 onClick={() => ledgerRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-start transition-colors hover:border-[#15803D]"
+                className="rounded-2xl border border-[#E2E8F0] bg-white p-5 text-start transition-colors hover:border-[#2E6F40]"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#64748B]">{L.kpiPendingPayout}</span>
-                  <Wallet className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                  <Wallet className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                 </div>
-                <p className="mt-2 font-display text-2xl font-extrabold text-[#15803D] tabular-nums sm:text-3xl">
+                <p className="mt-2 font-display text-2xl font-extrabold text-[#2E6F40] tabular-nums sm:text-3xl">
                   {formatMoney(summary.pendingPayoutIqd)}
                 </p>
                 <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#475569]">
                   <span>{L.viewLedger}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
                 </p>
               </button>
 
@@ -1055,11 +1055,11 @@ export default function InvestorPortalApp() {
                           </div>
                           <div>
                             <span className="text-[#64748B]">{L.yourShare}: </span>
-                            <strong className="text-[#15803D]">{formatMoney(m.partnerUnitShareIqd)}</strong>
+                            <strong className="text-[#2E6F40]">{formatMoney(m.partnerUnitShareIqd)}</strong>
                           </div>
                           <div>
                             <span className="text-[#64748B]">{L.totalEarned}: </span>
-                            <strong className="text-[#15803D]">
+                            <strong className="text-[#2E6F40]">
                               {formatMoney(m.totalPartnerNetEarnedIqd)}
                             </strong>
                           </div>
@@ -1077,7 +1077,7 @@ export default function InvestorPortalApp() {
                                 note: '',
                               })
                             }
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white hover:bg-[#166534]"
+                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 text-xs font-bold text-white hover:bg-[#166534]"
                           >
                             <Package className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{L.requestRestock}</span>
@@ -1170,7 +1170,7 @@ export default function InvestorPortalApp() {
                                 {L.cost}: <strong className="text-[#0F172A]">{formatMoney(m.wholesaleCostIqd)}</strong> ·{' '}
                                 {L.retail}: <strong className="text-[#0F172A]">{formatMoney(m.sellingPriceIqd)}</strong>
                               </p>
-                              <p className="mt-0.5 text-[#15803D] font-bold">
+                              <p className="mt-0.5 text-[#2E6F40] font-bold">
                                 {L.yourShare}: {formatMoney(m.partnerUnitShareIqd)}{' '}
                                 <span className="font-normal text-[#64748B]">
                                   (
@@ -1181,7 +1181,7 @@ export default function InvestorPortalApp() {
                                 </span>
                               </p>
                             </td>
-                            <td className="px-4 py-3 text-end font-extrabold text-[#15803D] tabular-nums">
+                            <td className="px-4 py-3 text-end font-extrabold text-[#2E6F40] tabular-nums">
                               {formatMoney(m.totalPartnerNetEarnedIqd)}
                               <span className="block text-[11px] font-normal text-[#64748B]">
                                 {m.totalUnitsSold} sold
@@ -1200,7 +1200,7 @@ export default function InvestorPortalApp() {
                                       note: '',
                                     })
                                   }
-                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#15803D] px-3 text-xs font-bold text-white hover:bg-[#166534]"
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#2E6F40] px-3 text-xs font-bold text-white hover:bg-[#166534]"
                                 >
                                   <Package className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>{L.requestRestock}</span>
@@ -1256,7 +1256,7 @@ export default function InvestorPortalApp() {
                     }
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
                   >
-                    <Download className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <Download className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                     <span>{L.exportCsv}</span>
                   </button>
                 )}
@@ -1298,12 +1298,12 @@ export default function InvestorPortalApp() {
                           <td className="px-4 py-3.5 text-end text-amber-800 tabular-nums">
                             −{formatMoney(row.shelfRentIqd)}
                           </td>
-                          <td className="px-4 py-3.5 text-end text-sm font-extrabold text-[#15803D] tabular-nums">
+                          <td className="px-4 py-3.5 text-end text-sm font-extrabold text-[#2E6F40] tabular-nums">
                             {formatMoney(row.netPayoutIqd)}
                           </td>
                           <td className="px-5 py-3.5">
                             {row.status === 'paid' ? (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 font-bold text-[#15803D]">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 font-bold text-[#2E6F40]">
                                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                 {L.paid}
                               </span>
@@ -1354,7 +1354,7 @@ export default function InvestorPortalApp() {
                       <span
                         className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase ${
                           req.status === 'approved'
-                            ? 'bg-[#DCFCE7] text-[#15803D]'
+                            ? 'bg-[#DCFCE7] text-[#2E6F40]'
                             : req.status === 'rejected'
                               ? 'bg-rose-100 text-rose-700'
                               : 'bg-amber-100 text-amber-800'
@@ -1394,7 +1394,7 @@ export default function InvestorPortalApp() {
               </button>
             </div>
 
-            <p className="mt-3 text-xs font-bold text-[#15803D]">
+            <p className="mt-3 text-xs font-bold text-[#2E6F40]">
               {getProductTitleForLang(requestModal.product, language)}
               {requestModal.product.shelfSlot ? ` (${requestModal.product.shelfSlot})` : ''}
             </p>
@@ -1422,7 +1422,7 @@ export default function InvestorPortalApp() {
                 <div>
                   <label className="block text-xs font-semibold text-[#334155]">
                     {L.discountPctLabel}:{' '}
-                    <strong className="text-[#15803D] tabular-nums">
+                    <strong className="text-[#2E6F40] tabular-nums">
                       {requestModal.discountPct}%
                     </strong>
                   </label>
@@ -1438,7 +1438,7 @@ export default function InvestorPortalApp() {
                         }
                         className={`min-h-[42px] flex-1 rounded-xl border text-xs font-extrabold tabular-nums ${
                           requestModal.discountPct === pct
-                            ? 'border-[#15803D] bg-[#15803D] text-white'
+                            ? 'border-[#2E6F40] bg-[#2E6F40] text-white'
                             : 'border-[#CBD5E1] bg-white text-[#334155]'
                         }`}
                       >
@@ -1479,7 +1479,7 @@ export default function InvestorPortalApp() {
                 type="button"
                 disabled={submittingRequest}
                 onClick={() => void handleSubmitRequest()}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
               >
                 {submittingRequest && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

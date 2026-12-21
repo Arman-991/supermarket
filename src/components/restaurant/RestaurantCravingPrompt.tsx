@@ -20,7 +20,7 @@ const PRIORITY_ITEMS: Array<{
   labelAr: string;
   labelEn: string;
 }> = [
-  { id: 'fastest', labelKu: 'خێراترین (٢٠ خولەک)', labelAr: 'الأسرع (٢٠ دقيقة)', labelEn: 'Fastest (20m)' },
+  { id: 'fastest', labelKu: 'ئامادە و گەرم', labelAr: 'جاهز وساخن', labelEn: 'Fresh & Hot' },
   { id: 'best_price', labelKu: 'باشترین نرخ', labelAr: 'أفضل سعر', labelEn: 'Best Price' },
   { id: 'top_rated', labelKu: 'باشترین هەڵسەنگاندن', labelAr: 'الأعلى تقييماً', labelEn: 'Top Rated' },
   { id: 'deals', labelKu: 'داشکاندن', labelAr: 'عروض وخصومات', labelEn: 'Special Deals' },

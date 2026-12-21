@@ -199,7 +199,7 @@ export function DeliveredThankYouModal({
               })}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white transition-transform hover:bg-[#166534] active:scale-[0.98]"
+              className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 text-xs font-extrabold text-white transition-transform hover:bg-[#166534] active:scale-[0.98]"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{(SNAP_MODAL_COPY[language] ?? SNAP_MODAL_COPY.ku).cta}</span>

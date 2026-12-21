@@ -34,7 +34,7 @@ function ForYouTileArt() {
         </linearGradient>
         <linearGradient id="forYouBasket" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#16A34A" />
-          <stop offset="100%" stopColor="#15803D" />
+          <stop offset="100%" stopColor="#2E6F40" />
         </linearGradient>
         <linearGradient id="forYouHeart" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#FB7185" />
@@ -54,11 +54,11 @@ function ForYouTileArt() {
         d="M42 74h76l-8.5 40a10 10 0 0 1-9.8 8H60.3a10 10 0 0 1-9.8-8L42 74Z"
         fill="url(#forYouBasket)"
       />
-      <rect x="36" y="65" width="88" height="12" rx="6" fill="#15803D" />
+      <rect x="36" y="65" width="88" height="12" rx="6" fill="#2E6F40" />
       {/* Basket handles */}
       <path
         d="M57 65 68 44M103 65 92 44"
-        stroke="#15803D"
+        stroke="#2E6F40"
         strokeWidth="6"
         strokeLinecap="round"
       />

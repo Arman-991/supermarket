@@ -5,4 +5,4 @@ Disallow: /warehouse
 Disallow: /driver
 Disallow: /investor
 
-Sitemap: https://suppermart.iq/sitemap.xml
+Sitemap: https://suppermart1.netlify.app/sitemap.xml

@@ -16,17 +16,19 @@ export interface FloatingBasketVisibilityInput {
   activeView?: AppView;
   hasActiveCategoryOrFilter?: boolean;
   totalItems: number;
+  allowOnHome?: boolean;
 }
 
 export const FLOATING_BASKET_FAB_ID = 'floating-basket-fab';
 export const BOTTOM_FLOATING_BASKET_ID = FLOATING_BASKET_FAB_ID;
 export const TOP_HEADER_BASKET_ID = 'top-header-basket';
 
-export const FLY_DURATION_MS = 500;
+export const FLY_DURATION_MS = 540;
 export const FLY_ARC_LIFT_PX = 110;
-export const FLY_SCALE_START = 1.1;
-export const FLY_SCALE_END = 0.32;
-export const FLY_THUMB_SIZE_PX = 48; // w-12 h-12
+export const FLY_ARC_LIFT_MAX_PX = 150;
+export const FLY_SCALE_START = 1.05;
+export const FLY_SCALE_END = 0.42;
+export const FLY_THUMB_SIZE_PX = 42; // 42x42 rounded thumbnail
 
 const activeBounceTimers = new WeakMap<HTMLElement, number>();
 
@@ -61,12 +63,12 @@ export function shouldShowFloatingBasketFAB({
     return false;
   }
 
-  // Main Launch Hub (root 6-department selector): never show floating basket even if cartCount > 0
+  // Main Launch Hub (root selector): ALWAYS hidden even when cartCount > 0
   if (activeDepartment === null) {
     return false;
   }
 
-  // Open Supermarket ('grocery') or any of the other 5 departments: show when totalItems > 0
+  // Open Supermarket ('grocery') or any of the other departments: show when totalItems > 0
   return true;
 }
 
@@ -94,15 +96,19 @@ export function computeQuadraticBezierPoint(
 
 /**
  * Computes the upward-arcing control point for the parabolic jump:
- * controlY = Math.min(start.y, end.y) - 110
+ * 110–150px upward lift above the higher endpoint for a lively high-arching curve.
  */
 export function computeFlightArcControlPoint(
   start: Point2D,
   end: Point2D
 ): Point2D {
   const dx = end.x - start.x;
-  const ctrlX = start.x + dx * 0.45;
-  const ctrlY = Math.min(start.y, end.y) - FLY_ARC_LIFT_PX;
+  const liftPx = Math.min(
+    FLY_ARC_LIFT_MAX_PX,
+    Math.max(FLY_ARC_LIFT_PX, FLY_ARC_LIFT_PX + Math.abs(dx) * 0.14)
+  );
+  const ctrlX = start.x + dx * 0.48;
+  const ctrlY = Math.min(start.y, end.y) - liftPx;
   return { x: ctrlX, y: ctrlY };
 }
 
@@ -201,16 +207,29 @@ export function resolveFloatingBasketCenter(): Point2D {
         };
       }
     }
+
+    const navCartEl = document.querySelector<HTMLElement>(
+      '[data-testid="bottom-nav-cart"]'
+    );
+    if (navCartEl) {
+      const rect = navCartEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        return {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        };
+      }
+    }
   }
 
-  // Exact fallback matching `fixed bottom-[82px] end-4` (56x56 circle => radius 28px)
+  // Fallback matching floating basket pill positioned cleanly above the bottom navbar
   const isRtl =
     typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
   const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
 
   return {
-    x: isRtl ? 16 + 28 : vw - 16 - 28,
-    y: vh - 82 - 28,
+    x: isRtl ? 14 + 52 : vw - 14 - 52,
+    y: vh - 108,
   };
 }

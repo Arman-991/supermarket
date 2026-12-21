@@ -430,7 +430,7 @@ export function getDepartmentFallbackSvgDataUri(deptId: DepartmentId): string {
     'sweets-nuts': { bg: '#FEF3C7', accent: '#B45309', glyph: 'M6 12c0-3.3 2.7-6 6-6s6 2.7 6 6-2.7 6-6 6-6-2.7-6-6zm3 0h6' },
     clothes: { bg: '#F8FAFC', accent: '#334155', glyph: 'M8 5l4 2 4-2 3 3-2 2-1-1v10H8V9l-1 1-2-2 3-3z' },
     'baby-toys': { bg: '#F0F9FF', accent: '#0284C7', glyph: 'M12 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm-5 12c1.5-2 8.5-2 10 0' },
-    'pet-shop': { bg: '#ECFDF5', accent: '#15803D', glyph: 'M8 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm8 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm-4 9c-3 0-5-1.5-5-3.5S9 11 12 11s5 1.5 5 3.5S15 18 12 18z' },
+    'pet-shop': { bg: '#ECFDF5', accent: '#2E6F40', glyph: 'M8 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm8 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm-4 9c-3 0-5-1.5-5-3.5S9 11 12 11s5 1.5 5 3.5S15 18 12 18z' },
     electronics: { bg: '#EFF6FF', accent: '#1D4ED8', glyph: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm5 13h.01' },
     'mobile-cards': { bg: '#EFF6FF', accent: '#1D4ED8', glyph: 'M4 8h16v10H4V8zm0 4h16' },
   };

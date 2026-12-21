@@ -120,7 +120,7 @@ export function ReferralShareButton({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#15803D]">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#2E6F40]">
             <Gift className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" aria-hidden="true" />
             <span>{c.eyebrow}</span>
           </p>
@@ -139,7 +139,7 @@ export function ReferralShareButton({
           <p
             data-testid="referral-personal-code"
             dir="ltr"
-            className="mt-0.5 font-mono text-sm font-extrabold tracking-wider text-[#15803D]"
+            className="mt-0.5 font-mono text-sm font-extrabold tracking-wider text-[#2E6F40]"
           >
             {cleanCode}
           </p>
@@ -171,7 +171,7 @@ export function ReferralShareButton({
             <p className="text-[10px] font-semibold text-slate-500">{c.totalEarned}</p>
             <p
               data-testid="referral-stat-earned"
-              className="mt-0.5 font-display text-sm font-extrabold text-[#15803D] tabular-nums"
+              className="mt-0.5 font-display text-sm font-extrabold text-[#2E6F40] tabular-nums"
             >
               {formatIqd(stats.totalEarnedIqd, language)}
             </p>
@@ -186,7 +186,7 @@ export function ReferralShareButton({
           target="_blank"
           rel="noopener noreferrer"
           data-testid="referral-whatsapp-btn"
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#166534] active:scale-[0.98]"
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#166534] active:scale-[0.98]"
         >
           <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{c.shareWhatsapp}</span>
@@ -201,8 +201,8 @@ export function ReferralShareButton({
           >
             {copiedTarget === 'code' ? (
               <>
-                <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
-                <span className="text-[#15803D]">{c.copiedCode}</span>
+                <Check className="h-3.5 w-3.5 shrink-0 text-[#2E6F40]" aria-hidden="true" />
+                <span className="text-[#2E6F40]">{c.copiedCode}</span>
               </>
             ) : (
               <>
@@ -220,8 +220,8 @@ export function ReferralShareButton({
           >
             {copiedTarget === 'link' ? (
               <>
-                <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" aria-hidden="true" />
-                <span className="text-[#15803D]">{c.copiedLink}</span>
+                <Check className="h-3.5 w-3.5 shrink-0 text-[#2E6F40]" aria-hidden="true" />
+                <span className="text-[#2E6F40]">{c.copiedLink}</span>
               </>
             ) : (
               <>

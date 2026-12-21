@@ -341,7 +341,7 @@ export async function saveStoreMasterConfigAdmin(
     if (!existingStore.exists()) {
       storePayload.storeName = 'SupperMart';
       storePayload.maxOrdersPerHour = 15;
-      storePayload.themeColor = '#15803D';
+      storePayload.themeColor = '#2E6F40';
     }
     await setDoc(storeRef, storePayload, { merge: true });
   } catch {

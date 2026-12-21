@@ -209,12 +209,17 @@ export function TactileAddButton({
     rafRef.current = window.requestAnimationFrame(tick);
   }, []);
 
+  const [ringPulseKey, setRingPulseKey] = useState(0);
+
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     triggerBurst(quantity === 0);
+    if (!prefersReducedMotion()) {
+      setRingPulseKey((k) => k + 1);
+    }
     onAdd(e);
   };
 
-  const sizeClass = size === 'sm' ? 'h-7 w-7' : 'h-10 w-10';
+  const sizeClass = size === 'sm' ? 'h-8 w-8' : 'h-11 w-11';
   const iconSize = size === 'sm' ? 'h-3.5 w-3.5' : 'h-5 w-5';
   const burstActive = burstProgress < 1;
 
@@ -224,8 +229,17 @@ export function TactileAddButton({
       data-testid={testId}
       aria-label={ariaLabel}
       onClick={handleClick}
-      className={`sm-key-emerald relative flex shrink-0 items-center justify-center rounded-full ring-2 ring-white ${sizeClass} ${className}`}
+      className={`sm-key-emerald relative flex shrink-0 cursor-pointer items-center justify-center rounded-full ring-2 ring-white transition-transform duration-[120ms] ease-out active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F40] motion-reduce:transition-none ${sizeClass} ${className}`}
     >
+      {/* Subtle Leaf-Green Ring Pulse on Tap */}
+      {ringPulseKey > 0 && (
+        <span
+          key={ringPulseKey}
+          aria-hidden="true"
+          className="animate-add-ring-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#2E6F40]"
+        />
+      )}
+
       {/* 6 Radial Crisp SVG Burst Marks on First Add */}
       {burstActive && (
         <svg
@@ -248,7 +262,7 @@ export function TactileAddButton({
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke="#059669"
+                stroke="#2E6F40"
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 opacity={Math.max(0, 1 - burstProgress * 1.15)}

@@ -641,7 +641,7 @@ export function QuickShoppingListPage({
                   onClick={() => handleToggleStaple(staple)}
                   className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                     selected
-                      ? 'border-[#16A34A] bg-[#F0FDF4] text-[#15803D]'
+                      ? 'border-[#16A34A] bg-[#F0FDF4] text-[#2E6F40]'
                       : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#CBD5E1] hover:bg-white'
                   }`}
                 >
@@ -672,7 +672,7 @@ export function QuickShoppingListPage({
             type="submit"
             data-testid="quicklist-add-btn"
             disabled={!inputValue.trim()}
-            className="min-h-[48px] shrink-0 rounded-xl bg-[#16A34A] px-4 text-xs font-bold text-white transition-colors hover:bg-[#15803D] active:scale-[0.98] disabled:opacity-45 sm:px-5 sm:text-sm"
+            className="min-h-[48px] shrink-0 rounded-xl bg-[#16A34A] px-4 text-xs font-bold text-white transition-colors hover:bg-[#2E6F40] active:scale-[0.98] disabled:opacity-45 sm:px-5 sm:text-sm"
           >
             {t.quickList.addToList}
           </button>
@@ -722,7 +722,7 @@ export function QuickShoppingListPage({
                     {entry.displayLabel}
                   </h3>
                   {entry.fulfilled && (
-                    <span className="shrink-0 rounded-md bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+                    <span className="shrink-0 rounded-md bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#2E6F40]">
                       {t.quickList.inCartBadge}
                     </span>
                   )}

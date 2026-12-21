@@ -5,7 +5,6 @@ import {
   LayoutGrid,
   ShoppingBag,
 } from 'lucide-react';
-import { HighlightBadgeSvg } from '../components/icons/BrandIcons';
 import { DepartmentHeroBanner } from '../components/DepartmentHeroBanner';
 import { ProductCard } from '../components/ProductCard';
 import {
@@ -23,6 +22,7 @@ import type {
   OrderRecord,
   Product,
 } from '../types/grocery';
+import { getDepartmentTheme } from '../styles/departmentThemes';
 import {
   getDepartmentFallbackSvgDataUri,
   getDepartmentLabel,
@@ -59,21 +59,21 @@ interface DepartmentStorefrontPageProps {
 
 const DEPT_HERO_COPY = {
   ku: {
-    subtitle: 'هەڵبژێردراوی تایبەت لەگەڵ گەیاندنی خێرا و بانکی کاش',
+    subtitle: 'هەڵبژێردراوی ماڵ بە نرخی کەمتر لە بازاڕ و بانکی کاش',
     kicker: 'تایبەتی ئەم بەشە',
     headline: 'داوا بکە و بانکی کاش کۆبکەرەوە بۆ داواکاری داهاتووت',
     cta: 'هەموو بەرهەمەکان',
     allLabel: 'هەمووی',
   },
   ar: {
-    subtitle: 'اختيارات مميزة مع توصيل سريع ورصيد كاش بنك',
+    subtitle: 'اختيارات يومية بأسعار أقل من السوق ورصيد كاش بنك',
     kicker: 'مختارات القسم',
-    headline: 'اطلب الآن واكسب رصيد كاش بنك مع كل توصيل',
+    headline: 'اطلب الآن واكسب رصيد كاش بنك مع كل طلب',
     cta: 'عرض الكل',
     allLabel: 'الكل',
   },
   en: {
-    subtitle: 'Curated selection with fast delivery & Cash Bank rewards',
+    subtitle: 'Curated everyday essentials at lower prices than the bazaar & Cash Bank',
     kicker: 'Department Spotlight',
     headline: 'Earn spendable Cash Bank on every delivered order',
     cta: 'Explore All',
@@ -192,15 +192,19 @@ export function DepartmentStorefrontPage({
     setOptionsTarget(null);
   };
 
+  const deptTheme = getDepartmentTheme(department.id);
+  const gridContainerClass = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
+
   const renderProductCard = (product: Product, idx: number) => (
     <ProductCard
       key={product.id}
       product={product}
       categories={categories}
+      departmentId={department.id}
       quantity={getQuantity(product.id)}
       language={language}
       t={t}
-      layout="masonry"
+      layout="supermarket"
       masonryIndex={idx}
       isFavorite={isFavorite(product.id)}
       orderedCount={orderedStatsMap.get(product.id)?.orderCount ?? 0}
@@ -217,7 +221,7 @@ export function DepartmentStorefrontPage({
     <>
       <main
         data-testid={`department-page-${department.id}`}
-        className="animate-dept-page-enter w-full space-y-4 pt-3.5 pb-6 sm:space-y-5 sm:pt-5"
+        className="animate-dept-page-enter w-full space-y-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-6 sm:space-y-5"
       >
         <DepartmentHeroBanner
           departmentId={department.id}
@@ -262,11 +266,11 @@ export function DepartmentStorefrontPage({
                       className="h-4 w-4 fill-rose-500 text-rose-500"
                       aria-hidden="true"
                     />
-                    <h2 className="font-display text-sm font-extrabold text-[#141A15]">
+                    <h2 className="font-display text-sm font-extrabold text-[#1C1C1C]">
                       {t.categoriesPage.forYouSectionHeader}
                     </h2>
                   </div>
-                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                  <div className={gridContainerClass}>
                     {forYouFeed.personalItems.map(({ product }, idx) =>
                       renderProductCard(product, idx)
                     )}
@@ -283,22 +287,7 @@ export function DepartmentStorefrontPage({
                   }
                   className="space-y-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <HighlightBadgeSvg
-                        className="h-4 w-4 text-emerald-600"
-                      />
-                      <h2 className="font-display text-sm font-extrabold text-[#141A15]">
-                        {forYouFeed.hasPersonalItems
-                          ? t.categoriesPage.morePopularHeader
-                          : t.categoriesPage.popularDealsHeader}
-                      </h2>
-                    </div>
-                    <span className="text-xs font-semibold text-gray-500 tabular-nums">
-                      {products.length} {t.storefront.itemsCount}
-                    </span>
-                  </div>
-                  <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                  <div className={gridContainerClass}>
                     {forYouFeed.discoveryItems.map((prod, idx) =>
                       renderProductCard(prod, idx)
                     )}
@@ -309,11 +298,11 @@ export function DepartmentStorefrontPage({
           ) : (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
-                <h2 className="truncate font-display text-sm font-extrabold text-[#141A15]">
+                <h2 className="truncate font-display text-sm font-extrabold text-[#1C1C1C]">
                   {selectedCategory
                     ? getNameByLang(selectedCategory, language)
                     : label}
-                  <span className="ms-1.5 text-xs font-semibold text-gray-500 tabular-nums">
+                  <span className="ms-1.5 text-xs font-semibold opacity-75 tabular-nums">
                     ({filteredProducts.length})
                   </span>
                 </h2>
@@ -323,14 +312,14 @@ export function DepartmentStorefrontPage({
                     setSelectedCategoryId('all');
                     setSearchQuery('');
                   }}
-                  className="min-h-[36px] shrink-0 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 active:scale-95"
+                  className={`min-h-[44px] shrink-0 cursor-pointer rounded-lg px-2.5 text-xs font-bold active:scale-95 ${deptTheme.primaryAccentTextClass}`}
                 >
                   {t.categoriesPage.backToForYou}
                 </button>
               </div>
 
               {filteredProducts.length > 0 ? (
-                <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
+                <div className={gridContainerClass}>
                   {filteredProducts.map((prod, idx) =>
                     renderProductCard(prod, idx)
                   )}
@@ -349,7 +338,7 @@ export function DepartmentStorefrontPage({
                       setSearchQuery('');
                       setSelectedCategoryId('all');
                     }}
-                    className="mt-3 inline-flex min-h-[42px] items-center justify-center rounded-full bg-emerald-600 px-4 text-xs font-bold text-white active:scale-95"
+                    className="mt-3 inline-flex min-h-[42px] items-center justify-center rounded-full bg-[#0B875B] px-4 text-xs font-bold text-white active:scale-95"
                   >
                     {t.storefront.resetFilters}
                   </button>
@@ -380,7 +369,7 @@ export function DepartmentStorefrontPage({
                 type="button"
                 data-testid="dept-jump-grocery-btn"
                 onClick={onOpenGrocery}
-                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-extrabold text-white shadow-md transition-transform duration-150 hover:bg-emerald-700 active:scale-[0.98]"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#0B875B] px-5 text-sm font-extrabold text-white shadow-md transition-transform duration-150 hover:bg-[#096E4A] active:scale-[0.98]"
               >
                 <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t.hub.browseSupermarketCta}</span>
@@ -397,7 +386,7 @@ export function DepartmentStorefrontPage({
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-[#F8FAFC] px-5 text-xs font-bold text-slate-700 transition-transform duration-150 hover:bg-gray-100 active:scale-[0.98]"
               >
                 <LayoutGrid
-                  className="h-4 w-4 shrink-0 text-emerald-700"
+                  className="h-4 w-4 shrink-0 text-[#0B875B]"
                   aria-hidden="true"
                 />
                 <span>{t.hub.backToAllDepartments}</span>

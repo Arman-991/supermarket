@@ -147,7 +147,7 @@ export function ClubCampaignBanners({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#15803D] text-white">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2E6F40] text-white">
                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
@@ -173,7 +173,7 @@ export function ClubCampaignBanners({
               <button
                 type="button"
                 onClick={onOpenCart}
-                className="shrink-0 rounded-lg bg-[#15803D] px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-800"
+                className="shrink-0 rounded-lg bg-[#2E6F40] px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-800"
               >
                 {c.viewBasket}
               </button>
@@ -200,7 +200,7 @@ export function ClubCampaignBanners({
               <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    salaryUnlocked ? 'bg-[#15803D]' : 'bg-amber-500'
+                    salaryUnlocked ? 'bg-[#2E6F40]' : 'bg-amber-500'
                   }`}
                   style={{ width: `${Math.max(4, salaryProgressPct)}%` }}
                 />

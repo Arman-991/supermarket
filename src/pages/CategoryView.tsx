@@ -155,7 +155,7 @@ export function CategoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={copy.searchIn(activeTitle)}
               aria-label={copy.searchIn(activeTitle)}
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:bg-white focus:outline-none"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E6F40] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -198,7 +198,7 @@ export function CategoryView({
                 onClick={() => onSelectCategory(cat.id)}
                 className={`flex w-20 flex-shrink-0 snap-center flex-col items-center justify-start bg-transparent px-1 pt-1 pb-2 text-center shadow-none transition-colors active:scale-95 ${
                   isSelected
-                    ? 'border-b-2 border-[#15803D]'
+                    ? 'border-b-2 border-[#2E6F40]'
                     : 'border-b-2 border-transparent hover:border-slate-200'
                 }`}
               >
@@ -212,7 +212,7 @@ export function CategoryView({
                 <span
                   className={`line-clamp-2 text-[11px] leading-tight ${
                     isSelected
-                      ? 'font-bold text-[#15803D]'
+                      ? 'font-bold text-[#2E6F40]'
                       : 'font-semibold text-slate-700'
                   }`}
                 >
@@ -234,7 +234,7 @@ export function CategoryView({
               onClick={() => setSelectedSubId('all')}
               className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
                 selectedSubId === 'all'
-                  ? 'bg-[#15803D] text-white shadow-2xs'
+                  ? 'bg-[#2E6F40] text-white shadow-2xs'
                   : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
@@ -250,7 +250,7 @@ export function CategoryView({
                   onClick={() => setSelectedSubId(sub.id)}
                   className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
                     active
-                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      ? 'bg-[#2E6F40] text-white shadow-2xs'
                       : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -304,7 +304,7 @@ export function CategoryView({
                 setSelectedSubId('all');
                 setSearchQuery('');
               }}
-              className="mt-4 min-h-[44px] rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
+              className="mt-4 min-h-[44px] rounded-xl bg-[#2E6F40] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
             >
               {copy.resetFilters}
             </button>

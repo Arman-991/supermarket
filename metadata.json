@@ -1,6 +1,6 @@
 {
   "name": "Suppermart",
-  "description": "Fast neighborhood grocery & department delivery in Kurdish Sorani, Arabic, and English.",
+  "description": "One stop in Erbil for fresh produce, food, and daily essentials at lower prices than the bazaar in Kurdish Sorani, Arabic, and English.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

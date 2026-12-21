@@ -1159,7 +1159,7 @@ export function SettingsTab({
 
           <div className="flex items-center gap-2.5">
             {clubSavedNotice && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#15803D]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#EBF7F0] px-2.5 py-1 text-xs font-semibold text-[#2E6F40]">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.common.saved}
               </span>
@@ -1169,7 +1169,7 @@ export function SettingsTab({
               onClick={() => setClubConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors ${
                 clubConfig.enabled
-                  ? 'bg-[#15803D] text-white'
+                  ? 'bg-[#2E6F40] text-white'
                   : 'border border-[#D4DAD2] bg-[#FAFBF9] text-[#5B665D]'
               }`}
             >
@@ -1558,7 +1558,7 @@ export function SettingsTab({
                 }
                 className={`min-h-[34px] rounded-lg px-3 text-xs font-bold ${
                   clubConfig.founding500Enabled
-                    ? 'bg-[#15803D] text-white'
+                    ? 'bg-[#2E6F40] text-white'
                     : 'border border-[#D4DAD2] bg-white text-[#5B665D]'
                 }`}
               >
@@ -1641,7 +1641,7 @@ export function SettingsTab({
           <div className="space-y-3 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/60 to-white p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Gift className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                <Gift className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                 <h4 className="text-sm font-extrabold text-[#141A15]">
                   {language === 'ku'
                     ? 'پاداشتی هەفتەی مووچە (٢٥ بۆ ٥)'
@@ -1661,7 +1661,7 @@ export function SettingsTab({
                 }
                 className={`min-h-[34px] rounded-lg px-3 text-xs font-bold ${
                   clubConfig.salaryWeekEnabled
-                    ? 'bg-[#15803D] text-white'
+                    ? 'bg-[#2E6F40] text-white'
                     : 'border border-[#D4DAD2] bg-white text-[#5B665D]'
                 }`}
               >
@@ -1759,7 +1759,7 @@ export function SettingsTab({
             data-testid="save-club-settings-btn"
             disabled={savingClub}
             onClick={() => void handleSaveClubConfig()}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#116430] disabled:opacity-60"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#116430] disabled:opacity-60"
           >
             {savingClub ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

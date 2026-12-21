@@ -233,7 +233,7 @@ const DRIVER_COPY = {
     packedReadyBadge: 'کۆکراوەتەوە و ئامادەیە',
     signOut: 'دەرچوون',
     copyLocationBtn: 'کۆپیکردنی شوێن',
-    copiedForWaze: 'کۆپیکرا! لە Waze دایبنێ ✓',
+    copiedForWaze: 'کۆپیکرا! لە Waze دایبنێ',
     wazeBtn: 'کردنەوە لە Waze',
     googleMapsBtn: 'نەخشەی گووگڵ',
     gpsTelemetryActive: 'GPS چالاکە • {km} کم بۆ کڕیار',
@@ -304,7 +304,7 @@ const DRIVER_COPY = {
     packedReadyBadge: 'مجهز وجاهز للاستلام',
     signOut: 'خروج',
     copyLocationBtn: 'نسخ الموقع',
-    copiedForWaze: 'تم النسخ! الصق في Waze ✓',
+    copiedForWaze: 'تم النسخ! الصق في Waze',
     wazeBtn: 'فتح في Waze',
     googleMapsBtn: 'خرائط جوجل',
     gpsTelemetryActive: 'GPS نشط • {km} كم للعميل',
@@ -375,7 +375,7 @@ const DRIVER_COPY = {
     packedReadyBadge: 'Packed & Ready',
     signOut: 'Sign Out',
     copyLocationBtn: 'Copy Location',
-    copiedForWaze: 'Copied! Paste in Waze ✓',
+    copiedForWaze: 'Copied! Paste in Waze',
     wazeBtn: 'Open in Waze',
     googleMapsBtn: 'Google Maps',
     gpsTelemetryActive: 'GPS Active • {km} km to customer',
@@ -2471,7 +2471,7 @@ export default function DriverApp() {
                       {isFlexOrder && (
                         <div
                           data-testid="driver-flex-payment-banner"
-                          className="rounded-2xl border-2 border-[#15803D] bg-[#F8FAFC] p-3.5 shadow-xs sm:p-4"
+                          className="rounded-2xl border-2 border-[#2E6F40] bg-[#F8FAFC] p-3.5 shadow-xs sm:p-4"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="rounded-lg bg-[#F59E0B] px-2.5 py-1 text-[11px] font-black tracking-wide text-[#141A15]">
@@ -2496,7 +2496,7 @@ export default function DriverApp() {
                           >
                             <div
                               data-testid="driver-flex-collect-now"
-                              className="rounded-xl bg-[#15803D] px-3.5 py-3 text-white shadow-xs"
+                              className="rounded-xl bg-[#2E6F40] px-3.5 py-3 text-white shadow-xs"
                             >
                               <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-100">
                                 {flexCopy.collectNowLabel}
@@ -2769,13 +2769,13 @@ export default function DriverApp() {
                         <div
                           className={`rounded-2xl p-3 sm:p-3.5 ${
                             isFlexOrder
-                              ? 'border border-[#15803D]/30 bg-emerald-50'
+                              ? 'border border-[#2E6F40]/30 bg-emerald-50'
                               : 'bg-[#FEF7EC]'
                           }`}
                         >
                           <p
                             className={`text-[11px] font-bold ${
-                              isFlexOrder ? 'text-[#15803D]' : 'text-amber-900'
+                              isFlexOrder ? 'text-[#2E6F40]' : 'text-amber-900'
                             }`}
                           >
                             {isFlexOrder ? flexCopy.collectNowLabel : c.metricCod}
@@ -2800,7 +2800,7 @@ export default function DriverApp() {
                               rel={whatsappUrl ? 'noopener noreferrer' : undefined}
                               data-testid="driver-whatsapp-btn"
                               aria-label={c.whatsappBtn}
-                              className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-3 text-sm font-extrabold text-white transition-colors hover:bg-[#15803D]"
+                              className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-3 text-sm font-extrabold text-white transition-colors hover:bg-[#2E6F40]"
                             >
                               <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                               <span className="truncate">{c.whatsappBtn}</span>
@@ -3031,9 +3031,9 @@ export default function DriverApp() {
               label={c.downloadExcelBtn}
               downloadedLabel={
                 language === 'ku'
-                  ? 'داگیرا ✓'
+                  ? 'داگیرا'
                   : language === 'ar'
-                    ? 'تم التنزيل ✓'
+                    ? 'تم التنزيل'
                     : 'Downloaded'
               }
               onDownload={handleDownloadExcel}

@@ -948,6 +948,103 @@ service cloud.firestore {
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidSeasonalThemeConfig(data) {
+      return data.keys().hasAll(['activePreset']) &&
+        data.keys().hasOnly([
+          'activePreset', 'christmasSubTone', 'bannerTitle', 'bannerSubtitle',
+          'customPrimaryBg', 'customSecondaryBg', 'customPriceStickerBg',
+          'showAwningAndGarland', 'showCardCornerDecorations', 'showGutterMotifs',
+          'enableMotion', 'cardSizeMode', 'customBackgroundImageUrl',
+          'departmentOverrides', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.activePreset in [
+          'classic_everyday', 'christmas_newyear', 'spring_newroz',
+          'ramadan_eid', 'summer_fresh', 'custom'
+        ] &&
+        (!('christmasSubTone' in data) || data.christmasSubTone in ['emerald', 'crimson']) &&
+        (!('bannerTitle' in data) || data.bannerTitle is map) &&
+        (!('bannerSubtitle' in data) || data.bannerSubtitle is map) &&
+        (!('customPrimaryBg' in data) || (data.customPrimaryBg is string && data.customPrimaryBg.size() <= 16)) &&
+        (!('customSecondaryBg' in data) || (data.customSecondaryBg is string && data.customSecondaryBg.size() <= 16)) &&
+        (!('customPriceStickerBg' in data) || (data.customPriceStickerBg is string && data.customPriceStickerBg.size() <= 16)) &&
+        (!('showAwningAndGarland' in data) || data.showAwningAndGarland is bool) &&
+        (!('showCardCornerDecorations' in data) || data.showCardCornerDecorations is bool) &&
+        (!('showGutterMotifs' in data) || data.showGutterMotifs is bool) &&
+        (!('enableMotion' in data) || data.enableMotion is bool) &&
+        (!('cardSizeMode' in data) || data.cardSizeMode in ['big', 'extra_big']) &&
+        (!('customBackgroundImageUrl' in data) || (data.customBackgroundImageUrl is string && data.customBackgroundImageUrl.size() <= 1000)) &&
+        (!('departmentOverrides' in data) || data.departmentOverrides is map) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSeasonalLayerConfig(data) {
+      return data.keys().hasAll(['enabled', 'presetId']) &&
+        data.keys().hasOnly([
+          'enabled', 'presetId', 'applyScope', 'backgroundColor',
+          'backgroundImageUrl', 'backgroundOverlayOpacity',
+          'headerAwningPngUrl', 'leftGarlandPngUrl', 'rightGarlandPngUrl',
+          'cardCornerPngUrl', 'showAwning', 'showSideGarlands',
+          'showCardCorners', 'showParticles', 'particleType',
+          'optionalSeasonalRibbonTitle', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.presetId in [
+          'everyday_off', 'christmas_emerald', 'holiday_crimson',
+          'spring_newroz', 'ramadan_eid', 'custom'
+        ] &&
+        (!('applyScope' in data) || data.applyScope in ['supermarket_only', 'all_retail_except_restaurants']) &&
+        (!('backgroundColor' in data) || (data.backgroundColor is string && data.backgroundColor.size() <= 240)) &&
+        (!('backgroundImageUrl' in data) || (data.backgroundImageUrl is string && data.backgroundImageUrl.size() <= 1000)) &&
+        (!('backgroundOverlayOpacity' in data) || (data.backgroundOverlayOpacity is number && data.backgroundOverlayOpacity >= 0 && data.backgroundOverlayOpacity <= 1)) &&
+        (!('headerAwningPngUrl' in data) || (data.headerAwningPngUrl is string && data.headerAwningPngUrl.size() <= 1000)) &&
+        (!('leftGarlandPngUrl' in data) || (data.leftGarlandPngUrl is string && data.leftGarlandPngUrl.size() <= 1000)) &&
+        (!('rightGarlandPngUrl' in data) || (data.rightGarlandPngUrl is string && data.rightGarlandPngUrl.size() <= 1000)) &&
+        (!('cardCornerPngUrl' in data) || (data.cardCornerPngUrl is string && data.cardCornerPngUrl.size() <= 1000)) &&
+        (!('showAwning' in data) || data.showAwning is bool) &&
+        (!('showSideGarlands' in data) || data.showSideGarlands is bool) &&
+        (!('showCardCorners' in data) || data.showCardCorners is bool) &&
+        (!('showParticles' in data) || data.showParticles is bool) &&
+        (!('particleType' in data) || data.particleType in ['snow', 'petals', 'gold_dots', 'none']) &&
+        (!('optionalSeasonalRibbonTitle' in data) || data.optionalSeasonalRibbonTitle is map) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSeasonalMaskConfig(data) {
+      return data.keys().hasAll(['enabled', 'presetId']) &&
+        data.keys().hasOnly([
+          'enabled', 'presetId', 'backgroundColor', 'backgroundImageUrl',
+          'plaqueBgColor', 'priceStickerBgColor',
+          'awningPngUrl', 'leftGarlandPngUrl', 'rightGarlandPngUrl',
+          'cardCornerPngUrl', 'showAwning', 'showSideGarlands',
+          'showCardCorners', 'showParticles', 'particleType',
+          'bannerTitle', 'bannerSubtitle', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.presetId in [
+          'everyday_off', 'christmas_holiday_feast', 'holiday_crimson',
+          'spring_newroz', 'ramadan_eid', 'custom'
+        ] &&
+        (!('backgroundColor' in data) || (data.backgroundColor is string && data.backgroundColor.size() <= 240)) &&
+        (!('backgroundImageUrl' in data) || (data.backgroundImageUrl is string && data.backgroundImageUrl.size() <= 1000)) &&
+        (!('plaqueBgColor' in data) || (data.plaqueBgColor is string && data.plaqueBgColor.size() <= 40)) &&
+        (!('priceStickerBgColor' in data) || (data.priceStickerBgColor is string && data.priceStickerBgColor.size() <= 40)) &&
+        (!('awningPngUrl' in data) || (data.awningPngUrl is string && data.awningPngUrl.size() <= 1000)) &&
+        (!('leftGarlandPngUrl' in data) || (data.leftGarlandPngUrl is string && data.leftGarlandPngUrl.size() <= 1000)) &&
+        (!('rightGarlandPngUrl' in data) || (data.rightGarlandPngUrl is string && data.rightGarlandPngUrl.size() <= 1000)) &&
+        (!('cardCornerPngUrl' in data) || (data.cardCornerPngUrl is string && data.cardCornerPngUrl.size() <= 1000)) &&
+        (!('showAwning' in data) || data.showAwning is bool) &&
+        (!('showSideGarlands' in data) || data.showSideGarlands is bool) &&
+        (!('showCardCorners' in data) || data.showCardCorners is bool) &&
+        (!('showParticles' in data) || data.showParticles is bool) &&
+        (!('particleType' in data) || data.particleType in ['snow', 'petals', 'gold_dots', 'none']) &&
+        (!('bannerTitle' in data) || isValidTrilingualMap(data.bannerTitle, 120)) &&
+        (!('bannerSubtitle' in data) || isValidTrilingualMap(data.bannerSubtitle, 160)) &&
+        (!('updatedAtMs' in data) || data.updatedAtMs is number) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     function isValidMembershipCode(data, codeId) {
       return data.keys().hasAll([
           'code', 'status', 'planId', 'planName', 'priceIqd',
@@ -1615,6 +1712,9 @@ service cloud.firestore {
         settingId == 'appConfig' ||
         settingId == 'storeConfig' ||
         settingId == 'branding' ||
+        settingId == 'seasonalTheme' ||
+        settingId == 'seasonalLayer' ||
+        settingId == 'seasonalMask' ||
         settingId == 'catalogMeta' ||
         settingId == 'driverRates' ||
         (settingId == 'ownerAuth' && isSignedIn()) ||
@@ -1647,6 +1747,15 @@ service cloud.firestore {
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'branding' &&
             isValidBrandingSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalTheme' &&
+            isValidSeasonalThemeConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalLayer' &&
+            isValidSeasonalLayerConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalMask' &&
+            isValidSeasonalMaskConfig(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'catalogMeta' &&
             isValidCatalogMeta(incoming()) &&
@@ -1718,6 +1827,15 @@ service cloud.firestore {
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'branding' &&
             isValidBrandingSettings(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalTheme' &&
+            isValidSeasonalThemeConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalLayer' &&
+            isValidSeasonalLayerConfig(incoming()) &&
+            (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
+          (settingId == 'seasonalMask' &&
+            isValidSeasonalMaskConfig(incoming()) &&
             (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)) ||
           (settingId == 'catalogMeta' &&
             isValidCatalogMeta(incoming()) &&

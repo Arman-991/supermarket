@@ -5,6 +5,7 @@ import {
 } from './components/VideoSplashScreen';
 import { APP_CONFIG } from './config/appConfig';
 import { FlyToBasketProvider } from './context/FlyToBasketContext';
+import { SeasonalMaskProvider } from './context/SeasonalMaskContext';
 import { StoreConfigProvider } from './context/StoreConfigContext';
 import {
   APP_NAVIGATE_EVENT,
@@ -194,17 +195,19 @@ export default function App() {
   if (isAdminRoute) {
     return (
       <StoreConfigProvider>
-        {ownerQuickSwitchBar}
-        <Suspense
-          fallback={
-            <div className="flex min-h-dvh items-center justify-center bg-[#F6F7F5] p-6">
-              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
-            </div>
-          }
-        >
-          <AdminApp />
-        </Suspense>
-        {teamLoginModal}
+        <SeasonalMaskProvider>
+          {ownerQuickSwitchBar}
+          <Suspense
+            fallback={
+              <div className="flex min-h-dvh items-center justify-center bg-[#F6F7F5] p-6">
+                <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E4E7E2] border-t-[#15663C]" />
+              </div>
+            }
+          >
+            <AdminApp />
+          </Suspense>
+          {teamLoginModal}
+        </SeasonalMaskProvider>
       </StoreConfigProvider>
     );
   }
@@ -252,7 +255,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] p-6">
-              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#15803D]" />
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#2E6F40]" />
             </div>
           }
         >
@@ -265,24 +268,26 @@ export default function App() {
 
   return (
     <StoreConfigProvider>
-      <FlyToBasketProvider>
-        {ownerQuickSwitchBar}
-        {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
-        <Suspense
-          fallback={
-            <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">
-              <img
-                src={APP_CONFIG.logoUrl}
-                alt={APP_CONFIG.brandName}
-                className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
-              />
-            </div>
-          }
-        >
-          <CustomerApp splashDone={!showSplash} />
-        </Suspense>
-        {teamLoginModal}
-      </FlyToBasketProvider>
+      <SeasonalMaskProvider>
+        <FlyToBasketProvider>
+          {ownerQuickSwitchBar}
+          {showSplash && <VideoSplashScreen onFinish={handleSplashFinish} />}
+          <Suspense
+            fallback={
+              <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0B8B4E] p-6">
+                <img
+                  src={APP_CONFIG.logoUrl}
+                  alt={APP_CONFIG.brandName}
+                  className="h-20 w-20 rounded-2xl object-cover shadow-lg ring-2 ring-white/25"
+                />
+              </div>
+            }
+          >
+            <CustomerApp splashDone={!showSplash} />
+          </Suspense>
+          {teamLoginModal}
+        </FlyToBasketProvider>
+      </SeasonalMaskProvider>
     </StoreConfigProvider>
   );
 }

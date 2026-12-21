@@ -1,4 +1,10 @@
 import { APP_CONFIG } from '../config/appConfig';
+import {
+  OG_IMAGE_ABSOLUTE_URL,
+  SITE_CANONICAL_URL,
+  STORE_WHATSAPP_DIGITS,
+  SUPPERMART_STRINGS,
+} from '../data/strings';
 import type { Language } from '../types/grocery';
 
 export interface SeoMetadataInput {
@@ -22,7 +28,7 @@ export interface SeoMetadataResult {
   jsonLd: Record<string, unknown>;
 }
 
-const DEFAULT_PUBLIC_ORIGIN = 'https://suppermart.iq';
+const DEFAULT_PUBLIC_ORIGIN = SITE_CANONICAL_URL.replace(/\/+$/, '');
 
 function sanitizeOrigin(origin?: string): string {
   if (!origin || typeof origin !== 'string') return DEFAULT_PUBLIC_ORIGIN;
@@ -47,37 +53,34 @@ export function buildSeoMetadata(input: SeoMetadataInput): SeoMetadataResult {
     { title: string; description: string; ogLocale: string; refTitle: string; refDesc: string }
   > = {
     ku: {
-      title: `${APP_CONFIG.brandName} — سوپەرمارکێت و گەیاندنی خێرا لە هەولێر`,
-      description:
-        'سەوزە و میوەی تازە، خواردن، جلوبەرگ و پێداویستی ڕۆژانە بە نرخی هەرزانتر و گەیاندنی خێرا بۆ هەموو گەڕەکەکانی هەولێر لەگەڵ پارەدانی کاش لە کاتی گەیاندن.',
+      title: SUPPERMART_STRINGS.ku.meta.title,
+      description: SUPPERMART_STRINGS.ku.meta.description,
       ogLocale: 'ckb_IQ',
       refTitle: inviter
         ? `بانگهێشت لەلایەن ${inviter} · ٣٬٠٠٠ د.ع داشکاندن لە ${APP_CONFIG.brandName}`
         : `کۆدی ${cleanRef} · ٣٬٠٠٠ د.ع داشکاندن لە ${APP_CONFIG.brandName}`,
       refDesc:
-        'لە یەکەم داواکاری خۆت لە هەولێر بڕی ٣٬٠٠٠ د.ع داشکاندن وەربگرە لە داواکاری ٢٠٬٠٠٠+ د.ع لەگەڵ گەیاندنی خێرا و پارەدان لە کاتی گەیاندن.',
+        'لە یەکەم داواکاری خۆت لە هەولێر بڕی ٣٬٠٠٠ د.ع داشکاندن وەربگرە لە داواکاری ٢٠٬٠٠٠+ د.ع بە نرخی کەمتر لە بازاڕ و پارەدانی کاش لە بەردەرگا.',
     },
     ar: {
-      title: `${APP_CONFIG.brandName} — توصيل بقالة واحتياجات سريعة في أربيل`,
-      description:
-        'خضار وفواكه طازجة، مطاعم، أزياء ومستلزمات منزلية بأفضل الأسعار مع توصيل سريع في أربيل وخدمة الدفع نقداً عند الاستلام ومكافآت كاش بنك.',
+      title: SUPPERMART_STRINGS.ar.meta.title,
+      description: SUPPERMART_STRINGS.ar.meta.description,
       ogLocale: 'ar_IQ',
       refTitle: inviter
         ? `دعوة من ${inviter} · خصم 3,000 د.ع في ${APP_CONFIG.brandName}`
         : `كود ${cleanRef} · خصم 3,000 د.ع في ${APP_CONFIG.brandName}`,
       refDesc:
-        'احصل على خصم فوري 3,000 د.ع على أول طلب بقيمة 20,000+ د.ع في أربيل مع توصيل سريع والدفع عند الاستلام.',
+        'احصل على خصم 3,000 د.ع على أول طلب بقيمة 20,000+ د.ع في أربيل بأسعار أقل من السوق والدفع نقداً عند الباب.',
     },
     en: {
-      title: `${APP_CONFIG.brandName} — Fast Grocery & Daily Delivery in Erbil`,
-      description:
-        'Fresh groceries, food, fashion, and home essentials delivered fast across Erbil with SupperMart Club savings, Flex 70/30, and Cash on Delivery.',
+      title: SUPPERMART_STRINGS.en.meta.title,
+      description: SUPPERMART_STRINGS.en.meta.description,
       ogLocale: 'en_US',
       refTitle: inviter
         ? `Invited by ${inviter} · 3,000 IQD off at ${APP_CONFIG.brandName}`
         : `Code ${cleanRef} · 3,000 IQD off at ${APP_CONFIG.brandName}`,
       refDesc:
-        'Unlock 3,000 IQD instant discount on your first 20,000+ IQD order in Erbil with fast doorstep delivery and Cash on Delivery.',
+        'Get 3,000 IQD off your first 20,000+ IQD Erbil basket at lower prices than the bazaar, with Cash on Delivery.',
     },
   };
 
@@ -85,24 +88,27 @@ export function buildSeoMetadata(input: SeoMetadataInput): SeoMetadataResult {
 
   const title = cleanRef ? selected.refTitle : selected.title;
   const description = cleanRef ? selected.refDesc : selected.description;
-  const ogImage = `${origin}/screenshot-desktop.png`;
+  const ogImage =
+    origin === DEFAULT_PUBLIC_ORIGIN
+      ? OG_IMAGE_ABSOLUTE_URL
+      : `${origin}/og-suppermart-erbil.webp`;
   const canonicalUrl = cleanRef
-    ? `${origin}/?ref=${encodeURIComponent(cleanRef)}`
+    ? `${DEFAULT_PUBLIC_ORIGIN}/?ref=${encodeURIComponent(cleanRef)}`
     : activeView && activeView !== 'market'
-      ? `${origin}/?view=${encodeURIComponent(activeView)}`
-      : `${origin}/`;
+      ? `${DEFAULT_PUBLIC_ORIGIN}/?view=${encodeURIComponent(activeView)}`
+      : `${DEFAULT_PUBLIC_ORIGIN}/`;
 
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'GroceryStore',
     name: APP_CONFIG.brandName,
-    description: baseCopy.en.description,
-    url: origin,
-    image: `${origin}/logo-icon.png`,
-    telephone: `+${APP_CONFIG.supportWhatsappPhone}`,
+    description: SUPPERMART_STRINGS.en.meta.description,
+    url: SITE_CANONICAL_URL,
+    image: OG_IMAGE_ABSOLUTE_URL,
+    telephone: `+${STORE_WHATSAPP_DIGITS}`,
     priceRange: 'IQD',
     currenciesAccepted: 'IQD',
-    paymentAccepted: 'Cash on Delivery, SupperMart Flex 70/30',
+    paymentAccepted: 'Cash on Delivery',
     openingHours: 'Mo-Su 08:00-23:00',
     address: {
       '@type': 'PostalAddress',
@@ -147,9 +153,7 @@ function upsertMetaTag(
 }
 
 export function applySeoToDocument(input: SeoMetadataInput): SeoMetadataResult {
-  const origin =
-    input.origin ||
-    (typeof window !== 'undefined' ? window.location.origin : DEFAULT_PUBLIC_ORIGIN);
+  const origin = input.origin || DEFAULT_PUBLIC_ORIGIN;
   const meta = buildSeoMetadata({ ...input, origin });
 
   if (typeof document === 'undefined') return meta;
@@ -164,10 +168,15 @@ export function applySeoToDocument(input: SeoMetadataInput): SeoMetadataResult {
   upsertMetaTag('property', 'og:title', meta.ogTitle);
   upsertMetaTag('property', 'og:description', meta.ogDescription);
   upsertMetaTag('property', 'og:image', meta.ogImage);
+  upsertMetaTag('property', 'og:image:secure_url', meta.ogImage);
+  upsertMetaTag('property', 'og:image:type', 'image/webp');
+  upsertMetaTag('property', 'og:image:width', '1200');
+  upsertMetaTag('property', 'og:image:height', '630');
   upsertMetaTag('property', 'og:url', meta.ogUrl);
   upsertMetaTag('property', 'og:locale', meta.ogLocale);
 
   upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+  upsertMetaTag('name', 'twitter:url', meta.ogUrl);
   upsertMetaTag('name', 'twitter:title', meta.ogTitle);
   upsertMetaTag('name', 'twitter:description', meta.ogDescription);
   upsertMetaTag('name', 'twitter:image', meta.ogImage);

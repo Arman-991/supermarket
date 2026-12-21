@@ -557,7 +557,7 @@ export function GrowthPromosTab({
       {/* Header & Sub-Tab Switcher */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-[#15803D]">
+          <div className="flex items-center gap-2 text-[#2E6F40]">
             <Megaphone className="h-5 w-5" aria-hidden="true" />
             <h2 className="text-lg font-extrabold text-slate-900">{copy.title}</h2>
           </div>
@@ -582,7 +582,7 @@ export function GrowthPromosTab({
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white transition hover:bg-[#116831]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white transition hover:bg-[#116831]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>{copy.createCode}</span>
@@ -603,7 +603,7 @@ export function GrowthPromosTab({
           onClick={() => setSubTab('promos')}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition ${
             subTab === 'promos'
-              ? 'bg-[#15803D] text-white'
+              ? 'bg-[#2E6F40] text-white'
               : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -627,7 +627,7 @@ export function GrowthPromosTab({
           onClick={() => setSubTab('stories')}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition ${
             subTab === 'stories'
-              ? 'bg-[#15803D] text-white'
+              ? 'bg-[#2E6F40] text-white'
               : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -666,7 +666,7 @@ export function GrowthPromosTab({
               <p className="text-xs font-semibold text-slate-500">
                 {copy.kpiDeliveredOrders}
               </p>
-              <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-[#15803D]">
+              <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-[#2E6F40]">
                 {kpis.deliveredOrders}
               </p>
             </div>
@@ -674,7 +674,7 @@ export function GrowthPromosTab({
               <p className="text-xs font-semibold text-slate-500">
                 {copy.kpiDeliveredRevenue}
               </p>
-              <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-[#15803D]">
+              <p className="mt-1.5 text-2xl font-extrabold tabular-nums text-[#2E6F40]">
                 {formatIqdNumber(kpis.deliveredRevenue)}{' '}
                 <span className="text-sm font-bold text-slate-500">{iqdLabel}</span>
               </p>
@@ -692,7 +692,7 @@ export function GrowthPromosTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={copy.searchPlaceholder}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pe-4 ps-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white pe-4 ps-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2E6F40] focus:outline-none"
             />
           </div>
 
@@ -712,7 +712,7 @@ export function GrowthPromosTab({
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#116831]"
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white hover:bg-[#116831]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>{copy.createCode}</span>
@@ -757,7 +757,7 @@ export function GrowthPromosTab({
                               </span>
                               <span
                                 className={`text-[11px] font-bold ${
-                                  p.active ? 'text-[#15803D]' : 'text-amber-700'
+                                  p.active ? 'text-[#2E6F40]' : 'text-amber-700'
                                 }`}
                               >
                                 · {p.active ? copy.activeLabel : copy.pausedLabel}
@@ -769,7 +769,7 @@ export function GrowthPromosTab({
                           </td>
 
                           <td className="px-4 py-3.5 align-top">
-                            <p className="text-sm font-extrabold tabular-nums text-[#15803D]">
+                            <p className="text-sm font-extrabold tabular-nums text-[#2E6F40]">
                               {offerLabel}
                             </p>
                             <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
@@ -796,7 +796,7 @@ export function GrowthPromosTab({
                           <td className="px-3 py-3.5 text-end font-bold tabular-nums text-slate-900">
                             {row.uniqueNewCustomers}
                           </td>
-                          <td className="px-3 py-3.5 text-end font-extrabold tabular-nums text-[#15803D]">
+                          <td className="px-3 py-3.5 text-end font-extrabold tabular-nums text-[#2E6F40]">
                             {row.deliveredPaidOrders}
                           </td>
                           <td className="px-3 py-3.5 text-end font-semibold tabular-nums text-rose-600">
@@ -849,7 +849,7 @@ export function GrowthPromosTab({
                                     />
                                   ) : (
                                     <PlayCircle
-                                      className="h-4 w-4 text-[#15803D]"
+                                      className="h-4 w-4 text-[#2E6F40]"
                                       aria-hidden="true"
                                     />
                                   )}
@@ -970,7 +970,7 @@ export function GrowthPromosTab({
                           <span
                             className={`text-[11px] font-extrabold ${
                               claim.status === 'approved'
-                                ? 'text-[#15803D]'
+                                ? 'text-[#2E6F40]'
                                 : claim.status === 'rejected'
                                   ? 'text-rose-600'
                                   : 'text-amber-700'
@@ -991,7 +991,7 @@ export function GrowthPromosTab({
 
                         <p className="mt-1 text-xs font-bold text-slate-800">
                           {platformLabel(claim.platform)} ·{' '}
-                          <span dir="ltr" className="text-[#15803D]">
+                          <span dir="ltr" className="text-[#2E6F40]">
                             {claim.socialHandle}
                           </span>
                         </p>
@@ -1022,14 +1022,14 @@ export function GrowthPromosTab({
                             }))
                           }
                           placeholder={copy.rejectNotePlaceholder}
-                          className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#15803D] focus:bg-white focus:outline-none"
+                          className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#2E6F40] focus:bg-white focus:outline-none"
                         />
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleApproveStory(claim)}
-                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-extrabold text-white transition hover:bg-[#116831] disabled:opacity-50"
+                            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-extrabold text-white transition hover:bg-[#116831] disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                             <span>{copy.approveBtn}</span>
@@ -1055,7 +1055,7 @@ export function GrowthPromosTab({
                           href={waUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white transition hover:bg-[#116831]"
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white transition hover:bg-[#116831]"
                         >
                           <MessageCircle className="h-4 w-4" aria-hidden="true" />
                           <span>{copy.whatsappConfirmBtn}</span>
@@ -1113,7 +1113,7 @@ export function GrowthPromosTab({
                       }))
                     }
                     placeholder="ERBILFOOD"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold uppercase text-slate-900 focus:border-[#15803D] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm font-bold uppercase text-slate-900 focus:border-[#2E6F40] focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
 
@@ -1132,7 +1132,7 @@ export function GrowthPromosTab({
                       }))
                     }
                     placeholder="Zana Food Reviews"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
               </div>
@@ -1151,7 +1151,7 @@ export function GrowthPromosTab({
                           e.target.value === 'percent' ? 'percent' : 'fixed_iqd',
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   >
                     <option value="fixed_iqd">{copy.fixedIqdOption}</option>
                     <option value="percent">{copy.percentOption}</option>
@@ -1175,7 +1175,7 @@ export function GrowthPromosTab({
                         discountValue: e.target.value,
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold tabular-nums text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold tabular-nums text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
               </div>
@@ -1197,7 +1197,7 @@ export function GrowthPromosTab({
                         minOrderIqd: e.target.value,
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
 
@@ -1215,7 +1215,7 @@ export function GrowthPromosTab({
                         expiryDate: e.target.value,
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
 
@@ -1235,7 +1235,7 @@ export function GrowthPromosTab({
                       }))
                     }
                     placeholder="∞"
-                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm tabular-nums text-slate-900 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
               </div>
@@ -1251,7 +1251,7 @@ export function GrowthPromosTab({
                         firstOrderOnly: e.target.checked,
                       }))
                     }
-                    className="h-4 w-4 rounded border-slate-300 text-[#15803D] focus:ring-[#15803D]"
+                    className="h-4 w-4 rounded border-slate-300 text-[#2E6F40] focus:ring-[#2E6F40]"
                   />
                   <span>{copy.firstOrderToggle}</span>
                 </label>
@@ -1266,7 +1266,7 @@ export function GrowthPromosTab({
                         active: e.target.checked,
                       }))
                     }
-                    className="h-4 w-4 rounded border-slate-300 text-[#15803D] focus:ring-[#15803D]"
+                    className="h-4 w-4 rounded border-slate-300 text-[#2E6F40] focus:ring-[#2E6F40]"
                   />
                   <span>{copy.activeToggle}</span>
                 </label>
@@ -1283,7 +1283,7 @@ export function GrowthPromosTab({
                 <button
                   type="submit"
                   disabled={savingPromo}
-                  className="min-h-[44px] rounded-xl bg-[#15803D] px-5 text-xs font-extrabold text-white hover:bg-[#116831] disabled:opacity-50"
+                  className="min-h-[44px] rounded-xl bg-[#2E6F40] px-5 text-xs font-extrabold text-white hover:bg-[#116831] disabled:opacity-50"
                 >
                   {savingPromo ? copy.saving : copy.save}
                 </button>

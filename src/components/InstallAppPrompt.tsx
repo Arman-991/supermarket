@@ -147,7 +147,7 @@ export function InstallAppPrompt({
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#15803D]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#2E6F40]">
               <Smartphone className="h-5 w-5" aria-hidden="true" />
             </span>
             <h3
@@ -174,7 +174,7 @@ export function InstallAppPrompt({
         {isIOS ? (
           <ol className="mt-4 space-y-3">
             <li className="flex items-start gap-3 rounded-xl border border-slate-100 bg-[#F8FAFC] p-3 text-xs leading-relaxed text-slate-700">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#15803D] shadow-xs">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#2E6F40] shadow-xs">
                 <Share className="h-4 w-4" aria-hidden="true" />
               </span>
               <span>
@@ -186,7 +186,7 @@ export function InstallAppPrompt({
               </span>
             </li>
             <li className="flex items-start gap-3 rounded-xl border border-slate-100 bg-[#F8FAFC] p-3 text-xs leading-relaxed text-slate-700">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#15803D] shadow-xs">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#2E6F40] shadow-xs">
                 <PlusSquare className="h-4 w-4" aria-hidden="true" />
               </span>
               <span>
@@ -207,7 +207,7 @@ export function InstallAppPrompt({
         <button
           type="button"
           onClick={() => setShowGuideModal(false)}
-          className="mt-5 min-h-[46px] w-full rounded-xl bg-[#15803D] text-sm font-bold text-white transition-colors hover:bg-[#16A34A] active:scale-[0.98]"
+          className="mt-5 min-h-[46px] w-full rounded-xl bg-[#2E6F40] text-sm font-bold text-white transition-colors hover:bg-[#16A34A] active:scale-[0.98]"
         >
           {copy.closeBtn}
         </button>
@@ -222,7 +222,7 @@ export function InstallAppPrompt({
           type="button"
           data-testid="profile-install-app-btn"
           onClick={() => void handlePrimaryClick()}
-          className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#15803D] bg-emerald-50 px-4 text-sm font-bold text-[#15803D] transition-colors hover:bg-emerald-100 active:scale-[0.98] whitespace-nowrap"
+          className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#2E6F40] bg-emerald-50 px-4 text-sm font-bold text-[#2E6F40] transition-colors hover:bg-emerald-100 active:scale-[0.98] whitespace-nowrap"
         >
           {isIOS && !isInstallable ? (
             <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -246,9 +246,9 @@ export function InstallAppPrompt({
           type="button"
           data-testid="hub-install-app-btn"
           onClick={() => void handlePrimaryClick()}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F40]"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white shadow-xs">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2E6F40] text-white shadow-xs">
             <Download className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">

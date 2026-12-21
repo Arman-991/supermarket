@@ -312,7 +312,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       en: 'English',
     },
     onboarding: {
-      kicker: 'سوپەرمارکێتی هەولێر · گەیاندنی خێرا',
+      kicker: 'سوپەرمارکێتی هەولێر · نرخی کەمتر لە بازاڕ',
       title: `بەخێربێیت بۆ ${APP_CONFIG.brandName}`,
       subtitle:
         'یەک جار زانیارییەکانت تۆمار بکە بێ وشەی نهێنی و بێ کۆدی SMS. هەموو کات پارەدان لە کاتی گەیشتندایە.',
@@ -625,7 +625,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       en: 'English',
     },
     onboarding: {
-      kicker: 'سوبرماركت أربيل · توصيل سريع',
+      kicker: 'سوبرماركت أربيل · أسعار أقل من السوق',
       title: `أهلاً بك في ${APP_CONFIG.brandName}`,
       subtitle:
         'سجّل بياناتك مرة واحدة بدون كلمة مرور أو رمز SMS. الدفع دائماً نقداً عند الاستلام.',
@@ -905,7 +905,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       hubButtonLabel: 'الأقسام',
       departmentReadyTitle: 'القسم مفتوح وجاهز',
       departmentReadyBody:
-        'يتم تجهيز أفضل المنتجات والعروض لهذا القسم قريباً. يمكنك التسوق الآن من السوبرماركت بتوصيل سريع.',
+        'يتم تجهيز أفضل المنتجات والعروض لهذا القسم قريباً. يمكنك التسوق الآن من السوبرماركت بأسعار أقل من السوق والدفع نقداً عند الباب.',
       browseSupermarketCta: 'ادخل السوبرماركت',
       backToAllDepartments: 'العودة إلى كل الأقسام',
       departmentSearchPlaceholder: 'ابحث في هذا القسم…',
@@ -938,7 +938,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
       en: 'English',
     },
     onboarding: {
-      kicker: 'Erbil Supermarket · Fast Delivery',
+      kicker: 'Erbil Supermarket · Lower Than the Bazaar',
       title: `Welcome to ${APP_CONFIG.brandName}`,
       subtitle:
         'Set up your delivery details once — no passwords, no SMS codes. Always Cash on Delivery.',

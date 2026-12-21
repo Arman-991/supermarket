@@ -11,10 +11,7 @@ import {
   Info,
   Loader2,
   Lock,
-  MapPin,
   MessageCircle,
-  Minus,
-  Plus,
   ShieldCheck,
   ShoppingBag,
   Tag,
@@ -24,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { HighlightBadgeSvg } from './icons/BrandIcons';
+import { CheckMarkIcon } from './icons/MarketIcons';
 
 import { useCartContext } from '../context/CartContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
@@ -95,14 +93,17 @@ import {
   getDefaultScheduledSlotMinutes,
   snapDeliverySlotMinutes,
 } from '../utils/tactileMath';
-import { OrderStatusBanner, type ActiveOrderAlert } from './OrderStatusBanner';
-import { ProductMediaImage } from './ProductMediaImage';
 import {
-  ConfirmOrderButton,
-  DeliveryTimeWheel,
-  RollingCounter,
-  SwipeActionRow,
-} from './ui/TactileControls';
+  buildDraftCartWhatsAppUrl,
+  buildDraftReceiptRef,
+  computeReceiptBazaarSavings,
+} from '../utils/receiptPaperHelpers';
+import { OrderStatusBanner, type ActiveOrderAlert } from './OrderStatusBanner';
+import {
+  ReceiptOrderPaper,
+  type ReceiptBreakdownLine,
+} from './ReceiptOrderPaper';
+import { DeliveryTimeWheel } from './ui/TactileControls';
 
 export interface CheckoutSubmissionOptions {
   deliverySlot: DeliverySlotOption;
@@ -201,7 +202,7 @@ const TACTILE_CART_COPY: Record<
   }
 > = {
   ku: {
-    expressNow: 'خێرا ئێستا (٢٥ خولەک)',
+    expressNow: 'گەیاندنی ئەمڕۆ',
     scheduleToday: 'دیاریکردنی کاتی ئەمڕۆ',
     wheelTitle: 'کاتی گەیاندنی ئەمڕۆ',
     wheelHint: 'ڕابکێشە یان تیرەکان داگرە',
@@ -210,7 +211,7 @@ const TACTILE_CART_COPY: Record<
     orderPlaced: 'داواکاری تۆمارکرا',
   },
   ar: {
-    expressNow: 'سريع الآن (25 دقيقة)',
+    expressNow: 'توصيل اليوم',
     scheduleToday: 'جدولة اليوم',
     wheelTitle: 'وقت التوصيل اليوم',
     wheelHint: 'اسحب أو اضغط الأسهم',
@@ -219,7 +220,7 @@ const TACTILE_CART_COPY: Record<
     orderPlaced: 'تم تأكيد الطلب',
   },
   en: {
-    expressNow: 'Express Now (25m)',
+    expressNow: 'Deliver Today',
     scheduleToday: 'Schedule Today',
     wheelTitle: 'Delivery Time Today',
     wheelHint: 'Drag or tap arrows',
@@ -1212,6 +1213,296 @@ export function CartDrawer({
     );
   };
 
+  const draftReceiptRef = buildDraftReceiptRef(itemCount, finalCollectNowIqd);
+  const bazaarSavingsIqd = computeReceiptBazaarSavings(lines);
+  const combinedSavingsIqd =
+    bazaarSavingsIqd +
+    (orderPricing.isMemberActive ? orderPricing.memberDiscountIqd : 0) +
+    (clubConfig.enabled ? clubBreakdown.clubDiscountIqd : 0) +
+    (activePromoDiscountIqd > 0 && promoEval?.valid ? activePromoDiscountIqd : 0);
+
+  const receiptExtraLines: ReceiptBreakdownLine[] = [];
+  if (clubConfig.enabled && clubBreakdown.clubDiscountIqd > 0) {
+    receiptExtraLines.push({
+      id: 'club-discount',
+      label: pc.clubDiscountLabel(
+        pc.tierNames[clubBreakdown.effectiveTier],
+        clubBreakdown.highMarginDiscountPct
+      ),
+      amountText: `-${formatIqd(clubBreakdown.clubDiscountIqd, language)}`,
+      tone: 'savings',
+    });
+  }
+  if (orderPricing.isMemberActive && orderPricing.memberDiscountIqd > 0) {
+    receiptExtraLines.push({
+      id: 'vip-discount',
+      testId: 'cart-vip-savings-row',
+      label:
+        language === 'ku'
+          ? `داشکاندنی ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}٪)`
+          : language === 'ar'
+            ? `خصم عضوية ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}%)`
+            : `${orderPricing.activeTierId?.toUpperCase()} Card Discount (${orderPricing.discountPercent}%)`,
+      amountText: `-${formatIqd(orderPricing.memberDiscountIqd, language)}`,
+      tone: 'savings',
+    });
+  }
+  if (activePromoDiscountIqd > 0 && promoEval?.valid) {
+    receiptExtraLines.push({
+      id: 'promo-discount',
+      testId: 'cart-promo-discount-row',
+      label: pc.promoAppliedLine(promoEval.code),
+      amountText: `-${formatIqd(activePromoDiscountIqd, language)}`,
+      tone: 'savings',
+    });
+  }
+  if (clubConfig.enabled && clubBreakdown.membershipFeeIqd > 0) {
+    receiptExtraLines.push({
+      id: 'club-upgrade-fee',
+      label:
+        clubBreakdown.membershipUpgradeTier === 'platinum'
+          ? pc.membershipUpgradePlatinum
+          : pc.membershipUpgradeGold,
+      amountText: `+${formatIqd(clubBreakdown.membershipFeeIqd, language)}`,
+      tone: 'amber',
+    });
+  }
+  if (activeWalletAppliedIqd > 0) {
+    receiptExtraLines.push({
+      id: 'wallet-deduct',
+      label: pc.walletDeductLabel,
+      amountText: `-${formatIqd(activeWalletAppliedIqd, language)}`,
+      tone: 'savings',
+    });
+  }
+  if (flexSplit.deferred30Iqd > 0) {
+    receiptExtraLines.push({
+      id: 'flex-deferred',
+      label: pc.flexDeferredLine(flexConfig.dueDays),
+      amountText: `-${formatIqd(flexSplit.deferred30Iqd, language)}`,
+      tone: 'muted',
+    });
+  }
+  if (flexSplit.settledPreviousBalanceIqd > 0) {
+    receiptExtraLines.push({
+      id: 'flex-settled',
+      label: pc.flexSettledLine,
+      amountText: `+${formatIqd(flexSplit.settledPreviousBalanceIqd, language)}`,
+      tone: 'amber',
+    });
+  }
+
+  const neighborhoodSummary = profile
+    ? [profile.addressText, profile.buildingNotes].filter(Boolean).join(' · ')
+    : null;
+
+  const draftWhatsAppUrl = buildDraftCartWhatsAppUrl({
+    receiptRef: draftReceiptRef,
+    items: lines.map((l) => ({
+      id: l.product.id,
+      name: getNameByLang(l.product, language),
+      quantity: l.quantity,
+      lineTotal: l.lineTotal,
+    })),
+    subtotalIqd: summary.subtotal,
+    deliveryFeeIqd: effectiveDeliveryFeeIqd,
+    savingsIqd: combinedSavingsIqd,
+    totalDueIqd: finalCollectNowIqd,
+    language,
+    storeWhatsappPhone: settings.whatsappPhone,
+    customerNeighborhood: neighborhoodSummary || undefined,
+  });
+
+  const confirmPrimaryLabel =
+    language === 'ku'
+      ? 'دڵنیاکردنەوەی داواکاری'
+      : language === 'ar'
+        ? 'تأكيد الطلب'
+        : 'Confirm Order';
+
+  const shareWhatsAppSecondaryLabel =
+    language === 'ku'
+      ? 'هاوبەشکردنی پسوڵە / پەیوەندی بە واتساپ'
+      : language === 'ar'
+        ? 'مشاركة الإيصال / تواصل عبر واتساب'
+        : 'Share Receipt / Contact on WhatsApp';
+
+  const receiptTotalLabel =
+    flexSplit.paymentMethod === 'flex_70_30' ||
+    flexSplit.settledPreviousBalanceIqd > 0
+      ? pc.collectNowLabel
+      : language === 'ku'
+        ? 'کۆی گشتی (TOTAL)'
+        : language === 'ar'
+          ? 'الإجمالي (TOTAL)'
+          : 'TOTAL';
+
+  const collapsiblePromoSlot = (
+    <div
+      data-testid="cart-promo-code-section"
+      data-ref-discount={REFERRAL_DISCOUNT_IQD}
+      data-ref-min-order={REFERRAL_MIN_ORDER_IQD}
+      className="overflow-hidden rounded-xl border border-stone-200/90 bg-[#FAF8F3]"
+    >
+      <button
+        type="button"
+        data-testid="cart-promo-toggle-btn"
+        onClick={() => setPromoBoxExpanded((v) => !v)}
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-start transition hover:bg-stone-100/70 focus-visible:outline-2 focus-visible:outline-[#2E6F40]"
+      >
+        <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#1C1C1C]">
+          <Tag className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
+          <span>
+            {language === 'ku'
+              ? 'کۆدی پڕۆمۆ / بانگهێشت'
+              : language === 'ar'
+                ? 'كود البرومو / الدعوة'
+                : 'Promo / Invite Code'}
+          </span>
+          {effectivePromoCodeForOrder && (
+            <span
+              dir="ltr"
+              className="inline-flex items-center gap-1 rounded-md bg-[#E5F1E8] px-2 py-0.5 font-mono text-[10px] font-black text-[#2E6F40]"
+            >
+              <span>{effectivePromoCodeForOrder}</span>
+              <CheckMarkIcon className="h-3 w-3 shrink-0" />
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 text-stone-500 transition-transform ${
+            promoBoxExpanded ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {promoBoxExpanded && (
+        <div className="space-y-2 border-t border-stone-200/80 p-3">
+          {loadedReferralLookup &&
+            promoEval?.type === 'referral' &&
+            promoEval.reason !== 'self_referral' &&
+            promoEval.reason !== 'phone_match' &&
+            promoEval.reason !== 'not_first_order' && (
+              <div
+                data-testid="cart-referral-welcome-chip"
+                className="flex items-center gap-2 rounded-lg border border-[#2E6F40]/25 bg-[#EFF6F1] px-2.5 py-2 text-xs font-bold text-[#2E6F40]"
+              >
+                <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{pc.invitedByChip(loadedReferralLookup.firstName)}</span>
+              </div>
+            )}
+
+          {loadedPromoter && (
+            <div
+              data-testid="cart-promoter-active-chip"
+              className="flex items-center gap-2 rounded-lg border border-[#2E6F40]/25 bg-[#EFF6F1] px-2.5 py-2 text-xs font-bold text-[#2E6F40]"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {language === 'ku'
+                  ? `کۆدی پرۆمۆتەر چالاکە: ${loadedPromoter.code} (${loadedPromoter.fullName})`
+                  : language === 'ar'
+                    ? `كود الدعوة مفعل: ${loadedPromoter.code} (${loadedPromoter.fullName})`
+                    : `Invite Code Active: ${loadedPromoter.code} (${loadedPromoter.fullName})`}
+              </span>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              dir="ltr"
+              data-testid="cart-promo-code-input"
+              value={promoInput}
+              onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void runCodeLookup(promoInput);
+                }
+              }}
+              placeholder={pc.promoPlaceholder}
+              maxLength={24}
+              className="min-h-[44px] flex-1 rounded-xl border border-stone-300 bg-white px-3 font-mono text-xs font-bold uppercase tracking-wider text-[#1C1C1C] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400 focus:border-[#2E6F40] focus:outline-none"
+            />
+            {appliedCodeStr ? (
+              <button
+                type="button"
+                data-testid="cart-promo-remove-btn"
+                onClick={() => {
+                  setPromoInput('');
+                  setAppliedCodeStr('');
+                  setLoadedCampaignPromo(null);
+                  setLoadedReferralLookup(null);
+                  setLoadedPromoter(null);
+                  setPromoterSelfError(false);
+                }}
+                className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-3.5 text-xs font-bold text-[#1C1C1C] hover:bg-stone-100 active:scale-95"
+              >
+                {pc.promoRemoveBtn}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="cart-promo-apply-btn"
+                disabled={promoLoading || promoInput.trim().length < 3}
+                onClick={() => void runCodeLookup(promoInput)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#1C1C1C] px-4 text-xs font-extrabold text-white hover:bg-stone-800 active:scale-95 disabled:opacity-50"
+              >
+                {promoLoading && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
+                <span>{pc.promoApplyBtn}</span>
+              </button>
+            )}
+          </div>
+
+          {promoterSelfError && (
+            <p
+              data-testid="cart-promo-feedback"
+              className="text-xs font-bold text-[#B3203F]"
+            >
+              {pc.promoErrSelf}
+            </p>
+          )}
+
+          {!loadedPromoter && !promoterSelfError && promoEval && (
+            <p
+              data-testid="cart-promo-feedback"
+              className={`text-xs font-bold ${
+                promoEval.valid ? 'text-[#2E6F40]' : 'text-[#B3203F]'
+              }`}
+            >
+              {promoEval.valid
+                ? `${pc.promoAppliedLine(promoEval.code)}: -${formatIqd(
+                    promoEval.discountIqd,
+                    language
+                  )}`
+                : promoEval.reason === 'self_referral'
+                  ? pc.promoErrSelf
+                  : promoEval.reason === 'phone_match'
+                    ? pc.promoErrPhoneMatch
+                    : promoEval.reason === 'not_first_order'
+                      ? pc.promoErrFirstOrder
+                      : promoEval.reason === 'below_min_order'
+                        ? pc.promoErrMinOrder(
+                            formatIqd(promoEval.minOrderIqd, language)
+                          )
+                        : promoEval.reason === 'expired'
+                          ? pc.promoErrExpired
+                          : promoEval.reason === 'inactive'
+                            ? pc.promoErrInactive
+                            : promoEval.reason === 'max_uses_reached'
+                              ? pc.promoErrMaxUses
+                              : pc.promoErrNotFound}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-center bg-black/45 backdrop-blur-xs md:justify-end"
@@ -1221,18 +1512,19 @@ export function CartDrawer({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-[460px] flex-col bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
+        data-testid="cart-receipt-canvas"
+        className="flex h-full w-full max-w-[460px] flex-col bg-[#F4F1EA] shadow-2xl pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Drawer Header */}
-        <div className="flex items-center justify-between border-b border-[#E5E7E4] px-4 py-2.5 sm:px-5">
+        <div className="flex items-center justify-between border-b border-[#E3DDD0] bg-[#F4F1EA]/95 px-4 py-2.5 backdrop-blur-md sm:px-5">
           <div className="flex items-center gap-2">
-            <h2 className="font-display text-lg font-bold text-[#141A15]">
+            <h2 className="font-display text-lg font-extrabold text-[#1C1C1C]">
               {confirmedOrder ? t.confirmation.title : t.cart.title}
             </h2>
             {!confirmedOrder && itemCount > 0 && (
-              <span className="text-xs font-semibold text-[#616B63] tabular-nums">
-                ({itemCount})
+              <span className="rounded-md bg-[#E7E1D3] px-2 py-0.5 font-mono text-xs font-bold text-[#1C1C1C] tabular-nums">
+                {itemCount}
               </span>
             )}
           </div>
@@ -1242,7 +1534,7 @@ export function CartDrawer({
               <button
                 type="button"
                 onClick={onClearCart}
-                className="min-h-[44px] rounded-xl px-3 text-xs font-semibold text-[#616B63] hover:bg-[#F3F5F2] hover:text-[#141A15]"
+                className="min-h-[44px] rounded-xl px-3 text-xs font-bold text-stone-600 transition hover:bg-[#E7E1D3]/70 hover:text-[#1C1C1C]"
               >
                 {t.cart.clear}
               </button>
@@ -1251,7 +1543,7 @@ export function CartDrawer({
               type="button"
               onClick={onClose}
               aria-label={t.cart.close}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-[#4E5750] hover:bg-[#F3F5F2]"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-[#1C1C1C] transition hover:bg-[#E7E1D3]/70 focus-visible:outline-2 focus-visible:outline-[#2E6F40]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -1260,7 +1552,7 @@ export function CartDrawer({
 
         {/* Non-blocking Order Accepted / Delivered Banner inside Cart */}
         {orderAlert && onDismissOrderAlert && (
-          <div className="border-b border-[#E5E7E4] bg-white px-4 py-3 sm:px-5">
+          <div className="border-b border-[#E3DDD0] bg-[#F4F1EA] px-4 py-3 sm:px-5">
             <OrderStatusBanner
               alert={orderAlert}
               t={t}
@@ -1270,72 +1562,71 @@ export function CartDrawer({
           </div>
         )}
 
-        {/* ORDER CONFIRMATION SCREEN */}
+        {/* APPROVED ORDER PAPER RECEIPT CONFIRMATION */}
         {confirmedOrder ? (
-          <div className="flex-1 overflow-y-auto p-5">
-            <div className="rounded-2xl border border-[#C6E4D1] bg-[#EFF6F2] p-5 text-start">
-              <div className="flex items-center gap-2.5 text-[#15803D]">
-                <CheckCircle2 className="h-6 w-6 shrink-0" aria-hidden="true" />
-                <h3 className="font-display text-lg font-bold">
-                  {t.confirmation.title}
-                </h3>
-              </div>
+          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+            <ReceiptOrderPaper
+              language={language}
+              receiptRef={confirmedOrder.orderNumber}
+              timestamp={confirmedOrder.createdAtMs || new Date()}
+              customerLabel={confirmedOrder.customerName}
+              neighborhoodSummary={confirmedOrder.addressText}
+              confirmedItems={confirmedOrder.items}
+              subtotalIqd={confirmedOrder.subtotal}
+              deliveryFeeIqd={confirmedOrder.deliveryFee}
+              bazaarAndMemberSavingsIqd={confirmedOrder.totalSavings}
+              extraLines={[
+                ...((confirmedOrder.walletUsed ?? 0) > 0
+                  ? [
+                      {
+                        id: 'confirmed-wallet',
+                        label: pc.walletDeductLabel,
+                        amountText: `-${formatIqd(confirmedOrder.walletUsed ?? 0, language)}`,
+                        tone: 'savings' as const,
+                      },
+                    ]
+                  : []),
+                ...((confirmedOrder.flexDeferred30Iqd ?? 0) > 0
+                  ? [
+                      {
+                        id: 'confirmed-flex-deferred',
+                        label: pc.flexDeferredLine(flexConfig.dueDays),
+                        amountText: `-${formatIqd(confirmedOrder.flexDeferred30Iqd ?? 0, language)}`,
+                        tone: 'muted' as const,
+                      },
+                    ]
+                  : []),
+                ...((confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0
+                  ? [
+                      {
+                        id: 'confirmed-flex-settled',
+                        label: pc.flexSettledLine,
+                        amountText: `+${formatIqd(confirmedOrder.flexSettlePreviousAmountIqd ?? 0, language)}`,
+                        tone: 'amber' as const,
+                      },
+                    ]
+                  : []),
+              ]}
+              totalDueIqd={
+                confirmedOrder.flexCollectNowIqd ??
+                confirmedOrder.codTotal ??
+                confirmedOrder.grandTotal
+              }
+              totalLabel={
+                confirmedOrder.paymentMethod === 'flex_70_30' ||
+                (confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0
+                  ? pc.collectNowLabel
+                  : receiptTotalLabel
+              }
+              approved
+              earnedCashBankIqd={confirmedOrder.cashbackEarned ?? 0}
+              isMemberActive={Boolean(confirmedOrder.isVipOrder)}
+              activeTierName={confirmedOrder.membershipTierId?.toUpperCase() ?? null}
+            />
 
-              <p className="mt-2.5 text-sm leading-relaxed text-[#253C2E]">
-                {t.confirmation.callNotice}
-              </p>
-
-              <dl className="mt-4 space-y-2 border-t border-[#CBE4D4] pt-3.5 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#4B6354]">{t.confirmation.orderNumberLabel}</dt>
-                  <dd className="font-display font-bold text-[#141A15] tabular-nums">
-                    {confirmedOrder.orderNumber}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#4B6354]">
-                    {confirmedOrder.paymentMethod === 'flex_70_30' ||
-                    (confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0
-                      ? pc.collectNowLabel
-                      : pc.codDriverLabel}
-                  </dt>
-                  <dd className="font-display font-bold text-[#15803D] tabular-nums">
-                    {formatIqd(
-                      confirmedOrder.flexCollectNowIqd ??
-                        confirmedOrder.codTotal ??
-                        confirmedOrder.grandTotal,
-                      language
-                    )}
-                  </dd>
-                </div>
-                {(confirmedOrder.flexDeferred30Iqd ?? 0) > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#4B6354]">
-                      {pc.flexDeferredLine(flexConfig.dueDays)}
-                    </dt>
-                    <dd className="font-bold text-slate-700 tabular-nums">
-                      {formatIqd(confirmedOrder.flexDeferred30Iqd ?? 0, language)}
-                    </dd>
-                  </div>
-                )}
-                {(confirmedOrder.flexSettlePreviousAmountIqd ?? 0) > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#4B6354]">{pc.flexSettledLine}</dt>
-                    <dd className="font-bold text-amber-700 tabular-nums">
-                      +{formatIqd(confirmedOrder.flexSettlePreviousAmountIqd ?? 0, language)}
-                    </dd>
-                  </div>
-                )}
-                {(confirmedOrder.cashbackEarned ?? 0) > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#4B6354]">Cash Bank</dt>
-                    <dd className="font-bold text-amber-700 tabular-nums">
-                      +{formatIqd(confirmedOrder.cashbackEarned ?? 0, language)}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
+            <p className="mt-3 text-center text-xs font-semibold leading-relaxed text-stone-600">
+              {t.confirmation.callNotice}
+            </p>
 
             <a
               href={
@@ -1347,20 +1638,21 @@ export function CartDrawer({
               }
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#1FA855] px-5 text-sm font-bold text-white transition-colors hover:bg-[#189148]"
+              data-testid="receipt-whatsapp-share-btn"
+              className="mt-3.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#2E6F40]/30 bg-white px-4 text-sm font-extrabold text-[#2E6F40] shadow-xs transition hover:bg-[#F2F7F3] active:scale-[0.99]"
             >
-              <MessageCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.confirmation.whatsappCta}</span>
             </a>
 
-            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   onResetConfirmation();
                   onViewOrders();
                 }}
-                className="min-h-[48px] rounded-xl border border-[#D4DAD2] bg-white px-4 text-sm font-semibold text-[#141A15] hover:bg-[#F5F7F4]"
+                className="min-h-[46px] rounded-xl border border-[#D7D0C0] bg-white px-4 text-xs font-extrabold text-[#1C1C1C] hover:bg-stone-50"
               >
                 {t.confirmation.viewOrdersCta}
               </button>
@@ -1370,7 +1662,7 @@ export function CartDrawer({
                   onResetConfirmation();
                   onClose();
                 }}
-                className="min-h-[48px] rounded-xl bg-[#141A15] px-4 text-sm font-semibold text-white hover:bg-[#273129]"
+                className="min-h-[46px] rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white hover:bg-[#245A33]"
               >
                 {t.confirmation.continueCta}
               </button>
@@ -1425,26 +1717,33 @@ export function CartDrawer({
               >
                 <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-emerald-900">
                   <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                    <span>
-                      {orderPricing.freeDeliveryUnlocked
-                        ? language === 'ku'
-                          ? 'گەیاندنی خۆڕایی کرایەوە ✓'
-                          : language === 'ar'
-                            ? 'تم تفعيل التوصيل المجاني ✓'
-                            : 'Free Delivery Unlocked ✓'
-                        : language === 'ku'
-                          ? `${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} زیاد بکە بۆ گەیاندنی خۆڕایی (سنوور: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
-                          : language === 'ar'
-                            ? `أضف ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} للتوصيل المجاني (الحد: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
-                            : `Add ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} for Free Delivery (${formatIqd(orderPricing.freeDeliveryMinIqd, language)} min)`}
+                    <Truck className="h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1">
+                      {orderPricing.freeDeliveryUnlocked ? (
+                        <>
+                          <span>
+                            {language === 'ku'
+                              ? 'گەیاندنی خۆڕایی کرایەوە'
+                              : language === 'ar'
+                                ? 'تم تفعيل التوصيل المجاني'
+                                : 'Free Delivery Unlocked'}
+                          </span>
+                          <CheckMarkIcon className="h-3.5 w-3.5 shrink-0 text-[#2E6F40]" />
+                        </>
+                      ) : language === 'ku' ? (
+                        `${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} زیاد بکە بۆ گەیاندنی خۆڕایی (سنوور: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
+                      ) : language === 'ar' ? (
+                        `أضف ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} للتوصيل المجاني (الحد: ${formatIqd(orderPricing.freeDeliveryMinIqd, language)})`
+                      ) : (
+                        `Add ${formatIqd(orderPricing.remainingForFreeDeliveryIqd, language)} for Free Delivery (${formatIqd(orderPricing.freeDeliveryMinIqd, language)} min)`
+                      )}
                     </span>
                   </div>
                 </div>
 
                 <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-emerald-100">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#15803D] to-emerald-500 transition-all duration-300"
+                    className="h-full rounded-full bg-[#2E6F40] transition-all duration-300"
                     style={{
                       width: `${
                         orderPricing.freeDeliveryUnlocked || orderPricing.freeDeliveryMinIqd <= 0
@@ -1537,7 +1836,7 @@ export function CartDrawer({
                     <HighlightBadgeSvg
                       className={`h-4 w-4 shrink-0 ${
                         clubBreakdown.salaryWeekBonusEligible
-                          ? 'text-[#15803D]'
+                          ? 'text-[#2E6F40]'
                           : 'text-[#F59E0B]'
                       }`}
                     />
@@ -1556,7 +1855,7 @@ export function CartDrawer({
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
                         clubBreakdown.salaryWeekBonusEligible
-                          ? 'bg-[#15803D]'
+                          ? 'bg-[#2E6F40]'
                           : 'bg-[#F59E0B]'
                       }`}
                       style={{ width: `${Math.max(4, clubBreakdown.salaryWeekProgressPct)}%` }}
@@ -1614,13 +1913,16 @@ export function CartDrawer({
                   <div className="flex items-center gap-2 min-w-0">
                     <Crown className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="text-xs font-black uppercase tracking-wide">
-                        {orderPricing.activeTierId} •{' '}
-                        {language === 'ku'
-                          ? 'ئەندامێتی چالاکە ✓'
-                          : language === 'ar'
-                            ? 'عضوية مفعّلة ✓'
-                            : 'Active Member ✓'}
+                      <p className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide">
+                        <span>
+                          {orderPricing.activeTierId} •{' '}
+                          {language === 'ku'
+                            ? 'ئەندامێتی چالاکە'
+                            : language === 'ar'
+                              ? 'عضوية مفعّلة'
+                              : 'Active Member'}
+                        </span>
+                        <CheckMarkIcon className="h-3.5 w-3.5 shrink-0" />
                       </p>
                       <p className="text-[11px] font-semibold opacity-90 tabular-nums">
                         {language === 'ku'
@@ -1755,141 +2057,57 @@ export function CartDrawer({
                 </div>
               )}
 
-              {/* Cart Items List (Pointer-Captured Swipe-to-Remove) */}
-              <ul className="space-y-2">
-                {lines.map((line) => {
-                  const {
-                    product,
-                    quantity,
-                    lineTotal,
-                    selectedSize,
-                    selectedColor,
-                    selectedVariant,
-                    selectedOptionLabel,
-                    selectedAddons,
-                    addonsUnitTotal,
-                    kitchenNote,
-                  } = line;
-                  const name = getNameByLang(product, language);
-                  const unitPriceWithAddons = product.ourPrice + (addonsUnitTotal ?? 0);
-                  const optionChips = [selectedSize, selectedColor, selectedVariant].filter(
-                    (v): v is string => Boolean(v && v.trim())
-                  );
-                  const hasStructuredExtras =
-                    (selectedAddons && selectedAddons.length > 0) || Boolean(kitchenNote);
-                  const optionSummary =
-                    optionChips.length > 0
-                      ? optionChips.join(' · ')
-                      : !hasStructuredExtras && selectedOptionLabel
-                        ? selectedOptionLabel
-                        : '';
-
-                  return (
-                    <li key={product.id}>
-                      <SwipeActionRow
-                        data-testid={`cart-swipe-row-${product.id}`}
-                        actionLabel={t.cart.remove}
-                        tone="danger"
-                        isRtl={language !== 'en'}
-                        onCommit={() => handleRemoveWithUndo(line, name)}
-                      >
-                        <div className="flex gap-3 rounded-2xl border border-[#ECEFEA] bg-white p-2.5">
-                          <ProductMediaImage
-                            product={product}
-                            categories={categories}
-                            alt={name}
-                            className="relative h-15 w-15 shrink-0 overflow-hidden rounded-xl bg-[#F8FAFC] p-1"
-                            imgClassName="h-full w-full object-contain"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="truncate font-display text-sm font-bold text-[#141A15]">
-                                  {name}
-                                </p>
-                                {isDaily250DealProduct(product) && (
-                                  <span className="mt-0.5 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
-                                    {pc.dailyDealBadge}
-                                  </span>
-                                )}
-                                <p className="text-xs text-[#616B63]">
-                                  <bdi dir="ltr">{product.size}</bdi> ·{' '}
-                                  <bdi className="tabular-nums">
-                                    {formatIqd(unitPriceWithAddons, language)}
-                                  </bdi>
-                                </p>
-                                {optionSummary && (
-                                  <p
-                                    data-testid={`cart-line-option-${product.id}`}
-                                    className="mt-0.5 text-[11px] font-semibold text-[#15803D]"
-                                  >
-                                    {optionSummary}
-                                  </p>
-                                )}
-                                {selectedAddons && selectedAddons.length > 0 && (
-                                  <p className="mt-0.5 text-[11px] text-[#4E5750]">
-                                    + {selectedAddons.map((a) => getNameByLang(a, language)).join(', ')}
-                                  </p>
-                                )}
-                                {kitchenNote && (
-                                  <p className="mt-0.5 text-[11px] italic text-[#5B665D]">
-                                    “{kitchenNote}”
-                                  </p>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                data-testid={`cart-remove-${product.id}`}
-                                onClick={() => handleRemoveWithUndo(line, name)}
-                                aria-label={`${t.cart.remove} ${name}`}
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#7A847C] hover:bg-[#F3F5F2] hover:text-[#B42318]"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            <div className="mt-1.5 flex items-center justify-between gap-2">
-                              <div className="sm-well inline-flex min-h-[40px] items-center rounded-xl p-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onDecrement(product)}
-                                  aria-label={`${t.product.decreaseQty} ${name}`}
-                                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#141A15] hover:bg-white/80 active:scale-95"
-                                >
-                                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                                <span className="min-w-[26px] text-center text-sm font-extrabold text-[#162c24]">
-                                  <RollingCounter value={quantity} />
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={isDaily250DealProduct(product) && quantity >= 1}
-                                  onClick={() => onIncrement(product)}
-                                  aria-label={`${t.product.increaseQty} ${name}`}
-                                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#141A15] hover:bg-white/80 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
-                                >
-                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-
-                              <span className="font-display text-sm font-bold text-[#141A15] tabular-nums">
-                                {formatIqd(lineTotal, language)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </SwipeActionRow>
-                    </li>
-                  );
-                })}
-              </ul>
+              {/* MARKET PAPER RECEIPT: Thermal Paper Centerpiece */}
+              <ReceiptOrderPaper
+                language={language}
+                receiptRef={draftReceiptRef}
+                timestamp={new Date()}
+                customerLabel={
+                  profile
+                    ? `${profile.fullName} · ${profile.phoneDisplay}`
+                    : null
+                }
+                neighborhoodSummary={neighborhoodSummary}
+                onEditAddress={onEditProfile}
+                editAddressLabel={t.cart.editProfile}
+                interactiveLines={lines}
+                onIncrement={onIncrement}
+                onDecrement={onDecrement}
+                onRemoveWithUndo={handleRemoveWithUndo}
+                removeLabel={t.cart.remove}
+                decreaseQtyLabel={t.product.decreaseQty}
+                increaseQtyLabel={t.product.increaseQty}
+                dailyDealBadgeLabel={pc.dailyDealBadge}
+                subtotalIqd={summary.subtotal}
+                deliveryFeeIqd={effectiveDeliveryFeeIqd}
+                freeDeliveryThresholdIqd={orderPricing.freeDeliveryMinIqd}
+                bazaarAndMemberSavingsIqd={combinedSavingsIqd}
+                extraLines={receiptExtraLines}
+                totalDueIqd={finalCollectNowIqd}
+                totalLabel={receiptTotalLabel}
+                promoSlot={collapsiblePromoSlot}
+                earnedCashBankIqd={activeEstimatedCashbackIqd}
+                isMemberActive={orderPricing.isMemberActive}
+                activeTierName={orderPricing.activeTierNameEn}
+                potentialClubSavingsIqd={
+                  orderPricing.potentialSavingsByTier.vip.totalOrderSavingsIqd
+                }
+                onOpenMembership={
+                  onOpenMembership
+                    ? () => {
+                        onClose();
+                        onOpenMembership();
+                      }
+                    : undefined
+                }
+              />
 
               {/* SUPPERMART FLEX 70/30 PAYMENT SELECTOR & GUARDRAILS */}
               {flexConfig.enabled && (
                 <div className="mt-4 space-y-2.5" data-testid="cart-payment-method-section">
                   <div className="flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
-                      <CreditCard className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                      <CreditCard className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
                       <span>{pc.paymentTitle}</span>
                     </p>
                     <span className="text-[11px] font-semibold text-slate-500">
@@ -1929,7 +2147,7 @@ export function CartDrawer({
                         onClick={() => setSelectedPayment('cod')}
                         className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-start transition-all ${
                           selectedPayment === 'cod'
-                            ? 'border-[#15803D] bg-emerald-50/70 ring-1 ring-[#15803D]/25'
+                            ? 'border-[#2E6F40] bg-emerald-50/70 ring-1 ring-[#2E6F40]/25'
                             : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                       >
@@ -1937,7 +2155,7 @@ export function CartDrawer({
                           <span
                             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                               selectedPayment === 'cod'
-                                ? 'border-[#15803D] bg-[#15803D]'
+                                ? 'border-[#2E6F40] bg-[#2E6F40]'
                                 : 'border-slate-300 bg-white'
                             }`}
                           >
@@ -1964,7 +2182,7 @@ export function CartDrawer({
                         <div
                           className={`rounded-2xl border transition-all ${
                             selectedPayment === 'flex_70_30'
-                              ? 'border-[#15803D] bg-emerald-50/80 ring-1 ring-[#15803D]/30'
+                              ? 'border-[#2E6F40] bg-emerald-50/80 ring-1 ring-[#2E6F40]/30'
                               : 'border-slate-200 bg-white hover:border-emerald-300'
                           }`}
                         >
@@ -1989,7 +2207,7 @@ export function CartDrawer({
                               <span
                                 className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                                   selectedPayment === 'flex_70_30'
-                                    ? 'border-[#15803D] bg-[#15803D]'
+                                    ? 'border-[#2E6F40] bg-[#2E6F40]'
                                     : 'border-slate-300 bg-white'
                                 }`}
                               >
@@ -2018,7 +2236,7 @@ export function CartDrawer({
                               </div>
                             </div>
                             <div className="shrink-0 text-end">
-                              <p className="font-display text-xs font-extrabold text-[#15803D] tabular-nums">
+                              <p className="font-display text-xs font-extrabold text-[#2E6F40] tabular-nums">
                                 {formatIqd(
                                   roundNearest250Iqd(
                                     Math.max(
@@ -2058,7 +2276,7 @@ export function CartDrawer({
                                   </div>
                                   <div className="flex items-center justify-between text-slate-700">
                                     <span>{pc.flexDeferredLine(flexConfig.dueDays)}</span>
-                                    <span className="font-bold text-[#15803D] tabular-nums">
+                                    <span className="font-bold text-[#2E6F40] tabular-nums">
                                       {formatIqd(flexSplit.deferred30Iqd, language)}
                                     </span>
                                   </div>
@@ -2115,7 +2333,7 @@ export function CartDrawer({
                               </p>
                               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                                 <div
-                                  className="h-full rounded-full bg-[#15803D] transition-all duration-300"
+                                  className="h-full rounded-full bg-[#2E6F40] transition-all duration-300"
                                   style={{
                                     width: `${Math.max(8, flexStatus.unlockProgressPct)}%`,
                                   }}
@@ -2133,7 +2351,7 @@ export function CartDrawer({
                                   <button
                                     type="button"
                                     onClick={onEditProfile}
-                                    className="text-[#15803D] underline hover:text-emerald-800"
+                                    className="text-[#2E6F40] underline hover:text-emerald-800"
                                   >
                                     {pc.flexVerifyCta}
                                   </button>
@@ -2196,7 +2414,7 @@ export function CartDrawer({
                   className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5"
                 >
                   <div className="flex items-start gap-2.5">
-                    <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
                     <div>
                       <p className="text-xs font-extrabold text-emerald-950">{pc.useWalletTitle}</p>
                       <p className="text-[11px] font-medium text-emerald-800/90 tabular-nums">
@@ -2225,173 +2443,12 @@ export function CartDrawer({
                     data-testid="cart-use-wallet-checkbox"
                     checked={useWalletBalance}
                     onChange={(e) => setUseWalletBalance(e.target.checked)}
-                    className="h-5 w-5 rounded border-emerald-400 text-[#15803D] focus:ring-emerald-500"
+                    className="h-5 w-5 rounded border-emerald-400 text-[#2E6F40] focus:ring-emerald-500"
                   />
                 </label>
               )}
 
-              {/* Collapsible Invite / Promo & Personal Referral Code Box */}
-              <div
-                data-testid="cart-promo-code-section"
-                data-ref-discount={REFERRAL_DISCOUNT_IQD}
-                data-ref-min-order={REFERRAL_MIN_ORDER_IQD}
-                className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70"
-              >
-                <button
-                  type="button"
-                  data-testid="cart-promo-toggle-btn"
-                  onClick={() => setPromoBoxExpanded((v) => !v)}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-start transition hover:bg-slate-100/70"
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
-                    <Tag className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
-                    <span>
-                      {language === 'ku'
-                        ? 'کۆدی پڕۆمۆ / بانگهێشت'
-                        : language === 'ar'
-                          ? 'كود البرومو / الدعوة'
-                          : 'Invite / Promo Code'}
-                    </span>
-                    {effectivePromoCodeForOrder && (
-                      <span
-                        dir="ltr"
-                        className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-black text-emerald-800"
-                      >
-                        {effectivePromoCodeForOrder} ✓
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDown
-                    className={`h-4 w-4 text-slate-400 transition-transform ${
-                      promoBoxExpanded ? 'rotate-180' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-
-                {promoBoxExpanded && (
-                  <div className="space-y-2 border-t border-slate-200/80 p-3.5">
-                    {/* Friendly Welcome Chip when invited via ?ref=CODE or valid personal referral */}
-                    {loadedReferralLookup &&
-                      promoEval?.type === 'referral' &&
-                      promoEval.reason !== 'self_referral' &&
-                      promoEval.reason !== 'phone_match' &&
-                      promoEval.reason !== 'not_first_order' && (
-                        <div
-                          data-testid="cart-referral-welcome-chip"
-                          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
-                        >
-                          <Gift className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                          <span>{pc.invitedByChip(loadedReferralLookup.firstName)}</span>
-                        </div>
-                      )}
-
-                    {/* Active Top Person Promoter Confirmation Chip */}
-                    {loadedPromoter && (
-                      <div
-                        data-testid="cart-promoter-active-chip"
-                        className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900"
-                      >
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                        <span>
-                          {language === 'ku'
-                            ? `کۆدی پرۆمۆتەر چالاکە: ${loadedPromoter.code} (${loadedPromoter.fullName})`
-                            : language === 'ar'
-                              ? `كود الدعوة مفعل: ${loadedPromoter.code} (${loadedPromoter.fullName})`
-                              : `Invite Code Active: ${loadedPromoter.code} (${loadedPromoter.fullName})`}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        dir="ltr"
-                        data-testid="cart-promo-code-input"
-                        value={promoInput}
-                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void runCodeLookup(promoInput);
-                          }
-                        }}
-                        placeholder={pc.promoPlaceholder}
-                        maxLength={24}
-                        className="min-h-[42px] flex-1 rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs font-bold uppercase tracking-wider text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
-                      />
-                      {appliedCodeStr ? (
-                        <button
-                          type="button"
-                          data-testid="cart-promo-remove-btn"
-                          onClick={() => {
-                            setPromoInput('');
-                            setAppliedCodeStr('');
-                            setLoadedCampaignPromo(null);
-                            setLoadedReferralLookup(null);
-                            setLoadedPromoter(null);
-                            setPromoterSelfError(false);
-                          }}
-                          className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-95"
-                        >
-                          {pc.promoRemoveBtn}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid="cart-promo-apply-btn"
-                          disabled={promoLoading || promoInput.trim().length < 3}
-                          onClick={() => void runCodeLookup(promoInput)}
-                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-extrabold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-50"
-                        >
-                          {promoLoading && (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                          )}
-                          <span>{pc.promoApplyBtn}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {promoterSelfError && (
-                      <p data-testid="cart-promo-feedback" className="text-xs font-bold text-rose-700">
-                        {pc.promoErrSelf}
-                      </p>
-                    )}
-
-                    {!loadedPromoter && !promoterSelfError && promoEval && (
-                      <p
-                        data-testid="cart-promo-feedback"
-                        className={`text-xs font-bold ${
-                          promoEval.valid ? 'text-[#15803D]' : 'text-rose-700'
-                        }`}
-                      >
-                        {promoEval.valid
-                          ? `${pc.promoAppliedLine(promoEval.code)}: -${formatIqd(
-                              promoEval.discountIqd,
-                              language
-                            )}`
-                          : promoEval.reason === 'self_referral'
-                            ? pc.promoErrSelf
-                            : promoEval.reason === 'phone_match'
-                              ? pc.promoErrPhoneMatch
-                              : promoEval.reason === 'not_first_order'
-                                ? pc.promoErrFirstOrder
-                                : promoEval.reason === 'below_min_order'
-                                  ? pc.promoErrMinOrder(
-                                      formatIqd(promoEval.minOrderIqd, language)
-                                    )
-                                  : promoEval.reason === 'expired'
-                                    ? pc.promoErrExpired
-                                    : promoEval.reason === 'inactive'
-                                      ? pc.promoErrInactive
-                                      : promoEval.reason === 'max_uses_reached'
-                                        ? pc.promoErrMaxUses
-                                        : pc.promoErrNotFound}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              {/* Promo code input is neatly tucked inside ReceiptOrderPaper above the totals divider */}
 
               {/* Delivery Timing: Express Now (25m) vs Schedule Today (DeliveryTimeWheel) */}
               <div className="mt-4 space-y-2.5">
@@ -2467,7 +2524,7 @@ export function CartDrawer({
                     onChange={(e) => setLandmarkNote(e.target.value)}
                     placeholder={pc.landmarkPlaceholder}
                     maxLength={180}
-                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
+                    className="min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#2E6F40] focus:outline-none"
                   />
                 </div>
 
@@ -2477,40 +2534,11 @@ export function CartDrawer({
                     data-testid="cart-whatsapp-optin"
                     checked={whatsappOptIn}
                     onChange={(e) => setWhatsappOptIn(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-[#15803D] focus:ring-emerald-500"
+                    className="h-4 w-4 rounded border-slate-300 text-[#2E6F40] focus:ring-emerald-500"
                   />
                   <span>{pc.waOptIn}</span>
                 </label>
               </div>
-
-              {/* Saved Customer Delivery Preview */}
-              {profile && (
-                <div className="mt-4 rounded-xl border border-[#E5E7E4] bg-[#FAFBF9] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#566058]">
-                      <MapPin className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
-                      {t.cart.deliverToLabel}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onEditProfile}
-                      className="min-h-[36px] rounded-lg px-2.5 text-xs font-semibold text-[#15803D] hover:bg-[#EFF6F2]"
-                    >
-                      {t.cart.editProfile}
-                    </button>
-                  </div>
-                  <p className="text-sm font-bold text-[#141A15]">
-                    {profile.fullName} ·{' '}
-                    <span dir="ltr" className="font-medium tabular-nums">
-                      {profile.phoneDisplay}
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#566058]">
-                    {profile.addressText}
-                    {profile.buildingNotes ? ` (${profile.buildingNotes})` : ''}
-                  </p>
-                </div>
-              )}
 
               {/* Submit Error Notice */}
               {submitErrorCode && (
@@ -2522,139 +2550,44 @@ export function CartDrawer({
                   <span>{getErrorMessage(submitErrorCode)}</span>
                 </div>
               )}
+
+              {/* Secondary 1-Tap Share Receipt / Contact on WhatsApp */}
+              <a
+                href={draftWhatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="receipt-whatsapp-share-btn"
+                className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#2E6F40]/30 bg-white px-4 text-xs font-extrabold text-[#2E6F40] shadow-2xs transition hover:bg-[#F2F7F3] focus-visible:outline-2 focus-visible:outline-[#2E6F40] active:scale-[0.99]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{shareWhatsAppSecondaryLabel}</span>
+              </a>
             </div>
 
-            {/* Sticky Bottom Totals & Buy CTA */}
-            <div className="border-t border-[#E5E7E4] bg-[#FAFBF9] p-4 sm:p-5">
-              <dl className="space-y-1.5 text-sm">
-                <div className="flex items-center justify-between text-[#4E5750]">
-                  <dt>{t.cart.subtotal}</dt>
-                  <dd className="font-semibold text-[#141A15] tabular-nums">
-                    {formatIqd(summary.subtotal, language)}
-                  </dd>
-                </div>
-                {clubConfig.enabled && clubBreakdown.clubDiscountIqd > 0 && (
-                  <div className="flex items-center justify-between text-[#15803D]">
-                    <dt className="font-semibold">
-                      {pc.clubDiscountLabel(
-                        pc.tierNames[clubBreakdown.effectiveTier],
-                        clubBreakdown.highMarginDiscountPct
-                      )}
-                    </dt>
-                    <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(clubBreakdown.clubDiscountIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                {orderPricing.isMemberActive && orderPricing.memberDiscountIqd > 0 && (
-                  <div
-                    data-testid="cart-vip-savings-row"
-                    className="flex items-center justify-between text-[#15803D]"
-                  >
-                    <dt className="inline-flex items-center gap-1 font-bold">
-                      <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                      <span>
-                        {language === 'ku'
-                          ? `داشکاندنی ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}٪)`
-                          : language === 'ar'
-                            ? `خصم عضوية ${orderPricing.activeTierId?.toUpperCase()} (${orderPricing.discountPercent}%)`
-                            : `${orderPricing.activeTierId?.toUpperCase()} Card Discount (${orderPricing.discountPercent}%)`}
-                      </span>
-                    </dt>
-                    <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(orderPricing.memberDiscountIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                {activePromoDiscountIqd > 0 && promoEval?.valid && (
-                  <div
-                    data-testid="cart-promo-discount-row"
-                    className="flex items-center justify-between text-[#15803D]"
-                  >
-                    <dt className="font-semibold">
-                      {pc.promoAppliedLine(promoEval.code)}
-                    </dt>
-                    <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(activePromoDiscountIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                {clubConfig.enabled && clubBreakdown.membershipFeeIqd > 0 && (
-                  <div className="flex items-center justify-between text-amber-800">
-                    <dt className="font-semibold">
-                      {clubBreakdown.membershipUpgradeTier === 'platinum'
-                        ? pc.membershipUpgradePlatinum
-                        : pc.membershipUpgradeGold}
-                    </dt>
-                    <dd className="font-extrabold tabular-nums">
-                      +{formatIqd(clubBreakdown.membershipFeeIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-[#4E5750]">
-                  <dt>{t.cart.deliveryFee}</dt>
-                  <dd className="font-semibold text-[#141A15] tabular-nums">
-                    {effectiveDeliveryFeeIqd === 0 ? (
-                      <span className="font-extrabold text-[#15803D]">{t.cart.free}</span>
-                    ) : (
-                      formatIqd(effectiveDeliveryFeeIqd, language)
-                    )}
-                  </dd>
-                </div>
-                {activeWalletAppliedIqd > 0 && (
-                  <div className="flex items-center justify-between text-[#15803D]">
-                    <dt className="font-semibold">{pc.walletDeductLabel}</dt>
-                    <dd className="font-extrabold tabular-nums">
-                      -{formatIqd(activeWalletAppliedIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                {flexSplit.deferred30Iqd > 0 && (
-                  <div className="flex items-center justify-between text-slate-600">
-                    <dt className="font-semibold">
-                      {pc.flexDeferredLine(flexConfig.dueDays)}
-                    </dt>
-                    <dd className="font-bold tabular-nums">
-                      -{formatIqd(flexSplit.deferred30Iqd, language)}
-                    </dd>
-                  </div>
-                )}
-                {flexSplit.settledPreviousBalanceIqd > 0 && (
-                  <div className="flex items-center justify-between text-amber-800">
-                    <dt className="font-semibold">{pc.flexSettledLine}</dt>
-                    <dd className="font-extrabold tabular-nums">
-                      +{formatIqd(flexSplit.settledPreviousBalanceIqd, language)}
-                    </dd>
-                  </div>
-                )}
-                <div className="flex items-center justify-between border-t border-[#E2E6E1] pt-2 font-display text-base font-extrabold text-[#141A15]">
-                  <dt>
-                    {flexSplit.paymentMethod === 'flex_70_30' ||
-                    flexSplit.settledPreviousBalanceIqd > 0
-                      ? pc.collectNowLabel
-                      : pc.codDriverLabel}
-                  </dt>
-                  <dd
-                    data-testid="cart-cod-total"
-                    className="text-[#15803D] tabular-nums"
-                  >
-                    {formatIqd(finalCollectNowIqd, language)}
-                  </dd>
-                </div>
-              </dl>
-
-              <ConfirmOrderButton
+            {/* Sticky Bottom Approval Bar — Single Bold Solid Primary CTA */}
+            <div className="border-t border-[#E3DDD0] bg-[#F4F1EA]/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-5">
+              <button
                 type="button"
                 data-testid="cart-place-order-btn"
-                label={t.cart.buyButton}
-                submittingLabel={t.cart.placingOrder}
-                placedLabel={tc.orderPlaced}
                 disabled={!canBuy}
-                submitting={isSubmitting}
-                placed={Boolean(confirmedOrder)}
                 onClick={handleCheckoutClick}
-                className="mt-3.5"
-              />
+                className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl bg-[#2E6F40] px-5 text-sm font-black text-white shadow-[0_6px_18px_rgba(46,111,64,0.28)] transition hover:bg-[#245A33] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2E6F40] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {isSubmitting && (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isSubmitting ? t.cart.placingOrder : confirmPrimaryLabel}
+                  </span>
+                </span>
+                <span
+                  dir="ltr"
+                  className="rounded-lg bg-white/15 px-2.5 py-1 font-mono text-sm font-black tabular-nums"
+                >
+                  {formatIqd(finalCollectNowIqd, language)}
+                </span>
+              </button>
             </div>
           </>
         )}

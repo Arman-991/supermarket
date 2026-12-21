@@ -120,6 +120,107 @@
       },
       "required": ["version"]
     },
+    "SeasonalThemeConfig": {
+      "title": "SeasonalThemeConfig",
+      "description": "Owner-managed full-color seasonal brochure theme configuration for supermarket and retail departments (stored at settings/seasonalTheme).",
+      "type": "object",
+      "properties": {
+        "activePreset": {
+          "type": "string",
+          "enum": ["classic_everyday", "christmas_newyear", "spring_newroz", "ramadan_eid", "summer_fresh", "custom"]
+        },
+        "christmasSubTone": {
+          "type": "string",
+          "enum": ["emerald", "crimson"]
+        },
+        "bannerTitle": { "type": "object" },
+        "bannerSubtitle": { "type": "object" },
+        "customPrimaryBg": { "type": "string", "maxLength": 16 },
+        "customSecondaryBg": { "type": "string", "maxLength": 16 },
+        "customPriceStickerBg": { "type": "string", "maxLength": 16 },
+        "showAwningAndGarland": { "type": "boolean" },
+        "showCardCornerDecorations": { "type": "boolean" },
+        "showGutterMotifs": { "type": "boolean" },
+        "enableMotion": { "type": "boolean" },
+        "cardSizeMode": {
+          "type": "string",
+          "enum": ["big", "extra_big"]
+        },
+        "customBackgroundImageUrl": { "type": "string", "maxLength": 1000 },
+        "departmentOverrides": { "type": "object" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activePreset"]
+    },
+    "SeasonalLayerConfig": {
+      "title": "SeasonalLayerConfig",
+      "description": "Owner-managed non-invasive Seasonal PNG Decoration Overlay Layer configuration for the Supermarket and optional retail departments (stored at settings/seasonalLayer).",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "presetId": {
+          "type": "string",
+          "enum": ["everyday_off", "christmas_emerald", "holiday_crimson", "spring_newroz", "ramadan_eid", "custom"]
+        },
+        "applyScope": {
+          "type": "string",
+          "enum": ["supermarket_only", "all_retail_except_restaurants"]
+        },
+        "backgroundColor": { "type": "string", "maxLength": 240 },
+        "backgroundImageUrl": { "type": "string", "maxLength": 1000 },
+        "backgroundOverlayOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "headerAwningPngUrl": { "type": "string", "maxLength": 1000 },
+        "leftGarlandPngUrl": { "type": "string", "maxLength": 1000 },
+        "rightGarlandPngUrl": { "type": "string", "maxLength": 1000 },
+        "cardCornerPngUrl": { "type": "string", "maxLength": 1000 },
+        "showAwning": { "type": "boolean" },
+        "showSideGarlands": { "type": "boolean" },
+        "showCardCorners": { "type": "boolean" },
+        "showParticles": { "type": "boolean" },
+        "particleType": {
+          "type": "string",
+          "enum": ["snow", "petals", "gold_dots", "none"]
+        },
+        "optionalSeasonalRibbonTitle": { "type": "object" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "presetId"]
+    },
+    "SeasonalMaskConfig": {
+      "title": "SeasonalMaskConfig",
+      "description": "Owner-managed non-invasive Seasonal Mask Layer configuration for the Supermarket department (stored at settings/seasonalMask).",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "presetId": {
+          "type": "string",
+          "enum": ["everyday_off", "christmas_holiday_feast", "holiday_crimson", "spring_newroz", "ramadan_eid", "custom"]
+        },
+        "backgroundColor": { "type": "string", "maxLength": 240 },
+        "backgroundImageUrl": { "type": "string", "maxLength": 1000 },
+        "plaqueBgColor": { "type": "string", "maxLength": 40 },
+        "priceStickerBgColor": { "type": "string", "maxLength": 40 },
+        "awningPngUrl": { "type": "string", "maxLength": 1000 },
+        "leftGarlandPngUrl": { "type": "string", "maxLength": 1000 },
+        "rightGarlandPngUrl": { "type": "string", "maxLength": 1000 },
+        "cardCornerPngUrl": { "type": "string", "maxLength": 1000 },
+        "showAwning": { "type": "boolean" },
+        "showSideGarlands": { "type": "boolean" },
+        "showCardCorners": { "type": "boolean" },
+        "showParticles": { "type": "boolean" },
+        "particleType": {
+          "type": "string",
+          "enum": ["snow", "petals", "gold_dots", "none"]
+        },
+        "bannerTitle": { "type": "object" },
+        "bannerSubtitle": { "type": "object" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "presetId"]
+    },
     "ReferralCode": {
       "title": "ReferralCode",
       "description": "Public-safe referral code lookup mapping a short code to a referrer UID without exposing PII.",
@@ -1568,7 +1669,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Storefront global configuration (document IDs: store, storeConfig, appConfig, departments, rewardRules, flexConfig, clubConfig, app, branding, catalogMeta, driverRates, ownerAuth, orderCounter)."
+      "description": "Storefront global configuration (document IDs: store, storeConfig, appConfig, departments, rewardRules, flexConfig, clubConfig, app, branding, seasonalTheme, seasonalLayer, seasonalMask, catalogMeta, driverRates, ownerAuth, orderCounter)."
     },
     "/drivers/{driverId}": {
       "schema": { "$ref": "#/entities/DriverAccount" },

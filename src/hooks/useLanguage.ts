@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { SUPPERMART_STRINGS } from '../data/strings';
 import {
   HTML_LANG_CODE,
   LANGUAGE_DIRECTION,
@@ -20,7 +21,7 @@ export function useLanguage() {
   useEffect(() => {
     document.documentElement.lang = HTML_LANG_CODE[language];
     document.documentElement.dir = direction;
-    document.title = t.brandName;
+    document.title = SUPPERMART_STRINGS[language]?.meta.title ?? t.brandName;
   }, [language, direction, t.brandName]);
 
   const setLanguage = useCallback((nextLang: Language) => {

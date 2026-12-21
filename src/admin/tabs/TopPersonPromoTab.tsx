@@ -589,7 +589,7 @@ export function TopPersonPromoTab({
               type="button"
               disabled={savingRules}
               onClick={() => void handleSaveGlobalRules()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
             >
               {savingRules ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -840,7 +840,7 @@ export function TopPersonPromoTab({
                                   onClick={() =>
                                     void handleSettle(row, 'credited_cashbank')
                                   }
-                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#15803D] px-2.5 text-[11px] font-extrabold text-white hover:bg-[#166534] disabled:opacity-40"
+                                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#2E6F40] px-2.5 text-[11px] font-extrabold text-white hover:bg-[#166534] disabled:opacity-40"
                                   title={
                                     row.promoter.customerUid
                                       ? 'Credit directly to Cash Bank wallet'
@@ -1061,7 +1061,7 @@ export function TopPersonPromoTab({
                     type="button"
                     disabled={savingPromoter}
                     onClick={() => void handleSavePromoter()}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-5 text-xs font-black text-white hover:bg-[#166534] disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-5 text-xs font-black text-white hover:bg-[#166534] disabled:opacity-60"
                   >
                     {savingPromoter ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

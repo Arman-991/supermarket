@@ -98,7 +98,7 @@ export function Daily250DealsStrip({
             <Tag className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
             <span>{c.eyebrow}</span>
             <span className="text-slate-400">·</span>
-            <span className="text-[#15803D]">{c.limitBadge}</span>
+            <span className="text-[#2E6F40]">{c.limitBadge}</span>
           </div>
           <h2 className="mt-0.5 font-display text-base font-extrabold text-slate-900 sm:text-lg">
             {c.title}
@@ -109,7 +109,7 @@ export function Daily250DealsStrip({
         {/* Cart Threshold Progress Box */}
         <div className="w-full rounded-xl border border-amber-200/80 bg-white/90 px-3 py-2 sm:max-w-xs">
           <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-            <span className={isUnlocked ? 'text-[#15803D]' : 'text-amber-900'}>
+            <span className={isUnlocked ? 'text-[#2E6F40]' : 'text-amber-900'}>
               {isUnlocked
                 ? c.unlockedBanner
                 : c.remainingText(formatIqd(remainingToUnlockIqd, language))}
@@ -121,7 +121,7 @@ export function Daily250DealsStrip({
           <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-amber-100">
             <div
               className={`h-full rounded-full transition-all duration-300 ${
-                isUnlocked ? 'bg-[#15803D]' : 'bg-[#F59E0B]'
+                isUnlocked ? 'bg-[#2E6F40]' : 'bg-[#F59E0B]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -149,7 +149,7 @@ export function Daily250DealsStrip({
               data-testid={`daily-250-card-${product.id}`}
               className={`flex w-[78vw] max-w-[270px] shrink-0 snap-start flex-col justify-between rounded-2xl border bg-white p-3 transition-shadow sm:w-auto sm:max-w-none ${
                 inCart
-                  ? 'border-[#15803D] ring-2 ring-emerald-500/20'
+                  ? 'border-[#2E6F40] ring-2 ring-emerald-500/20'
                   : 'border-amber-200/90 hover:shadow-sm'
               }`}
             >
@@ -174,7 +174,7 @@ export function Daily250DealsStrip({
                     {product.size}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
-                    <span className="font-display text-sm font-black text-[#15803D] tabular-nums">
+                    <span className="font-display text-sm font-black text-[#2E6F40] tabular-nums">
                       {formatIqd(dealPrice, language)}
                     </span>
                     {regularPrice > dealPrice && (
@@ -204,7 +204,7 @@ export function Daily250DealsStrip({
 
                 {inCart ? (
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-50 px-2.5 text-xs font-extrabold text-[#15803D]">
+                    <span className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-50 px-2.5 text-xs font-extrabold text-[#2E6F40]">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{c.inBasket}</span>
                     </span>
@@ -225,7 +225,7 @@ export function Daily250DealsStrip({
                     onClick={() => onAddDeal(product)}
                     className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold transition-all ${
                       isUnlocked
-                        ? 'bg-[#15803D] text-white shadow-xs hover:bg-[#166534] active:scale-[0.98]'
+                        ? 'bg-[#2E6F40] text-white shadow-xs hover:bg-[#166534] active:scale-[0.98]'
                         : 'cursor-not-allowed border border-amber-200 bg-amber-50/70 text-amber-800/80'
                     }`}
                   >

@@ -497,7 +497,7 @@ export function CustomersTab({
                   active
                     ? tab.id === 'expiring_7d'
                       ? 'border-amber-500 bg-amber-500 text-slate-950'
-                      : 'border-[#15803D] bg-[#15803D] text-white'
+                      : 'border-[#2E6F40] bg-[#2E6F40] text-white'
                     : tab.id === 'pending_verify' && tab.count > 0
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
                       : tab.id === 'expiring_7d' && tab.count > 0
@@ -551,7 +551,7 @@ export function CustomersTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 font-display text-sm font-extrabold text-emerald-950">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
                 <span>
                   {copy.verifyQueueTitle} ({pendingVerificationQueue.length})
                 </span>
@@ -588,7 +588,7 @@ export function CustomersTab({
                               {u.fullName || u.name || '—'}
                             </p>
                             {u.whatsappEnabled !== false && (
-                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-[#2E6F40]">
                                 {copy.hasWhatsappTag}
                               </span>
                             )}
@@ -605,7 +605,7 @@ export function CustomersTab({
                             href={`https://maps.google.com/?q=${coords.lat},${coords.lng}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#15803D] hover:bg-emerald-100"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#2E6F40] hover:bg-emerald-100"
                           >
                             <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{copy.openMap}</span>
@@ -630,7 +630,7 @@ export function CustomersTab({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid={`verify-whatsapp-btn-${u.uid}`}
-                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#15803D] hover:bg-emerald-100"
+                            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#2E6F40] hover:bg-emerald-100"
                           >
                             <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{copy.whatsappBtn}</span>
@@ -641,7 +641,7 @@ export function CustomersTab({
                           data-testid={`mark-verified-btn-${u.uid}`}
                           disabled={isVerifying}
                           onClick={() => void handleMarkCustomerVerified(u)}
-                          className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white transition hover:bg-[#116430] disabled:opacity-60"
+                          className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 text-xs font-extrabold text-white transition hover:bg-[#116430] disabled:opacity-60"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{copy.markVerifiedBtn}</span>
@@ -681,7 +681,7 @@ export function CustomersTab({
                   onClick={() => setNudgeLang(lng)}
                   className={`min-h-[32px] rounded-lg px-2.5 text-[11px] font-extrabold uppercase ${
                     nudgeLang === lng
-                      ? 'bg-[#15803D] text-white'
+                      ? 'bg-[#2E6F40] text-white'
                       : 'border border-amber-300 bg-white text-amber-900'
                   }`}
                 >
@@ -732,7 +732,7 @@ export function CustomersTab({
                         target="_blank"
                         rel="noopener noreferrer"
                         data-testid={`whatsapp-expiry-nudge-${user.uid}`}
-                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-bold text-white transition-colors hover:bg-[#116430]"
+                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 text-xs font-bold text-white transition-colors hover:bg-[#116430]"
                       >
                         <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>{copy.sendWhatsappNudge}</span>
@@ -807,7 +807,7 @@ export function CustomersTab({
                           {tier}
                         </span>
                         {club?.status.isFoundingMember && (
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#15803D]">
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-[#2E6F40]">
                             F500
                           </span>
                         )}
@@ -874,7 +874,7 @@ export function CustomersTab({
                           {t.customers.blockedBadge}
                         </span>
                       ) : u.verificationStatus === 'verified' || u.isVerified || u.whatsappVerified ? (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[#15803D]">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[#2E6F40]">
                           {copy.verifiedBadge}
                         </span>
                       ) : (
@@ -970,7 +970,7 @@ export function CustomersTab({
                       {selectedClub.status.tier} · {selectedClub.status.memberId}
                     </span>
                     {selectedClub.status.isFoundingMember && (
-                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+                      <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-[#2E6F40]">
                         Founding 500
                       </span>
                     )}
@@ -987,7 +987,7 @@ export function CustomersTab({
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#15803D] px-3 text-[11px] font-bold text-white hover:bg-[#116430]"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#2E6F40] px-3 text-[11px] font-bold text-white hover:bg-[#116430]"
                     >
                       <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
@@ -1042,7 +1042,7 @@ export function CustomersTab({
                         type="button"
                         disabled={verifyingUid === selectedUser.uid}
                         onClick={() => void handleMarkCustomerVerified(selectedUser)}
-                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 text-xs font-extrabold text-white hover:bg-[#116430] disabled:opacity-60"
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 text-xs font-extrabold text-white hover:bg-[#116430] disabled:opacity-60"
                       >
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         <span>{copy.markVerifiedBtn}</span>

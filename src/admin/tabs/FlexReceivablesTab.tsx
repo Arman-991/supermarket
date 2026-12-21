@@ -481,7 +481,7 @@ export function FlexReceivablesTab({
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#DCE5DF] bg-white p-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-[#15803D]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-[#2E6F40]">
               <CreditCard className="h-5 w-5" aria-hidden="true" />
             </span>
             <h2 className="font-display text-lg font-extrabold text-[#141A15] sm:text-xl">
@@ -500,7 +500,7 @@ export function FlexReceivablesTab({
             onClick={() => setSettingsOpen((prev) => !prev)}
             className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
               settingsOpen
-                ? 'border-[#15803D] bg-[#15803D] text-white'
+                ? 'border-[#2E6F40] bg-[#2E6F40] text-white'
                 : 'border-[#DCE5DF] bg-[#F8FAFC] text-[#141A15] hover:bg-emerald-50'
             }`}
           >
@@ -533,7 +533,7 @@ export function FlexReceivablesTab({
           role="status"
           className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
           <span>{localBanner}</span>
         </div>
       )}
@@ -554,7 +554,7 @@ export function FlexReceivablesTab({
             <span className="text-xs font-bold text-[#566058]">
               {c.kpiTotalReceivables}
             </span>
-            <Wallet className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+            <Wallet className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
           </div>
           <p
             data-testid="flex-kpi-total-receivables"
@@ -608,7 +608,7 @@ export function FlexReceivablesTab({
             <span className="text-xs font-bold text-emerald-900">
               {c.kpiOnTimeRate}
             </span>
-            <TrendingUp className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+            <TrendingUp className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
           </div>
           <p
             data-testid="flex-kpi-ontime-rate"
@@ -644,7 +644,7 @@ export function FlexReceivablesTab({
               onChange={(e) =>
                 setDraftConfig((prev) => ({ ...prev, enabled: e.target.checked }))
               }
-              className="h-4 w-4 accent-[#15803D]"
+              className="h-4 w-4 accent-[#2E6F40]"
             />
             <span>{c.enabledLabel}</span>
           </label>
@@ -887,7 +887,7 @@ export function FlexReceivablesTab({
               data-testid="flex-save-settings-btn"
               disabled={savingConfig}
               onClick={() => void handleSaveSettings()}
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#2E6F40] px-5 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
             >
               {savingConfig ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -918,7 +918,7 @@ export function FlexReceivablesTab({
                 onClick={() => setFilter(id)}
                 className={`min-h-[40px] rounded-xl px-3.5 text-xs font-bold transition-colors ${
                   filter === id
-                    ? 'bg-[#15803D] text-white'
+                    ? 'bg-[#2E6F40] text-white'
                     : 'bg-[#F8FAFC] text-[#3C463E] hover:bg-emerald-50'
                 }`}
               >
@@ -969,7 +969,7 @@ export function FlexReceivablesTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={c.searchPlaceholder}
-            className="min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-[#F8FAFC] ps-10 pe-4 text-sm text-[#141A15] placeholder:text-[#7A847C] focus:border-[#15803D] focus:bg-white focus:outline-none"
+            className="min-h-[44px] w-full rounded-xl border border-[#D4DAD2] bg-[#F8FAFC] ps-10 pe-4 text-sm text-[#141A15] placeholder:text-[#7A847C] focus:border-[#2E6F40] focus:bg-white focus:outline-none"
           />
         </div>
       </div>
@@ -1033,7 +1033,7 @@ export function FlexReceivablesTab({
                       </span>
                       <span
                         dir="ltr"
-                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-black text-[#15803D]"
+                        className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-black text-[#2E6F40]"
                       >
                         {c.refCodeLabel}: {refCode}
                       </span>
@@ -1060,7 +1060,7 @@ export function FlexReceivablesTab({
                               ? 'text-rose-700'
                               : hasDebt
                                 ? 'text-[#141A15]'
-                                : 'text-[#15803D]'
+                                : 'text-[#2E6F40]'
                           }`}
                         >
                           {formatIqd(status.flexBalanceOwed, language)}
@@ -1090,7 +1090,7 @@ export function FlexReceivablesTab({
                                 ? 'text-rose-700'
                                 : status.dueSoon
                                   ? 'text-amber-800'
-                                  : 'text-[#15803D]'
+                                  : 'text-[#2E6F40]'
                             }`}
                           >
                             {status.flexOverdue
@@ -1118,7 +1118,7 @@ export function FlexReceivablesTab({
                         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                           <div
                             className={`h-full rounded-full ${
-                              status.flexOverdue ? 'bg-rose-500' : 'bg-[#15803D]'
+                              status.flexOverdue ? 'bg-rose-500' : 'bg-[#2E6F40]'
                             }`}
                             style={{ width: `${limitUsagePct}%` }}
                           />
@@ -1139,7 +1139,7 @@ export function FlexReceivablesTab({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid={`flex-day25-wa-${user.uid}`}
-                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#15803D] bg-emerald-50 px-3 text-xs font-extrabold text-[#15803D] transition-colors hover:bg-emerald-100"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#2E6F40] bg-emerald-50 px-3 text-xs font-extrabold text-[#2E6F40] transition-colors hover:bg-emerald-100"
                         >
                           <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{c.btnDay25Reminder}</span>
@@ -1166,7 +1166,7 @@ export function FlexReceivablesTab({
                             disabled={isMarking}
                             data-testid={`flex-confirm-repaid-${user.uid}`}
                             onClick={() => void handleMarkRepaid(user)}
-                            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
+                            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
                           >
                             {isMarking ? (
                               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1191,7 +1191,7 @@ export function FlexReceivablesTab({
                           type="button"
                           data-testid={`flex-mark-repaid-${user.uid}`}
                           onClick={() => setConfirmRepaidUid(user.uid)}
-                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-extrabold text-white hover:bg-[#166534]"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-extrabold text-white hover:bg-[#166534]"
                         >
                           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{c.btnMarkRepaid}</span>

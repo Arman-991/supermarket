@@ -615,10 +615,10 @@ export function buildReferralInviteWhatsAppUrl(params: {
 
   const text =
     params.lang === 'ku'
-      ? `سڵاو! من لە سوپەرمارکێتی SupperMart بە نرخی هەرزانتر کڕین دەکەم.\nکۆدەکەم (${cleanCode}) بەکاربهێنە یان لەم لینکەوە داواکاری یەکەمت بکە و 3,000 د.ع داشکاندنی خێرا وەربگرە (بۆ داواکاری 20,000+ د.ع):\n${link}`
+      ? `سڵاو! من پێداویستی ماڵ لە SupperMart بە نرخی کەمتر لە بازاڕ دەکڕم.\nکۆدەکەم (${cleanCode}) بەکاربهێنە یان لەم لینکەوە داواکاری یەکەمت بکە و 3,000 د.ع داشکاندن وەربگرە (بۆ داواکاری 20,000+ د.ع):\n${link}`
       : params.lang === 'ar'
-        ? `مرحباً! أتسوق من SupperMart بأسعار أقل وتوصيل سريع في أربيل.\nاستخدم كود الدعوة الخاص بي (${cleanCode}) أو اطلب من هذا الرابط لتحصل على خصم فوري 3,000 د.ع على أول طلب (20,000+ د.ع):\n${link}`
-        : `Hey! ${name} invited you to SupperMart — cheaper groceries delivered fast in Erbil.\nUse code ${cleanCode} or tap my link to unlock 3,000 IQD off your first order (20,000+ IQD):\n${link}`;
+        ? `مرحباً! أتسوق احتياجات البيت من SupperMart بأسعار أقل من السوق في أربيل.\nاستخدم كود الدعوة الخاص بي (${cleanCode}) أو اطلب من هذا الرابط لتحصل على خصم 3,000 د.ع على أول طلب (20,000+ د.ع):\n${link}`
+        : `Hey! ${name} invited you to SupperMart — Erbil groceries & daily essentials at lower prices than the bazaar.\nUse code ${cleanCode} or tap my link for 3,000 IQD off your first order (20,000+ IQD):\n${link}`;
 
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
@@ -630,7 +630,7 @@ export function buildStoryClaimWhatsAppUrl(params: {
   storeWhatsappPhone: string;
   lang: Language;
 }): string {
-  const cleanStore = normalizeDigits(params.storeWhatsappPhone).replace(/[^\d]/g, '') || '9647501234567';
+  const cleanStore = normalizeDigits(params.storeWhatsappPhone).replace(/[^\d]/g, '') || '9647507442404';
   const orderNum = params.orderNumber || '#SM';
   const name = params.customerName || 'Customer';
   const phone = params.phoneDisplay || '';

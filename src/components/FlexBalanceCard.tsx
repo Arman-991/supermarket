@@ -203,7 +203,7 @@ export function FlexBalanceCard({
           className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${
             status.flexOverdue
               ? 'bg-gradient-to-r from-amber-50 to-white border-b border-amber-200'
-              : 'bg-gradient-to-r from-[#15803D] to-[#166534] text-white'
+              : 'bg-gradient-to-r from-[#2E6F40] to-[#166534] text-white'
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -291,7 +291,7 @@ export function FlexBalanceCard({
                         ? 'text-amber-700'
                         : status.flexBalanceOwed > 0
                           ? 'text-slate-900'
-                          : 'text-[#15803D]'
+                          : 'text-[#2E6F40]'
                     }`}
                   >
                     {formatIqd(status.flexBalanceOwed, language)}
@@ -321,7 +321,7 @@ export function FlexBalanceCard({
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
-                        status.flexOverdue ? 'bg-[#F59E0B]' : 'bg-[#15803D]'
+                        status.flexOverdue ? 'bg-[#F59E0B]' : 'bg-[#2E6F40]'
                       }`}
                       style={{ width: `${Math.max(status.flexBalanceOwed > 0 ? 6 : 0, status.creditUsedPct)}%` }}
                     />
@@ -339,7 +339,7 @@ export function FlexBalanceCard({
                           ? 'text-amber-800'
                           : status.dueSoon
                             ? 'text-amber-700'
-                            : 'text-[#15803D]'
+                            : 'text-[#2E6F40]'
                       }
                     >
                       {status.flexOverdue
@@ -355,7 +355,7 @@ export function FlexBalanceCard({
                       className={`h-full rounded-full transition-all duration-300 ${
                         status.flexOverdue || status.dueSoon
                           ? 'bg-[#F59E0B]'
-                          : 'bg-[#15803D]'
+                          : 'bg-[#2E6F40]'
                       }`}
                       style={{ width: `${dueCountdownPct}%` }}
                     />
@@ -366,7 +366,7 @@ export function FlexBalanceCard({
               {/* On-Time Bonus & Limit Auto-Upgrade Indicator */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#2E6F40]" aria-hidden="true" />
                   <span>
                     {copy.bonusLabel(formatIqd(flexConfig.repaymentBonusIqd, language))}
                   </span>
@@ -392,7 +392,7 @@ export function FlexBalanceCard({
                     type="button"
                     data-testid="flex-pay-next-order-btn"
                     onClick={() => onPayFlexNextOrder?.()}
-                    className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white shadow-2xs transition-colors hover:bg-[#166534] active:scale-[0.98]"
+                    className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white shadow-2xs transition-colors hover:bg-[#166534] active:scale-[0.98]"
                   >
                     <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{copy.payNextOrderBtn}</span>
@@ -436,7 +436,7 @@ export function FlexBalanceCard({
               <div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-[#15803D] transition-all duration-300"
+                    className="h-full rounded-full bg-[#2E6F40] transition-all duration-300"
                     style={{ width: `${Math.max(8, status.unlockProgressPct)}%` }}
                   />
                 </div>
@@ -491,7 +491,7 @@ export function FlexBalanceCard({
                 <span className="text-xs font-bold text-emerald-900">
                   {copy.amountDueLabel}
                 </span>
-                <span className="font-display text-lg font-black text-[#15803D] tabular-nums">
+                <span className="font-display text-lg font-black text-[#2E6F40] tabular-nums">
                   {formatIqd(status.flexBalanceOwed, language)}
                 </span>
               </div>
@@ -507,7 +507,7 @@ export function FlexBalanceCard({
                       onClick={() => setSelectedProvider(provider)}
                       className={`min-h-[42px] rounded-xl border text-xs font-extrabold transition-colors ${
                         active
-                          ? 'border-[#15803D] bg-emerald-50 text-[#15803D]'
+                          ? 'border-[#2E6F40] bg-emerald-50 text-[#2E6F40]'
                           : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                       }`}
                     >
@@ -530,7 +530,7 @@ export function FlexBalanceCard({
                   >
                     {copiedField === 'account' ? (
                       <>
-                        <Check className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
+                        <Check className="h-3 w-3 text-[#2E6F40]" aria-hidden="true" />
                         <span>{copy.copiedBtn}</span>
                       </>
                     ) : (
@@ -563,7 +563,7 @@ export function FlexBalanceCard({
                   >
                     {copiedField === 'ref' ? (
                       <>
-                        <Check className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
+                        <Check className="h-3 w-3 text-[#2E6F40]" aria-hidden="true" />
                         <span>{copy.copiedBtn}</span>
                       </>
                     ) : (

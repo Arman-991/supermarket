@@ -12,6 +12,7 @@ import { useCartContext } from '../context/CartContext';
 import { formatIqd, getCategoryName } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { AppView, Category, DepartmentId, Language } from '../types/grocery';
+import { getDepartmentTheme } from '../styles/departmentThemes';
 import { TOP_HEADER_BASKET_ID } from '../utils/flyToBasket';
 
 interface HeaderProps {
@@ -126,19 +127,20 @@ export function Header({
 
   const isOrdersActive = activeView === 'orders';
   const isProfileActive = activeView === 'profile';
+  const deptTheme = getDepartmentTheme(departmentId || 'grocery');
 
   return (
     <header
       data-testid="mobile-app-header"
-      data-department-theme={departmentId || 'grocery'}
-      className="sticky top-0 z-30 w-full border-b border-slate-100 bg-white/95 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2 px-3 backdrop-blur-md sm:px-6 lg:px-8"
+      data-department-theme={deptTheme.id}
+      className={`sticky top-0 z-30 w-full pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2 px-3 sm:px-6 lg:px-8 ${deptTheme.headerSurfaceClass}`}
     >
       <div className="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-2.5 md:gap-4">
         {isSecondaryPage ? (
           <div className="flex min-w-0 flex-1 items-center gap-2 py-1">
             <h1
               data-testid="secondary-page-title"
-              className="truncate font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl"
+              className="truncate font-display text-lg font-extrabold tracking-tight text-[#1C1C1C] sm:text-xl"
             >
               {secondaryPageTitle}
             </h1>
@@ -147,7 +149,7 @@ export function Header({
           <div className="relative flex min-w-0 flex-1 items-center gap-2 md:max-w-xl">
             <div className="relative flex w-full items-center">
               <Search
-                className="pointer-events-none absolute start-3.5 h-4 w-4 text-emerald-700/75"
+                className={`pointer-events-none absolute start-3.5 h-4 w-4 ${deptTheme.primaryAccentTextClass}`}
                 aria-hidden="true"
               />
               <input
@@ -157,21 +159,21 @@ export function Header({
                 onChange={(e) => onSearchChange?.(e.target.value)}
                 placeholder={resolvedSearchPlaceholder}
                 aria-label={resolvedSearchPlaceholder}
-                className="h-10 w-full rounded-full border border-slate-200/90 bg-slate-50/90 ps-10 pe-24 text-xs font-medium text-slate-900 shadow-2xs transition-colors placeholder:text-slate-400 focus:border-[#059669] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:text-sm"
+                className={`h-11 w-full rounded-full border ps-10 pe-24 text-xs font-medium shadow-2xs transition-colors focus:outline-none focus:ring-2 sm:text-sm ${deptTheme.headerSearchInputClass}`}
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => onSearchChange?.('')}
                   aria-label={t.storefront.clearSearch}
-                  className="absolute end-2 flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                  className="absolute end-1.5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-black/5 hover:text-slate-800"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : (
                 <span
                   data-testid="department-inline-badge"
-                  className="pointer-events-none absolute end-2 inline-flex max-w-[104px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold text-[#059669]"
+                  className={`pointer-events-none absolute end-2 inline-flex max-w-[112px] items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${deptTheme.headerBadgeClass}`}
                 >
                   <SlidersHorizontal
                     className="h-3 w-3 shrink-0"
@@ -317,7 +319,7 @@ export function Header({
             data-testid="header-cart-btn"
             aria-label={`${t.nav.cart} (${cartCount})`}
             onClick={onOpenCart}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#059669] px-3.5 text-xs font-bold text-white shadow-sm transition-transform hover:bg-emerald-700 active:scale-95"
+            className={`flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-white shadow-sm transition-transform active:scale-95 ${deptTheme.primaryAccentBgClass}`}
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">{t.nav.cart}</span>
@@ -354,10 +356,10 @@ export function Header({
               type="button"
               data-testid="header-category-pill-all"
               onClick={() => onSelectCategory('all')}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
+              className={`min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
                 !selectedCategoryId || selectedCategoryId === 'all'
-                  ? 'bg-[#059669] text-white shadow-xs'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-800'
+                  ? deptTheme.headerActivePillClass
+                  : deptTheme.headerInactivePillClass
               }`}
             >
               {language === 'ku'
@@ -377,10 +379,10 @@ export function Header({
                     type="button"
                     data-testid={`header-category-pill-${cat.id}`}
                     onClick={() => onSelectCategory(cat.id)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                    className={`min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
                       active
-                        ? 'bg-[#059669] text-white shadow-xs'
-                        : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-800'
+                        ? deptTheme.headerActivePillClass
+                        : deptTheme.headerInactivePillClass
                     }`}
                   >
                     {label}

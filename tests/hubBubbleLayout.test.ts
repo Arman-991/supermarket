@@ -10,7 +10,7 @@ import {
 } from '../src/utils/hubBubbleLayout.ts';
 import { DEFAULT_DEPARTMENTS_META } from '../src/utils/departmentsLogic.ts';
 
-describe('hubBubbleLayout — 12-department floating bubble constellation', () => {
+describe('hubBubbleLayout — single-screen 12-department floating bubble constellation', () => {
   it('defines specs for all 12 departments with unique IDs', () => {
     assert.equal(HUB_BUBBLE_SPECS.length, 12);
     const specIds = new Set(HUB_BUBBLE_SPECS.map((s) => s.id));
@@ -20,7 +20,7 @@ describe('hubBubbleLayout — 12-department floating bubble constellation', () =
     }
   });
 
-  it('guarantees ALL 12 department bubbles are strictly BIGGER than the center logo', () => {
+  it('guarantees ALL 12 department bubbles are strictly BIGGER than the 58px center logo with exact sizes', () => {
     for (const spec of HUB_BUBBLE_SPECS) {
       assert.ok(
         spec.mobileDiameterPx > CENTER_LOGO_MOBILE_PX,
@@ -31,22 +31,31 @@ describe('hubBubbleLayout — 12-department floating bubble constellation', () =
         `${spec.id} sm diameter (${spec.smDiameterPx}px) must exceed center logo (${CENTER_LOGO_SM_PX}px)`
       );
     }
-    const grocery = getHubBubbleSpec('grocery');
-    assert.equal(grocery.tier, 'hero');
-    assert.equal(grocery.mobileDiameterPx, 96);
-    assert.equal(grocery.smDiameterPx, 110);
+    assert.equal(CENTER_LOGO_MOBILE_PX, 58);
+    assert.equal(getHubBubbleSpec('grocery').mobileDiameterPx, 84);
+    assert.equal(getHubBubbleSpec('food-restaurants').mobileDiameterPx, 68);
+    assert.equal(getHubBubbleSpec('pharmacy').mobileDiameterPx, 68);
+    assert.equal(getHubBubbleSpec('home').mobileDiameterPx, 68);
+    assert.equal(getHubBubbleSpec('flowers-gifts').mobileDiameterPx, 68);
+    assert.equal(getHubBubbleSpec('cosmetics').mobileDiameterPx, 66);
+    assert.equal(getHubBubbleSpec('mobile-cards').mobileDiameterPx, 62);
+    assert.equal(getHubBubbleSpec('sweets-nuts').mobileDiameterPx, 62);
+    assert.equal(getHubBubbleSpec('electronics').mobileDiameterPx, 62);
+    assert.equal(getHubBubbleSpec('clothes').mobileDiameterPx, 62);
+    assert.equal(getHubBubbleSpec('pet-shop').mobileDiameterPx, 62);
+    assert.equal(getHubBubbleSpec('baby-toys').mobileDiameterPx, 62);
   });
 
-  it('keeps all 12 bubbles strictly within a 390px wide mobile viewport with zero edge clipping', () => {
-    const mobileWidth = 390;
+  it('keeps all 12 bubbles strictly within a 360px wide mobile viewport with zero circle overlap', () => {
+    const mobileWidth = 360;
     const mobileStageHeight = 560;
     for (const spec of HUB_BUBBLE_SPECS) {
       const cx = (spec.leftPct / 100) * mobileWidth;
       const cy = (spec.topPct / 100) * mobileStageHeight;
       const r = spec.mobileDiameterPx / 2;
-      assert.ok(cx - r >= 8, `${spec.id} clips left edge (${cx - r})`);
+      assert.ok(cx - r >= 12, `${spec.id} clips left edge (${cx - r})`);
       assert.ok(
-        cx + r <= mobileWidth - 8,
+        cx + r <= mobileWidth - 12,
         `${spec.id} clips right edge (${cx + r})`
       );
       assert.ok(cy - r >= 10, `${spec.id} clips top edge (${cy - r})`);
@@ -55,16 +64,33 @@ describe('hubBubbleLayout — 12-department floating bubble constellation', () =
         `${spec.id} clips bottom edge (${cy + r})`
       );
     }
+    for (let i = 0; i < HUB_BUBBLE_SPECS.length; i++) {
+      for (let j = i + 1; j < HUB_BUBBLE_SPECS.length; j++) {
+        const a = HUB_BUBBLE_SPECS[i];
+        const b = HUB_BUBBLE_SPECS[j];
+        const ax = (a.leftPct / 100) * mobileWidth;
+        const ay = (a.topPct / 100) * mobileStageHeight;
+        const bx = (b.leftPct / 100) * mobileWidth;
+        const by = (b.topPct / 100) * mobileStageHeight;
+        const dist = Math.hypot(ax - bx, ay - by);
+        const minDist = a.mobileDiameterPx / 2 + b.mobileDiameterPx / 2 + 12;
+        assert.ok(
+          dist >= minDist,
+          `Bubbles ${a.id} and ${b.id} too close (${dist.toFixed(1)}px < ${minDist}px)`
+        );
+      }
+    }
   });
 
-  it('uses staggered pop-in delays and float durations between 3.4s and 4.8s', () => {
+  it('uses staggered pop-in delays, float durations between 3.4s and 4.8s, and exact circle classes', () => {
     for (const spec of HUB_BUBBLE_SPECS) {
       assert.ok(spec.floatDurationSec >= 3.4 && spec.floatDurationSec <= 4.8);
       assert.ok(spec.popDelayMs >= 0);
     }
-    assert.match(getBubbleSizeClasses('hero'), /w-\[96px\]/);
-    assert.match(getBubbleSizeClasses('inner'), /w-\[84px\]/);
-    assert.match(getBubbleSizeClasses('outer'), /w-\[74px\]/);
+    assert.match(getBubbleSizeClasses('hero'), /w-\[84px\]/);
+    assert.match(getBubbleSizeClasses('inner'), /w-\[68px\]/);
+    assert.match(getBubbleSizeClasses('cosmetics'), /w-\[66px\]/);
+    assert.match(getBubbleSizeClasses('outer'), /w-\[62px\]/);
   });
 
   it('triggers first-time onboarding only when no saved profile exists and not skipped this session', () => {

@@ -1,6 +1,8 @@
 import { Flame } from 'lucide-react';
 import { HighlightBadgeSvg, StoreHubSvg } from './icons/BrandIcons';
+import { BasketIcon } from './icons/MarketIcons';
 import { getCategoryName } from '../i18n/format';
+import { getDepartmentTheme } from '../styles/departmentThemes';
 import type { Category, DepartmentId, Language } from '../types/grocery';
 
 export interface DepartmentHeroBannerProps {
@@ -25,96 +27,6 @@ export interface DepartmentHeroBannerProps {
   } | null;
 }
 
-const HERO_THEME: Record<
-  DepartmentId,
-  {
-    bgImage: string;
-    fallbackGradient: string;
-    overlayGradient: string;
-    accentRing: string;
-  }
-> = {
-  grocery: {
-    bgImage: '/backgrounds/bg-grocery.webp',
-    fallbackGradient: 'from-[#059669] via-[#047857] to-[#065F46]',
-    overlayGradient: 'from-[#065F46]/90 via-[#059669]/75 to-[#047857]/60',
-    accentRing: 'focus-within:ring-emerald-500/30 focus-within:border-emerald-500',
-  },
-  'food-restaurants': {
-    bgImage: '/backgrounds/bg-food.webp',
-    fallbackGradient: 'from-[#EA580C] via-[#C2410C] to-[#9A3412]',
-    overlayGradient: 'from-[#9A3412]/90 via-[#EA580C]/75 to-[#C2410C]/60',
-    accentRing: 'focus-within:ring-orange-500/30 focus-within:border-orange-500',
-  },
-  clothes: {
-    bgImage: '/backgrounds/bg-clothes.webp',
-    fallbackGradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]',
-    overlayGradient: 'from-[#0F172A]/90 via-[#1E293B]/75 to-[#334155]/60',
-    accentRing: 'focus-within:ring-slate-500/30 focus-within:border-slate-500',
-  },
-  cosmetics: {
-    bgImage: '/backgrounds/bg-cosmetics.webp',
-    fallbackGradient: 'from-[#9D174D] via-[#BE185D] to-[#831843]',
-    overlayGradient: 'from-[#831843]/90 via-[#9D174D]/75 to-[#BE185D]/60',
-    accentRing: 'focus-within:ring-pink-500/30 focus-within:border-pink-500',
-  },
-  home: {
-    bgImage: '/backgrounds/bg-home.webp',
-    fallbackGradient: 'from-[#78350F] via-[#92400E] to-[#451A03]',
-    overlayGradient: 'from-[#451A03]/90 via-[#78350F]/75 to-[#92400E]/60',
-    accentRing: 'focus-within:ring-amber-600/30 focus-within:border-amber-600',
-  },
-  electronics: {
-    bgImage: '/backgrounds/bg-electronics.webp',
-    fallbackGradient: 'from-[#0F172A] via-[#1E3A8A] to-[#020617]',
-    overlayGradient: 'from-[#020617]/92 via-[#0F172A]/78 to-[#1E3A8A]/65',
-    accentRing: 'focus-within:ring-blue-500/30 focus-within:border-blue-500',
-  },
-  pharmacy: {
-    bgImage: '/backgrounds/bg-grocery.webp',
-    fallbackGradient: 'from-[#0D9488] via-[#0F766E] to-[#115E59]',
-    overlayGradient: 'from-[#115E59]/90 via-[#0D9488]/75 to-[#0F766E]/60',
-    accentRing: 'focus-within:ring-teal-500/30 focus-within:border-teal-500',
-  },
-  'flowers-gifts': {
-    bgImage: '/backgrounds/bg-cosmetics.webp',
-    fallbackGradient: 'from-[#BE123C] via-[#9F1239] to-[#881337]',
-    overlayGradient: 'from-[#881337]/90 via-[#BE123C]/75 to-[#9F1239]/60',
-    accentRing: 'focus-within:ring-rose-500/30 focus-within:border-rose-500',
-  },
-  'sweets-nuts': {
-    bgImage: '/backgrounds/bg-food.webp',
-    fallbackGradient: 'from-[#B45309] via-[#92400E] to-[#78350F]',
-    overlayGradient: 'from-[#78350F]/90 via-[#B45309]/75 to-[#92400E]/60',
-    accentRing: 'focus-within:ring-amber-500/30 focus-within:border-amber-500',
-  },
-  'baby-toys': {
-    bgImage: '/backgrounds/bg-grocery.webp',
-    fallbackGradient: 'from-[#0284C7] via-[#0369A1] to-[#075985]',
-    overlayGradient: 'from-[#075985]/90 via-[#0284C7]/75 to-[#0369A1]/60',
-    accentRing: 'focus-within:ring-sky-500/30 focus-within:border-sky-500',
-  },
-  'pet-shop': {
-    bgImage: '/backgrounds/bg-grocery.webp',
-    fallbackGradient: 'from-[#15803D] via-[#166534] to-[#14532D]',
-    overlayGradient: 'from-[#14532D]/90 via-[#15803D]/75 to-[#166534]/60',
-    accentRing: 'focus-within:ring-emerald-500/30 focus-within:border-emerald-500',
-  },
-  'mobile-cards': {
-    bgImage: '/backgrounds/bg-electronics.webp',
-    fallbackGradient: 'from-[#1D4ED8] via-[#1E40AF] to-[#1E3A8A]',
-    overlayGradient: 'from-[#1E3A8A]/90 via-[#1D4ED8]/75 to-[#1E40AF]/60',
-    accentRing: 'focus-within:ring-blue-500/30 focus-within:border-blue-500',
-  },
-};
-
-const PASTEL_TILE_PALETTE = [
-  { bg: 'bg-[#E6F9F0]', text: 'text-[#065F46]', activeRing: 'ring-emerald-600' },
-  { bg: 'bg-[#FFE4E6]', text: 'text-[#9F1239]', activeRing: 'ring-rose-500' },
-  { bg: 'bg-[#FEF3C7]', text: 'text-[#92400E]', activeRing: 'ring-amber-500' },
-  { bg: 'bg-[#E0F2FE]', text: 'text-[#075985]', activeRing: 'ring-sky-500' },
-];
-
 export function DepartmentHeroBanner({
   departmentId,
   language,
@@ -126,31 +38,37 @@ export function DepartmentHeroBanner({
   allLabel,
   spotlight,
 }: DepartmentHeroBannerProps) {
-  const theme = HERO_THEME[departmentId] ?? HERO_THEME.grocery;
+  const theme = getDepartmentTheme(departmentId);
   const visibleTiles = categories.slice(0, 7);
+
+  const isSharp = theme.cardVariant === 'technical-sharp';
+  const isWarmCraft = theme.cardVariant === 'warm-craft';
+  const tileRadius = isSharp ? 'rounded-xl' : isWarmCraft ? 'rounded-[18px]' : 'rounded-2xl';
 
   return (
     <section
       data-testid={`department-hero-${departmentId}`}
+      data-department-personality={theme.personalityName}
       className="space-y-4"
     >
-      {/* Compact Curved Hero Banner with Background Image + Smooth Gradient Overlay */}
+      {/* Department Editorial Header Card backed by curated photographic texture */}
       <div
-        className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${theme.fallbackGradient} px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6`}
+        style={{ backgroundColor: theme.heroAccentColorHex }}
+        className={`relative overflow-hidden px-5 py-5 text-white sm:px-7 sm:py-6 ${theme.heroCardClass}`}
       >
         <img
-          src={theme.bgImage}
+          src={theme.ambientBackdropImage}
           alt=""
           aria-hidden="true"
           loading="eager"
           decoding="async"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-luminosity"
+          className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-70"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = 'none';
           }}
         />
         <div
-          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.overlayGradient}`}
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.heroOverlayGradient}`}
           aria-hidden="true"
         />
 
@@ -158,13 +76,13 @@ export function DepartmentHeroBanner({
           <h1 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
             {title}
           </h1>
-          <p className="mt-1 text-xs font-medium leading-relaxed text-white/90 sm:text-sm">
+          <p className="mt-1 text-xs font-medium leading-relaxed text-white/92 sm:text-sm">
             {subtitle}
           </p>
         </div>
       </div>
 
-      {/* 4-Column Soft Pastel Subcategory Tiles */}
+      {/* Theme-Matched Subcategory Filter Tiles (44px+ touch targets, anti-cookie-cutter radii) */}
       {visibleTiles.length > 0 && (
         <div
           data-testid="department-pastel-tiles"
@@ -173,22 +91,27 @@ export function DepartmentHeroBanner({
           <button
             type="button"
             onClick={() => onSelectCategory('all')}
-            className={`flex flex-col items-center justify-start rounded-2xl bg-[#E6F9F0] px-1.5 py-2.5 text-center transition-all active:scale-95 ${
+            className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-start px-1.5 py-2.5 text-center transition-all active:scale-95 ${tileRadius} ${theme.focusOutlineClass} focus-visible:outline-2 focus-visible:outline-offset-2 ${
               selectedCategoryId === 'all'
-                ? 'ring-2 ring-emerald-600 shadow-xs'
-                : 'hover:brightness-95'
+                ? `${theme.headerActivePillClass} shadow-xs`
+                : `${theme.cardClass} ${theme.textPrimaryClass}`
             }`}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-emerald-700 shadow-2xs">
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-2xs ${
+                selectedCategoryId === 'all'
+                  ? 'bg-white/20 text-white'
+                  : `${theme.mediaContainerClass} ${theme.primaryAccentTextClass}`
+              }`}
+            >
               <StoreHubSvg className="h-4 w-4" />
             </span>
-            <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-tight text-[#065F46]">
+            <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-tight">
               {allLabel}
             </span>
           </button>
 
-          {visibleTiles.map((cat, idx) => {
-            const palette = PASTEL_TILE_PALETTE[(idx + 1) % PASTEL_TILE_PALETTE.length];
+          {visibleTiles.map((cat) => {
             const isSelected = selectedCategoryId === cat.id;
             const hasImage =
               typeof cat.imageUrl === 'string' &&
@@ -196,22 +119,31 @@ export function DepartmentHeroBanner({
                 cat.imageUrl.startsWith('data:image') ||
                 cat.imageUrl.startsWith('/'));
             const iconText =
-              cat.icon && cat.icon.length <= 4 && !cat.icon.startsWith('http')
+              cat.icon &&
+              cat.icon.length <= 4 &&
+              !cat.icon.startsWith('http') &&
+              !/\p{Extended_Pictographic}/u.test(cat.icon)
                 ? cat.icon
-                : '🛒';
+                : null;
 
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`flex flex-col items-center justify-start rounded-2xl ${palette.bg} px-1.5 py-2.5 text-center transition-all active:scale-95 ${
+                className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-start px-1.5 py-2.5 text-center transition-all active:scale-95 ${tileRadius} ${theme.focusOutlineClass} focus-visible:outline-2 focus-visible:outline-offset-2 ${
                   isSelected
-                    ? `ring-2 ${palette.activeRing} shadow-xs`
-                    : 'hover:brightness-95'
+                    ? `${theme.headerActivePillClass} shadow-xs`
+                    : `${theme.cardClass} ${theme.textPrimaryClass}`
                 }`}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white/85 shadow-2xs">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-2xs ${
+                    isSelected
+                      ? 'bg-white/95 text-[#1C1C1C]'
+                      : `${theme.mediaContainerClass} ${theme.primaryAccentTextClass}`
+                  }`}
+                >
                   {hasImage ? (
                     <img
                       src={cat.imageUrl}
@@ -219,11 +151,13 @@ export function DepartmentHeroBanner({
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
+                  ) : iconText ? (
+                    <span className="text-xs font-extrabold leading-none">{iconText}</span>
                   ) : (
-                    <span className="text-base leading-none">{iconText}</span>
+                    <BasketIcon className="h-4 w-4" />
                   )}
                 </span>
-                <span className={`mt-1.5 line-clamp-2 text-[11px] font-bold leading-tight ${palette.text}`}>
+                <span className="mt-1.5 line-clamp-2 text-[11px] font-bold leading-tight">
                   {getCategoryName(cat, language)}
                 </span>
               </button>
@@ -232,26 +166,31 @@ export function DepartmentHeroBanner({
         </div>
       )}
 
-      {/* Single Focal Promo Spotlight Band (Coral Red Flash Deals or Midnight Navy Showcase) */}
+      {/* Single Focal Spotlight Band */}
       {spotlight && (
         <div
           data-testid="department-promo-spotlight"
-          className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white shadow-sm sm:px-5 ${
+          style={
+            spotlight.variant !== 'flash'
+              ? { backgroundColor: theme.heroAccentColorHex }
+              : undefined
+          }
+          className={`flex items-center justify-between gap-3 px-4 py-3 text-white shadow-sm sm:px-5 ${tileRadius} ${
             spotlight.variant === 'flash'
-              ? 'bg-gradient-to-r from-[#EF4454] to-[#E11D48]'
-              : 'bg-gradient-to-r from-[#0F172A] to-[#1E293B]'
+              ? 'bg-gradient-to-r from-[#B3203F] to-[#8F1932]'
+              : ''
           }`}
         >
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
               {spotlight.variant === 'flash' ? (
-                <Flame className="h-5 w-5 text-amber-200" aria-hidden="true" />
+                <Flame className="h-5 w-5 text-[#E9C46A]" aria-hidden="true" />
               ) : (
-                <HighlightBadgeSvg className="h-5 w-5 text-emerald-300" />
+                <HighlightBadgeSvg className="h-5 w-5 text-[#E9C46A]" />
               )}
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">
+              <p className="text-[11px] font-bold tracking-wide text-white/85">
                 {spotlight.kicker}
               </p>
               <p className="line-clamp-2 font-display text-sm font-extrabold leading-snug sm:text-base">
@@ -263,7 +202,7 @@ export function DepartmentHeroBanner({
           <button
             type="button"
             onClick={spotlight.onCtaClick}
-            className="shrink-0 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-slate-900 shadow-xs transition-transform hover:bg-slate-50 active:scale-95"
+            className="min-h-[44px] shrink-0 cursor-pointer rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#1C1C1C] shadow-xs transition-transform hover:bg-slate-50 active:scale-95"
           >
             {spotlight.ctaLabel}
           </button>

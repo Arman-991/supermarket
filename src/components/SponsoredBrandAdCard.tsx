@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { ArrowRight, Plus } from 'lucide-react';
+import { useFlyToBasket } from '../context/FlyToBasketContext';
 import { formatIqd, getNameByLang } from '../i18n/format';
 import {
   incrementSponsoredAdMetric,
   resolveSponsoredAdProducts,
 } from '../services/adRankingService';
-import type { Language, Product, SponsoredBrandAd } from '../types/grocery';
+import type {
+  DepartmentId,
+  Language,
+  Product,
+  SponsoredBrandAd,
+} from '../types/grocery';
 import { FastProductImage } from './FastProductImage';
 import { resolveProductFallbackPhotoUrl } from '../utils/productFallbackMedia';
 import { SponsoredTagSvg } from './icons/BrandIcons';
-import { TactileAddButton } from './ui/TactileControls';
 
 interface SponsoredBrandAdCardProps {
   ad: SponsoredBrandAd;
   allProducts: Product[];
   language: Language;
+  departmentId?: DepartmentId;
   getQuantity: (productId: string) => number;
   onIncrement: (product: Product) => void;
   onOpenDetail: (product: Product) => void;
@@ -31,8 +37,9 @@ export function SponsoredBrandAdCard({
   onShopBrand,
 }: SponsoredBrandAdCardProps) {
   const impressionSentRef = useRef(false);
+  const { triggerFly } = useFlyToBasket();
 
-  // Strictly 3 direct-buy products for the crisp 3-column grid
+  // Strictly 3 direct-buy slightly lifted white mini product cards inside the colorful flyer spread
   const showcaseProducts = useMemo(
     () => resolveSponsoredAdProducts(ad, allProducts, 3),
     [ad, allProducts]
@@ -59,9 +66,9 @@ export function SponsoredBrandAdCard({
 
   const sponsoredLabel =
     language === 'ku'
-      ? 'سپۆنسەر • Sponsored'
+      ? 'Sponsored • سپۆنسەر'
       : language === 'ar'
-        ? 'إعلان ممول • Sponsored'
+        ? 'Sponsored • إعلان ممول'
         : 'Sponsored • سپۆنسەر';
 
   const shopAllLabel =
@@ -76,21 +83,53 @@ export function SponsoredBrandAdCard({
     onShopBrand(ad, showcaseProducts);
   };
 
-  const handleQuickAdd = (product: Product) => {
+  const handleQuickAdd = (
+    product: Product,
+    event: MouseEvent<HTMLButtonElement>
+  ) => {
+    event.stopPropagation();
     void incrementSponsoredAdMetric(ad.id, 'clicks');
     onIncrement(product);
+    const fallback = resolveProductFallbackPhotoUrl(product);
+    triggerFly(event.currentTarget, product.imageUrl?.trim() || fallback);
   };
 
   return (
     <section
       data-testid={`sponsored-brand-ad-${ad.id}`}
       aria-label={`${ad.brandName} Sponsored Showcase`}
-      className="my-3.5 w-full rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/75 via-white to-emerald-50/40 p-3 shadow-sm"
+      className="relative z-10 my-4 w-full overflow-hidden rounded-[24px] bg-gradient-to-br from-[#086A48] via-[#0B875B] to-[#D97706] p-3.5 shadow-lg ring-1 ring-white/25"
     >
-      {/* Top Ad Header Row */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-white p-1 shadow-xs">
+      {/* Layered Curved SVG Brochure Wave Ribbons */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <svg
+          viewBox="0 0 420 260"
+          preserveAspectRatio="none"
+          className="h-full w-full"
+        >
+          <path
+            d="M0,132 C85,92 185,158 295,104 C350,78 390,68 420,76 L420,260 L0,260 Z"
+            fill="#F59E0B"
+            opacity="0.34"
+          />
+          <path
+            d="M0,174 C105,134 215,196 330,142 C372,122 400,114 420,120 L420,260 L0,260 Z"
+            fill="#FEF3C7"
+            opacity="0.22"
+          />
+          <circle cx="382" cy="24" r="56" fill="#FFFFFF" opacity="0.10" />
+          <circle cx="34" cy="240" r="68" fill="#064E3B" opacity="0.22" />
+        </svg>
+      </div>
+
+      {/* Flyer Header Row */}
+      <div className="relative z-10 mb-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* Crisp White Square Brand Logo Badge */}
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-md ring-1 ring-white/90">
             <img
               src={ad.logoUrl || '/logo-icon.png'}
               alt={ad.brandName}
@@ -101,12 +140,13 @@ export function SponsoredBrandAdCard({
               }}
             />
           </div>
+
           <div className="min-w-0">
-            <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-700/80">
+            <p className="flex items-center gap-1 text-[9.5px] font-extrabold tracking-wide text-[#FEF08A]">
               <SponsoredTagSvg className="h-3 w-3 shrink-0" />
               <span className="truncate">{sponsoredLabel}</span>
             </p>
-            <h3 className="truncate text-xs font-extrabold leading-tight text-slate-900 sm:text-sm">
+            <h3 className="truncate font-display text-[13px] font-black leading-tight text-white drop-shadow-2xs sm:text-sm">
               {displayHeadline}
             </h3>
           </div>
@@ -116,25 +156,35 @@ export function SponsoredBrandAdCard({
           type="button"
           data-testid={`sponsored-ad-shop-all-${ad.id}`}
           onClick={handleShopBrandClick}
-          className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-xs font-bold text-[#059669] transition hover:text-emerald-800 active:scale-95"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-white px-3 text-[11px] font-black text-[#086A48] shadow-sm transition hover:bg-[#FEF3C7] active:scale-95"
         >
           <span>{shopAllLabel}</span>
-          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+          <ArrowRight
+            className="h-3.5 w-3.5 rtl:rotate-180"
+            aria-hidden="true"
+          />
         </button>
       </div>
 
-      {/* 3-Column Direct-Buy Mini Product Cards */}
+      {/* 3 Slightly Lifted White Direct-Buy Product Cards */}
       {showcaseProducts.length > 0 && (
-        <div className="grid grid-cols-3 gap-2">
-          {showcaseProducts.map((product) => {
+        <div className="relative z-10 grid grid-cols-3 gap-2">
+          {showcaseProducts.map((product, idx) => {
             const qty = getQuantity(product.id);
             const name = getNameByLang(product, language);
             const fallback = resolveProductFallbackPhotoUrl(product);
+            const liftClass =
+              idx === 0
+                ? '-rotate-[1.2deg] hover:rotate-0'
+                : idx === 2
+                  ? 'rotate-[1.2deg] hover:rotate-0'
+                  : '-translate-y-1 hover:translate-y-0';
+
             return (
               <div
                 key={product.id}
                 data-testid={`sponsored-ad-product-${product.id}`}
-                className="flex flex-col justify-between rounded-xl border border-slate-100 bg-white p-2 shadow-xs"
+                className={`flex flex-col justify-between rounded-[16px] border border-white/95 bg-white p-1.5 shadow-[0_8px_18px_rgba(6,44,30,0.22)] transition-transform duration-200 ${liftClass}`}
               >
                 <button
                   type="button"
@@ -143,33 +193,44 @@ export function SponsoredBrandAdCard({
                     onOpenDetail(product);
                   }}
                   aria-label={name}
-                  className="mb-1.5 block h-16 w-full sm:h-20"
+                  className="mb-1 block aspect-[4/4.05] w-full overflow-hidden rounded-[12px] bg-[#F8FAF8] p-1"
                 >
                   <FastProductImage
                     src={product.imageUrl}
                     fallbackSrc={fallback}
                     alt={name}
-                    className="relative h-full w-full overflow-hidden rounded-lg"
-                    imgClassName="absolute inset-0 h-full w-full object-contain"
+                    className="relative h-full w-full overflow-hidden rounded-[9px] bg-white"
+                    imgClassName="absolute inset-0 h-full w-full object-cover object-center"
                   />
                 </button>
 
-                <div className="mt-auto flex items-center justify-between gap-1">
+                <p className="mb-1 line-clamp-1 px-0.5 text-[10px] font-bold leading-tight text-[#1C1C1C]">
+                  {name}
+                </p>
+
+                <div className="mt-auto flex items-center justify-between gap-1 px-0.5">
                   <span
                     dir="ltr"
-                    className="truncate text-[11px] font-black leading-none text-red-600 tabular-nums sm:text-xs"
+                    className="truncate font-display text-[10.5px] font-black leading-none text-[#C81E3A] tabular-nums sm:text-[11.5px]"
                   >
                     {formatIqd(product.ourPrice, language)}
                   </span>
 
-                  <TactileAddButton
+                  <button
+                    type="button"
                     data-testid={`sponsored-ad-add-${product.id}`}
-                    quantity={qty}
-                    size="sm"
-                    showCountInside
-                    onAdd={() => handleQuickAdd(product)}
-                    ariaLabel={`Add ${name}`}
-                  />
+                    onClick={(ev) => handleQuickAdd(product, ev)}
+                    aria-label={`Add ${name}`}
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#0B875B] text-white shadow-sm transition-transform hover:bg-[#096E4A] active:scale-90"
+                  >
+                    {qty > 0 ? (
+                      <span className="text-[10.5px] font-black tabular-nums">
+                        {qty}
+                      </span>
+                    ) : (
+                      <Plus className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </div>
             );

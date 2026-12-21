@@ -395,7 +395,7 @@ export function SupperMartClubCard({
                   ? 'border border-amber-400/40 bg-emerald-900/90 text-amber-300'
                   : selectedTab === 'gold'
                     ? 'bg-[#141A15] text-amber-300'
-                    : 'bg-[#15803D] text-white'
+                    : 'bg-[#2E6F40] text-white'
               }`}
             >
               {selectedTab === 'platinum' ? (
@@ -413,7 +413,7 @@ export function SupperMartClubCard({
                     ? 'text-amber-300/90'
                     : selectedTab === 'gold'
                       ? 'text-[#141A15]/75'
-                      : 'text-[#15803D]'
+                      : 'text-[#2E6F40]'
                 }`}
               >
                 {c.brand}
@@ -544,7 +544,7 @@ export function SupperMartClubCard({
                   ? 'bg-gradient-to-r from-amber-400 to-emerald-400'
                   : selectedTab === 'gold'
                     ? 'bg-[#141A15]'
-                    : 'bg-[#15803D]'
+                    : 'bg-[#2E6F40]'
               }`}
               style={{ width: `${Math.max(4, progressInfo.pct)}%` }}
             />
@@ -598,7 +598,7 @@ export function SupperMartClubCard({
                     data-testid="club-upgrade-gold-wa-link"
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#141A15]/25 bg-white/85 px-3 py-2 text-xs font-extrabold text-[#141A15] transition hover:bg-white"
                   >
-                    <MessageCircle className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                    <MessageCircle className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
                     <span>{c.whatsappUpgrade}</span>
                   </a>
                 </>
@@ -664,7 +664,7 @@ export function SupperMartClubCard({
             <button
               type="button"
               onClick={() => setSelectedTab('gold')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#15803D] px-3 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2E6F40] px-3 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
             >
               <Award className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
               <span>

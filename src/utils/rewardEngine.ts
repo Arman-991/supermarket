@@ -160,12 +160,12 @@ export function buildDeliverySlotOptions(now = new Date()): DeliverySlotPreset[]
     {
       id: 'express-45',
       kind: 'express',
-      labelKu: 'گەیاندنی خێرا (~٤٥ خولەک)',
-      labelAr: 'توصيل سريع (~45 دقيقة)',
-      labelEn: 'Express (~45 min)',
-      etaTextKu: 'خێراترین بژاردە بۆ ئێستا',
-      etaTextAr: 'أسرع خيار الآن',
-      etaTextEn: 'Fastest right now',
+      labelKu: 'ئەمڕۆ — نزیکترین کات',
+      labelAr: 'اليوم — أقرب موعد',
+      labelEn: 'Today — Next Available',
+      etaTextKu: 'بەپێی نزیکترین گەشتی گەڕەک',
+      etaTextAr: 'أقرب جولة متاحة لحيّك',
+      etaTextEn: 'Next neighborhood route',
     },
     {
       id: `slot-${slot1Start}-${slot1Start + 1}`,

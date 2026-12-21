@@ -565,7 +565,7 @@ export function MembershipCardsTab({
             data-testid="save-membership-plan-btn"
             disabled={savingPlan}
             onClick={() => void handleSaveAllMembershipRules()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-60"
           >
             {savingPlan ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

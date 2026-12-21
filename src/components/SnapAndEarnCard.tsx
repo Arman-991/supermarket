@@ -284,7 +284,7 @@ export function SnapAndEarnCard({
         </div>
 
         <div className="shrink-0 rounded-xl border border-amber-200 bg-white px-2.5 py-1.5 text-center shadow-2xs">
-          <p className="font-display text-xs font-extrabold text-[#15803D] tabular-nums">
+          <p className="font-display text-xs font-extrabold text-[#2E6F40] tabular-nums">
             +{formatIqd(STORY_REWARD_IQD, language)}
           </p>
         </div>
@@ -337,7 +337,7 @@ export function SnapAndEarnCard({
             target="_blank"
             rel="noopener noreferrer"
             data-testid="snap-earn-whatsapp-btn"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#15803D] px-3.5 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#166534] active:scale-[0.98]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-extrabold text-white shadow-xs transition-transform hover:bg-[#166534] active:scale-[0.98]"
           >
             <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{c.whatsappBtn}</span>
@@ -373,7 +373,7 @@ export function SnapAndEarnCard({
           <select
             value={activeOrder?.id ?? ''}
             onChange={(e) => setSelectedOrderId(e.target.value)}
-            className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-[#15803D] focus:outline-none"
+            className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-[#2E6F40] focus:outline-none"
           >
             {eligibleOrders.map((ord) => (
               <option key={ord.id} value={ord.id}>
@@ -431,7 +431,7 @@ export function SnapAndEarnCard({
                 setErrorMsg(null);
               }}
               placeholder={c.handlePlaceholder}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-start text-sm text-slate-900 focus:border-[#15803D] focus:outline-none"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-start text-sm text-slate-900 focus:border-[#2E6F40] focus:outline-none"
             />
           </div>
 
@@ -473,7 +473,7 @@ export function SnapAndEarnCard({
                 type="button"
                 disabled={compressing}
                 onClick={() => fileInputRef.current?.click()}
-                className="mt-1.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:border-[#15803D] hover:bg-emerald-50/40 disabled:opacity-60"
+                className="mt-1.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:border-[#2E6F40] hover:bg-emerald-50/40 disabled:opacity-60"
               >
                 {compressing ? (
                   <>
@@ -482,7 +482,7 @@ export function SnapAndEarnCard({
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <ImagePlus className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
                     <span>{c.uploadBtn}</span>
                   </>
                 )}

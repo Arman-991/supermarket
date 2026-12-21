@@ -534,7 +534,7 @@ export function InvestorsTab({
             onClick={() => navigateAppRoute('/investor')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
           >
-            <ExternalLink className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+            <ExternalLink className="h-4 w-4 text-[#2E6F40]" aria-hidden="true" />
             <span>{L.openPortal}</span>
           </button>
           <button
@@ -550,7 +550,7 @@ export function InvestorsTab({
             type="button"
             data-testid="admin-add-partner-btn"
             onClick={openAddPartnerModal}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-bold text-white hover:bg-[#166534] active:scale-95"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-bold text-white hover:bg-[#166534] active:scale-95"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>{L.addPartner}</span>
@@ -597,7 +597,7 @@ export function InvestorsTab({
                 onClick={() => setSection(tab.id)}
                 className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-3.5 text-xs font-bold transition-colors ${
                   active
-                    ? 'bg-[#15803D] text-white'
+                    ? 'bg-[#2E6F40] text-white'
                     : 'text-[#334155] hover:bg-[#F1F5F9]'
                 }`}
               >
@@ -635,7 +635,7 @@ export function InvestorsTab({
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-40"
             >
               {copiedKey === 'all' ? (
-                <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                <Check className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
               ) : (
                 <Copy className="h-3.5 w-3.5 text-[#475569]" aria-hidden="true" />
               )}
@@ -646,7 +646,7 @@ export function InvestorsTab({
               onClick={() => setShowWebhookJson((prev) => !prev)}
               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
                 showWebhookJson
-                  ? 'border-[#15803D] bg-[#F0FDF4] text-[#15803D]'
+                  ? 'border-[#2E6F40] bg-[#F0FDF4] text-[#2E6F40]'
                   : 'border-[#CBD5E1] bg-white text-[#475569]'
               }`}
             >
@@ -721,7 +721,7 @@ export function InvestorsTab({
                     data-testid={`dispatch-card-${item.partnerId}`}
                     className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors ${
                       highlightCard
-                        ? 'border-[#15803D]/40 bg-white shadow-xs'
+                        ? 'border-[#2E6F40]/40 bg-white shadow-xs'
                         : 'border-[#E2E8F0] bg-[#F8FAFC]'
                     }`}
                   >
@@ -737,7 +737,7 @@ export function InvestorsTab({
                               className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                                 item.partnerType === 'fba_merchant'
                                   ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-emerald-100 text-[#15803D]'
+                                  : 'bg-emerald-100 text-[#2E6F40]'
                               }`}
                             >
                               {item.partnerType === 'fba_merchant'
@@ -757,7 +757,7 @@ export function InvestorsTab({
                         {/* Alert Mode / Sent Status Badge */}
                         <div className="flex items-center gap-1.5">
                           {item.sentToday ? (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-xs font-bold text-[#15803D]">
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-xs font-bold text-[#2E6F40]">
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>{L.sentToday}</span>
                             </span>
@@ -781,7 +781,7 @@ export function InvestorsTab({
                           </p>
                           <p
                             className={`mt-1 text-sm font-extrabold tabular-nums ${
-                              item.soldToday ? 'text-[#15803D]' : 'text-[#64748B]'
+                              item.soldToday ? 'text-[#2E6F40]' : 'text-[#64748B]'
                             }`}
                           >
                             {item.unitsSoldToday} units
@@ -817,7 +817,7 @@ export function InvestorsTab({
                           <p className="text-[11px] font-semibold text-[#64748B]">
                             {L.pendingPayout}
                           </p>
-                          <p className="mt-1 text-sm font-extrabold text-[#15803D] tabular-nums">
+                          <p className="mt-1 text-sm font-extrabold text-[#2E6F40] tabular-nums">
                             {item.pendingPayoutFormatted}
                           </p>
                         </div>
@@ -840,7 +840,7 @@ export function InvestorsTab({
                         className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F1F5F9]"
                       >
                         {copiedKey === item.partnerId ? (
-                          <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                          <Check className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
@@ -858,10 +858,10 @@ export function InvestorsTab({
                           }}
                           className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-bold transition-colors ${
                             item.sentToday
-                              ? 'border border-[#15803D] bg-[#F0FDF4] text-[#15803D] hover:bg-[#DCFCE7]'
+                              ? 'border border-[#2E6F40] bg-[#F0FDF4] text-[#2E6F40] hover:bg-[#DCFCE7]'
                               : isSkipped
                                 ? 'border border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]'
-                                : 'bg-[#15803D] text-white hover:bg-[#166534]'
+                                : 'bg-[#2E6F40] text-white hover:bg-[#166534]'
                           }`}
                         >
                           <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -916,7 +916,7 @@ export function InvestorsTab({
                           className={`inline-block rounded-md px-2 py-0.5 font-bold ${
                             p.partnerType === 'fba_merchant'
                               ? 'bg-amber-100 text-amber-800'
-                              : 'bg-emerald-100 text-[#15803D]'
+                              : 'bg-emerald-100 text-[#2E6F40]'
                           }`}
                         >
                           {p.partnerType === 'fba_merchant' ? L.fbaBadge : L.investorBadge}
@@ -939,7 +939,7 @@ export function InvestorsTab({
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs font-bold">
-                        <span className={p.active ? 'text-[#15803D]' : 'text-slate-400'}>
+                        <span className={p.active ? 'text-[#2E6F40]' : 'text-slate-400'}>
                           {p.active ? 'Active' : 'Paused'}
                         </span>
                       </td>
@@ -1012,7 +1012,7 @@ export function InvestorsTab({
                         }
                         className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
                       >
-                        <Download className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                        <Download className="h-3.5 w-3.5 text-[#2E6F40]" aria-hidden="true" />
                         <span>{L.exportCsv}</span>
                       </button>
                     </div>
@@ -1048,12 +1048,12 @@ export function InvestorsTab({
                               <td className="px-4 py-3 text-end text-amber-800 tabular-nums">
                                 −{formatPartnerCurrency(row.shelfRentIqd, cur, rate, language)}
                               </td>
-                              <td className="px-4 py-3 text-end font-extrabold text-[#15803D] tabular-nums">
+                              <td className="px-4 py-3 text-end font-extrabold text-[#2E6F40] tabular-nums">
                                 {formatPartnerCurrency(row.netPayoutIqd, cur, rate, language)}
                               </td>
                               <td className="px-4 py-3">
                                 {row.status === 'paid' ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 font-bold text-[#15803D]">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 font-bold text-[#2E6F40]">
                                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                     {L.paid}
                                   </span>
@@ -1080,7 +1080,7 @@ export function InvestorsTab({
                                         note: partner.bankOrWalletNote || 'Cash / FIB transfer',
                                       })
                                     }
-                                    className="inline-flex min-h-[34px] items-center rounded-lg bg-[#15803D] px-3 text-xs font-bold text-white hover:bg-[#166534]"
+                                    className="inline-flex min-h-[34px] items-center rounded-lg bg-[#2E6F40] px-3 text-xs font-bold text-white hover:bg-[#166534]"
                                   >
                                     {L.markPaid}
                                   </button>
@@ -1121,7 +1121,7 @@ export function InvestorsTab({
                       className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                         req.requestType === 'flash_discount'
                           ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-100 text-[#15803D]'
+                          : 'bg-emerald-100 text-[#2E6F40]'
                       }`}
                     >
                       {req.requestType === 'flash_discount'
@@ -1154,7 +1154,7 @@ export function InvestorsTab({
                           type="button"
                           disabled={actionBusyId === `req_${req.id}`}
                           onClick={() => void handleReviewRequest(req, 'approved', true)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-40"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-40"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{L.approveApplyDiscount}</span>
@@ -1164,7 +1164,7 @@ export function InvestorsTab({
                           type="button"
                           disabled={actionBusyId === `req_${req.id}`}
                           onClick={() => void handleReviewRequest(req, 'approved', false)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#15803D] px-3.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-40"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2E6F40] px-3.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-40"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{L.approve}</span>
@@ -1184,7 +1184,7 @@ export function InvestorsTab({
                     <span
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold uppercase ${
                         req.status === 'approved'
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
+                          ? 'bg-[#DCFCE7] text-[#2E6F40]'
                           : 'bg-rose-100 text-rose-700'
                       }`}
                     >
@@ -1390,7 +1390,7 @@ export function InvestorsTab({
               </div>
 
               <div className="rounded-xl border border-[#CBE7D5] bg-[#F0FDF4] p-3.5 sm:col-span-2">
-                <label className="flex items-center gap-1.5 text-xs font-bold text-[#15803D]">
+                <label className="flex items-center gap-1.5 text-xs font-bold text-[#2E6F40]">
                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     {isNewPartner ? 'Portal Passcode / PIN *' : 'Reset Portal Passcode (optional)'}
@@ -1417,7 +1417,7 @@ export function InvestorsTab({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, hasWhatsApp: e.target.checked }))
                     }
-                    className="h-4 w-4 accent-[#15803D]"
+                    className="h-4 w-4 accent-[#2E6F40]"
                   />
                   <span>Has WhatsApp</span>
                 </label>
@@ -1428,7 +1428,7 @@ export function InvestorsTab({
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, active: e.target.checked }))
                     }
-                    className="h-4 w-4 accent-[#15803D]"
+                    className="h-4 w-4 accent-[#2E6F40]"
                   />
                   <span>Account Active</span>
                 </label>
@@ -1447,7 +1447,7 @@ export function InvestorsTab({
                 type="button"
                 disabled={savingForm}
                 onClick={() => void handleSavePartner()}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#15803D] px-5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#2E6F40] px-5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
               >
                 {savingForm && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 <span>{savingForm ? L.saving : L.savePartner}</span>
@@ -1470,7 +1470,7 @@ export function InvestorsTab({
             </h3>
             <p className="mt-1 text-xs text-[#475569]">
               {payoutModal.partner.name} ·{' '}
-              <strong className="text-[#15803D] tabular-nums">
+              <strong className="text-[#2E6F40] tabular-nums">
                 {formatPartnerCurrency(
                   payoutModal.netPayoutIqd,
                   payoutModal.partner.displayCurrency,
@@ -1504,7 +1504,7 @@ export function InvestorsTab({
                 type="button"
                 disabled={Boolean(actionBusyId)}
                 onClick={() => void handleConfirmMarkPaid()}
-                className="min-h-[42px] rounded-xl bg-[#15803D] px-4 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
+                className="min-h-[42px] rounded-xl bg-[#2E6F40] px-4 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
               >
                 {L.markPaid}
               </button>

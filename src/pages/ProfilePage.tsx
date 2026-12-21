@@ -137,7 +137,7 @@ const PROFILE_PRO_COPY = {
     prefsSaved: 'ڕێکخستنەکان هەڵگیران!',
     howToInstallBtn: 'چۆنێتی دامەزراندنی ئەپ',
     hasWhatsAppLabel: 'ئەم ژمارەیە واتسئەپی هەیە',
-    verifiedBadge: 'پشتڕاستکراوە ✓',
+    verifiedBadge: 'پشتڕاستکراوە',
     pendingVerifyBadge: 'چاوەڕێی پشتڕاستکردنەوەی تەلەفۆن',
     savedToast: 'پڕۆفایلەکەت پاشەکەوتکرا!',
   },
@@ -153,7 +153,7 @@ const PROFILE_PRO_COPY = {
     prefsSaved: 'تم حفظ الإعدادات!',
     howToInstallBtn: 'كيفية تثبيت التطبيق',
     hasWhatsAppLabel: 'هذا الرقم لديه واتساب',
-    verifiedBadge: 'تم التوثيق ✓',
+    verifiedBadge: 'تم التوثيق',
     pendingVerifyBadge: 'بانتظار مكالمة التأكيد',
     savedToast: 'تم حفظ الملف الشخصي!',
   },
@@ -169,7 +169,7 @@ const PROFILE_PRO_COPY = {
     prefsSaved: 'Preferences saved!',
     howToInstallBtn: 'How to Install App',
     hasWhatsAppLabel: 'This number has WhatsApp',
-    verifiedBadge: 'Verified ✓',
+    verifiedBadge: 'Verified',
     pendingVerifyBadge: 'Pending team call verification',
     savedToast: 'Profile saved!',
   },
@@ -452,8 +452,8 @@ export function ProfilePage({
                         : 'Silver • Gold • Platinum • VIP Cards'}
                 </span>
                 {isTierActive && activeTierMembership && (
-                  <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
-                    {activeTierMembership.tierId} ✓
+                  <span className="rounded-full bg-[#E9C46A] px-2 py-0.5 text-[10px] font-black text-[#1C1C1C] uppercase">
+                    {activeTierMembership.tierId}
                   </span>
                 )}
               </div>
@@ -498,7 +498,7 @@ export function ProfilePage({
               </p>
               <p className="text-[11px] font-medium text-slate-500">
                 {boundPromoterCode
-                  ? `${boundPromoterCode} ✓`
+                  ? boundPromoterCode
                   : language === 'ku'
                     ? 'کۆدی هاوڕێ یان پرۆمۆتەرەکەت لێرە بنووسە'
                     : language === 'ar'
@@ -551,7 +551,7 @@ export function ProfilePage({
                     data-testid="profile-promoter-code-save-btn"
                     disabled={promoterBinding || promoterCodeInput.trim().length < 3}
                     onClick={() => void handleBindPromoterCode()}
-                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-50"
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#2E6F40] px-4 text-xs font-extrabold text-white hover:bg-[#166534] disabled:opacity-50"
                   >
                     {promoterBinding && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

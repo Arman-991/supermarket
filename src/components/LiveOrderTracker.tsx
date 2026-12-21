@@ -17,6 +17,7 @@ import {
   SignalLow,
   Truck,
 } from 'lucide-react';
+import { RiderScooterIcon } from './icons/MarketIcons';
 import { db } from '../lib/firebase';
 import type {
   DriverLocation,
@@ -198,8 +199,15 @@ function buildDriverMotorcyclePinHtml(label: string): string {
   return `
     <div style="position:relative;display:flex;align-items:center;justify-content:center;width:54px;height:54px;transform:translate(-50%,-50%);" aria-label="${safeLabel}">
       <span class="animate-ping" style="position:absolute;inset:4px;border-radius:9999px;background:rgba(16,185,129,0.45);"></span>
-      <span style="position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:9999px;background:#059669;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(5,150,105,0.48);font-size:22px;line-height:1;">
-        🏍️
+      <span style="position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:9999px;background:#2E6F40;border:3px solid #ffffff;box-shadow:0 8px 20px rgba(46,111,64,0.45);color:#ffffff;">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="6.5" cy="17.5" r="2.75" />
+          <circle cx="17.5" cy="17.5" r="2.75" />
+          <path d="M9.25 17.5H13l2-6h2.5" />
+          <path d="M5 12.5h5.5l1.5 5" />
+          <path d="M13.5 7.5H16l1.5 4" />
+          <path d="M4.5 9.5h4" />
+        </svg>
       </span>
     </div>
   `;
@@ -888,32 +896,32 @@ export function LiveOrderTracker({
             </div>
           )}
 
-          {/* Clean Zero-Bandwidth Route Progress Bar: Store ───🏍️─── Your Location */}
+          {/* Clean Zero-Bandwidth Route Progress Bar: Store -> Your Location */}
           <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3">
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
               <span className="inline-flex items-center gap-1 truncate">
-                <Package className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                <Package className="h-3.5 w-3.5 shrink-0 text-[#2E6F40]" aria-hidden="true" />
                 <span className="truncate">{copy.storeLabel}</span>
               </span>
-              <span className="inline-flex items-center gap-1 truncate text-emerald-800">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 truncate text-[#2E6F40]">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2E6F40]" aria-hidden="true" />
                 <span className="truncate">{copy.yourHome}</span>
               </span>
             </div>
 
-            <div className="relative mt-3 h-3 w-full rounded-full bg-emerald-100">
+            <div className="relative mt-3 h-3 w-full rounded-full bg-[#E5F1E8]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-700"
+                className="h-full rounded-full bg-[#2E6F40] transition-all duration-700"
                 style={{ width: `${progressPercent}%` }}
               />
               <span
                 aria-hidden="true"
-                className="absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-2 border-emerald-600 bg-white text-sm shadow-sm transition-all duration-700"
+                className="absolute top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#2E6F40] bg-white text-[#2E6F40] shadow-sm transition-all duration-700"
                 style={{
                   insetInlineStart: `calc(${progressPercent}% - 14px)`,
                 }}
               >
-                🏍️
+                <RiderScooterIcon className="h-4 w-4" />
               </span>
             </div>
 
@@ -1001,8 +1009,8 @@ export function LiveOrderTracker({
       {/* 3. Driver Info + 1-Tap Call & WhatsApp Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-base">
-            🏍️
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E5F1E8] text-[#2E6F40]">
+            <RiderScooterIcon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-semibold text-slate-500">

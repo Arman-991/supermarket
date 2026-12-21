@@ -82,9 +82,9 @@ const TIER_CARD_THEMES: Record<MembershipCardTierId, TierCardTheme> = {
     stripClass: 'text-amber-950/90',
     sampleCode: 'SM-GLD-7390',
     shortTierTitle: 'GOLD',
-    benefitStripEn: '5% OFF • FAST DISPATCH',
-    benefitStripKu: '5% داشکاندن • گەیاندنی خێرا',
-    benefitStripAr: 'خصم 5% • توصيل سريع',
+    benefitStripEn: '5% OFF • 3% CASH BANK',
+    benefitStripKu: '5% داشکاندن • 3% بانکی کاش',
+    benefitStripAr: 'خصم 5% • 3% كاش بنك',
   },
   platinum: {
     surface:

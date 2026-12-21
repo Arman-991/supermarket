@@ -30,7 +30,7 @@ export function Category35Carousel({
     <div
       dir={dir}
       data-testid={testId}
-      className="flex snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-3 pb-1 sm:px-0"
+      className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto no-scrollbar px-3 pb-0.5 sm:gap-3 sm:px-0"
     >
       {categories.map((cat) => {
         const title = getNameByLang(cat, language);
@@ -43,7 +43,7 @@ export function Category35Carousel({
             type="button"
             data-testid={`cat-slider-card-${cat.id}`}
             onClick={() => onSelectCategory(cat.id)}
-            className={`group flex w-[27.5%] min-w-[96px] flex-shrink-0 snap-start flex-col items-center justify-start bg-transparent p-1 text-center shadow-none transition-transform active:scale-95 sm:w-[118px] ${
+            className={`group flex w-[30%] min-w-[108px] flex-shrink-0 snap-start flex-col items-center justify-start bg-transparent p-0.5 text-center shadow-none transition-transform active:scale-95 sm:w-[136px] lg:w-[148px] ${
               isActive
                 ? 'border-b-2 border-[#059669]'
                 : 'border-0'
@@ -53,11 +53,11 @@ export function Category35Carousel({
               src={iconSrc}
               fallbackSrc="/categories/staples.png"
               alt={title}
-              className="relative mb-1.5 h-20 w-20 shrink-0 sm:h-24 sm:w-24"
-              imgClassName="h-full w-full object-contain mix-blend-multiply transition-transform duration-200 group-hover:scale-105"
+              className="relative mb-1 aspect-square w-full shrink-0 overflow-hidden rounded-2xl bg-[#F8FAF8] p-1"
+              imgClassName="h-full w-full scale-[1.06] object-contain mix-blend-multiply transition-transform duration-200 group-hover:scale-110"
             />
             <span
-              className={`line-clamp-2 min-h-[2rem] text-center text-xs leading-tight ${
+              className={`line-clamp-2 min-h-[1.55rem] text-center text-[10px] leading-tight sm:text-[11px] ${
                 isActive
                   ? 'font-bold text-[#059669]'
                   : 'font-semibold text-slate-800'
