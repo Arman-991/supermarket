@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Gift, Search, X } from 'lucide-react';
+import { CheckCircle2, Gift, X } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
 import { useSecretLogoTap } from '../hooks/useSecretLogoTap';
 import type { TranslationDictionary } from '../i18n/translations';
@@ -13,7 +13,6 @@ import type {
 import {
   getDepartmentFallbackSvgDataUri,
   getDepartmentLabel,
-  matchesDepartmentHubQuery,
 } from '../utils/departmentsLogic';
 import {
   CENTER_LOGO_LEFT_PCT,
@@ -163,14 +162,12 @@ export function RadialDepartmentHub({
   products = [],
   onChangeLanguage,
   onSelectDepartment,
-  onSearchGrocery,
   logoTextUrl,
   logoIconUrl,
 }: RadialDepartmentHubProps) {
   const [selectedDeptId, setSelectedDeptId] = useState<DepartmentId | null>(null);
   const [exiting, setExiting] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<HubFilterMode>('all');
   const [bazaarProofOpen, setBazaarProofOpen] = useState(false);
   const [comingSoonDept, setComingSoonDept] = useState<DepartmentConfigItem | null>(
@@ -212,15 +209,14 @@ export function RadialDepartmentHub({
     const set = new Set<DepartmentId>();
     for (const dept of departments) {
       const matchesFilter = filterMode === 'all' ? true : dept.isActive;
-      const matchesQuery = matchesDepartmentHubQuery(dept.id, searchQuery);
-      if (matchesFilter && matchesQuery) {
+      if (matchesFilter) {
         set.add(dept.id);
       }
     }
     return set;
-  }, [departments, filterMode, searchQuery]);
+  }, [departments, filterMode]);
 
-  const isFiltered = filterMode !== 'all' || searchQuery.trim().length > 0;
+  const isFiltered = filterMode !== 'all';
 
   const triggerDepartmentLaunch = (dept: DepartmentConfigItem) => {
     if (exiting) return;
@@ -245,26 +241,6 @@ export function RadialDepartmentHub({
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = searchQuery.trim();
-    if (!trimmed) return;
-
-    const activeMatches = departments.filter(
-      (d) => d.isActive && matchesDepartmentHubQuery(d.id, trimmed)
-    );
-    if (activeMatches.length === 1 && activeMatches[0].id !== 'grocery') {
-      triggerDepartmentLaunch(activeMatches[0]);
-      return;
-    }
-
-    if (onSearchGrocery) {
-      onSearchGrocery(trimmed);
-    } else {
-      handleLaunchGroceryDirect();
-    }
-  };
-
   const handleConfirmNotify = (e: React.FormEvent) => {
     e.preventDefault();
     if (!comingSoonDept) return;
@@ -282,7 +258,7 @@ export function RadialDepartmentHub({
   return (
     <div
       data-testid="radial-hub-root"
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#E3F6EC_0%,#FAFDFB_48%,#F3FAF6_100%)] pb-[calc(88px+env(safe-area-inset-bottom))] text-[#1C1C1C]"
+      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#E3F6EC_0%,#FAFDFB_48%,#F3FAF6_100%)] pb-[max(12px,env(safe-area-inset-bottom))] text-[#1C1C1C]"
     >
       {/* 1. SLIM BOTANICAL EMERALD TOP BAR (Main Hub ONLY — 10-tap secret trigger ONLY here, zero bell icon) */}
       <header
@@ -353,47 +329,13 @@ export function RadialDepartmentHub({
         </div>
       </header>
 
-      {/* 2. COMPACT SEARCH BAR + 1-ROW FILTER PILLS */}
-      <div className="relative z-20 mx-auto w-full max-w-[440px] shrink-0 space-y-1.5 px-3.5 pt-2">
-        <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-          <Search
-            className="pointer-events-none absolute start-3.5 h-4 w-4 text-[#0B875B]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={copy.searchPlaceholder}
-            data-testid="hub-search-input-mobile"
-            className="h-9 w-full rounded-full border border-[#0B875B]/18 bg-white/95 ps-10 pe-16 text-xs font-medium text-[#1C1C1C] shadow-[0_2px_10px_rgba(11,135,91,0.08)] placeholder:text-[#6E6E6E] focus:border-[#0B875B] focus:outline-none focus:ring-2 focus:ring-[#0B875B]/20"
-          />
-          {searchQuery.trim().length > 0 && (
-            <div className="absolute end-1.5 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#5A5A5A] hover:bg-[#E3F6EC]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="submit"
-                data-testid="hub-search-submit-mobile"
-                className="h-7 cursor-pointer rounded-full bg-[#0B875B] px-2.5 text-[11px] font-bold text-white"
-              >
-                {copy.searchAction}
-              </button>
-            </div>
-          )}
-        </form>
-
+      {/* 2. 1-ROW FILTER PILLS */}
+      <div className="relative z-20 mx-auto w-full max-w-[460px] shrink-0 px-3.5 pt-2 pb-1">
         <div
           role="tablist"
           aria-label="Department filters"
           data-testid="hub-filter-strip-mobile"
-          className="no-scrollbar relative z-20 mb-2 flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 overflow-x-auto"
+          className="no-scrollbar relative z-20 flex h-9 min-h-[36px] shrink-0 items-center justify-center gap-1.5 overflow-x-auto"
         >
           <button
             type="button"
@@ -441,8 +383,23 @@ export function RadialDepartmentHub({
       <main
         dir="ltr"
         data-testid="radial-orbit-stage"
-        className="relative mx-auto w-full max-w-[420px] flex-1 overflow-visible"
+        className="relative mx-auto w-full max-w-[480px] flex-1 overflow-visible"
       >
+        {/* Full-screen concentric circular emerald wave ripples radiating continuously from the center app logo */}
+        {[0, 1.5, 3.0].map((delaySec, idx) => (
+          <div
+            key={idx}
+            aria-hidden="true"
+            data-testid={`hub-logo-wave-${idx}`}
+            style={{
+              top: `${CENTER_LOGO_TOP_PCT}%`,
+              left: `${CENTER_LOGO_LEFT_PCT}%`,
+              animationDelay: `${delaySec}s`,
+            }}
+            className="animate-center-fullscreen-wave pointer-events-none absolute z-[1] h-[860px] w-[860px] rounded-full border-2 border-[#0B875B]/45 bg-[#0B875B]/[0.03] sm:h-[1380px] sm:w-[1380px] motion-reduce:hidden"
+          />
+        ))}
+
         {/* Soft concentric emerald orbit rings behind the center logo */}
         <div
           aria-hidden="true"
@@ -451,7 +408,7 @@ export function RadialDepartmentHub({
             left: `${CENTER_LOGO_LEFT_PCT}%`,
             transform: 'translate(-50%, -50%)',
           }}
-          className="pointer-events-none absolute h-[200px] w-[200px] rounded-full border border-[#0B875B]/12 sm:h-[224px] sm:w-[224px]"
+          className="pointer-events-none absolute z-[2] h-[230px] w-[230px] rounded-full border border-[#0B875B]/14 sm:h-[264px] sm:w-[264px]"
         />
         <div
           aria-hidden="true"
@@ -460,20 +417,20 @@ export function RadialDepartmentHub({
             left: `${CENTER_LOGO_LEFT_PCT}%`,
             transform: 'translate(-50%, -50%)',
           }}
-          className="pointer-events-none absolute h-[300px] w-[300px] rounded-full border border-[#0B875B]/12 sm:h-[330px] sm:w-[330px]"
+          className="pointer-events-none absolute z-[2] h-[348px] w-[348px] rounded-full border border-[#0B875B]/12 sm:h-[404px] sm:w-[404px]"
         />
 
-        {/* Animated emerald pulse ring behind center Suppermart logo */}
+        {/* Inner close pulse ring hugging the center Suppermart logo */}
         <div
           aria-hidden="true"
           style={{
             top: `${CENTER_LOGO_TOP_PCT}%`,
             left: `${CENTER_LOGO_LEFT_PCT}%`,
           }}
-          className="animate-center-pulse-ring pointer-events-none absolute z-[5] h-[62px] w-[62px] rounded-full border-2 border-[#0B875B]/40 bg-[#0B875B]/10 motion-reduce:hidden"
+          className="animate-center-pulse-ring pointer-events-none absolute z-[5] h-[94px] w-[94px] rounded-full border-2 border-[#0B875B]/45 bg-[#0B875B]/12 sm:h-[104px] sm:w-[104px] motion-reduce:hidden"
         />
 
-        {/* COMPACT CENTER SUPPERMART LOGO (58x58 — smaller than every department circle) */}
+        {/* ENLARGED CENTER SUPPERMART LOGO (86x86 mobile / 94x94 sm+) */}
         <div
           data-testid="hub-center-logo"
           style={{
@@ -481,7 +438,7 @@ export function RadialDepartmentHub({
             left: `${CENTER_LOGO_LEFT_PCT}%`,
             transform: 'translate(-50%, -50%)',
           }}
-          className={`pointer-events-none absolute z-10 flex h-[58px] w-[58px] items-center justify-center overflow-hidden rounded-full border-[3px] border-white bg-[#0B875B] shadow-[0_10px_24px_rgba(11,135,91,0.34)] transition-all duration-[280ms] motion-reduce:transition-none ${
+          className={`pointer-events-none absolute z-10 flex h-[86px] w-[86px] items-center justify-center overflow-hidden rounded-full border-[3.5px] border-white bg-[#0B875B] shadow-[0_12px_30px_rgba(11,135,91,0.38)] ring-4 ring-[#0B875B]/15 transition-all duration-[280ms] sm:h-[94px] sm:w-[94px] motion-reduce:transition-none ${
             exiting ? 'scale-75 opacity-0' : 'opacity-100'
           }`}
         >
@@ -580,7 +537,7 @@ export function RadialDepartmentHub({
                             [dept.id]: true,
                           }))
                         }
-                        className="h-[86%] w-[86%] rounded-full object-contain"
+                        className="h-full w-full rounded-full object-cover"
                       />
                     </span>
 
@@ -588,7 +545,7 @@ export function RadialDepartmentHub({
                       <span
                         dir="auto"
                         data-testid={`hub-soon-badge-${dept.id}`}
-                        className="absolute -bottom-1 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[8px] font-extrabold leading-none text-white ring-1 ring-white shadow-2xs"
+                        className="absolute -bottom-1 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none text-white ring-1 ring-white shadow-2xs"
                       >
                         {copy.soonBadge}
                       </span>
@@ -597,7 +554,8 @@ export function RadialDepartmentHub({
 
                   <span
                     dir="auto"
-                    className={`relative z-20 mt-0.5 rounded-full bg-white/95 px-1.5 py-0.5 text-center font-display text-[10.5px] font-bold leading-tight whitespace-nowrap shadow-[0_1px_4px_rgba(28,28,28,0.07)] ${
+                    data-testid={`hub-dept-label-${dept.id}`}
+                    className={`relative z-20 mt-0.5 max-w-[84px] rounded-xl bg-white/95 px-1.5 py-0.5 text-center font-display text-[10px] font-extrabold leading-[1.15] shadow-[0_1px_4px_rgba(28,28,28,0.10)] sm:max-w-[90px] sm:text-[10.5px] ${
                       isGrocery ? 'text-[#0B875B]' : 'text-[#1C1C1C]'
                     }`}
                   >
@@ -684,7 +642,7 @@ export function RadialDepartmentHub({
                     : getDepartmentFallbackSvgDataUri(comingSoonDept.id)
                 }
                 alt={getDepartmentLabel(comingSoonDept, language)}
-                className="h-[88%] w-[88%] rounded-full object-contain"
+                className="h-full w-full rounded-full object-cover"
               />
             </div>
 

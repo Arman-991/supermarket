@@ -10,74 +10,80 @@ import {
 } from '../src/utils/hubBubbleLayout.ts';
 import { DEFAULT_DEPARTMENTS_META } from '../src/utils/departmentsLogic.ts';
 
+import { DEPARTMENT_DEFAULT_IMAGES } from '../src/data/departmentAssets.ts';
+
 describe('hubBubbleLayout — single-screen 12-department floating bubble constellation', () => {
-  it('defines specs for all 12 departments with unique IDs', () => {
+  it('defines specs and cropped /assets/departments/ photos for all 12 departments', () => {
     assert.equal(HUB_BUBBLE_SPECS.length, 12);
     const specIds = new Set(HUB_BUBBLE_SPECS.map((s) => s.id));
     assert.equal(specIds.size, 12);
     for (const dept of DEFAULT_DEPARTMENTS_META) {
       assert.ok(specIds.has(dept.id), `Missing bubble spec for ${dept.id}`);
+      assert.equal(
+        DEPARTMENT_DEFAULT_IMAGES[dept.id],
+        `/assets/departments/${dept.id}.jpg`
+      );
     }
   });
 
-  it('guarantees ALL 12 department bubbles are strictly BIGGER than the 58px center logo with exact sizes', () => {
-    for (const spec of HUB_BUBBLE_SPECS) {
-      assert.ok(
-        spec.mobileDiameterPx > CENTER_LOGO_MOBILE_PX,
-        `${spec.id} mobile diameter (${spec.mobileDiameterPx}px) must exceed center logo (${CENTER_LOGO_MOBILE_PX}px)`
-      );
-      assert.ok(
-        spec.smDiameterPx > CENTER_LOGO_SM_PX,
-        `${spec.id} sm diameter (${spec.smDiameterPx}px) must exceed center logo (${CENTER_LOGO_SM_PX}px)`
-      );
-    }
-    assert.equal(CENTER_LOGO_MOBILE_PX, 58);
-    assert.equal(getHubBubbleSpec('grocery').mobileDiameterPx, 84);
-    assert.equal(getHubBubbleSpec('food-restaurants').mobileDiameterPx, 68);
-    assert.equal(getHubBubbleSpec('pharmacy').mobileDiameterPx, 68);
-    assert.equal(getHubBubbleSpec('home').mobileDiameterPx, 68);
-    assert.equal(getHubBubbleSpec('flowers-gifts').mobileDiameterPx, 68);
-    assert.equal(getHubBubbleSpec('cosmetics').mobileDiameterPx, 66);
-    assert.equal(getHubBubbleSpec('mobile-cards').mobileDiameterPx, 62);
-    assert.equal(getHubBubbleSpec('sweets-nuts').mobileDiameterPx, 62);
-    assert.equal(getHubBubbleSpec('electronics').mobileDiameterPx, 62);
-    assert.equal(getHubBubbleSpec('clothes').mobileDiameterPx, 62);
-    assert.equal(getHubBubbleSpec('pet-shop').mobileDiameterPx, 62);
-    assert.equal(getHubBubbleSpec('baby-toys').mobileDiameterPx, 62);
+  it('uses an enlarged center logo (86px/94px) and balanced enlarged department circles', () => {
+    assert.equal(CENTER_LOGO_MOBILE_PX, 86);
+    assert.equal(CENTER_LOGO_SM_PX, 94);
+    assert.equal(getHubBubbleSpec('grocery').mobileDiameterPx, 94);
+    assert.equal(getHubBubbleSpec('food-restaurants').mobileDiameterPx, 78);
+    assert.equal(getHubBubbleSpec('pharmacy').mobileDiameterPx, 78);
+    assert.equal(getHubBubbleSpec('home').mobileDiameterPx, 78);
+    assert.equal(getHubBubbleSpec('flowers-gifts').mobileDiameterPx, 78);
+    assert.equal(getHubBubbleSpec('cosmetics').mobileDiameterPx, 78);
+    assert.equal(getHubBubbleSpec('mobile-cards').mobileDiameterPx, 74);
+    assert.equal(getHubBubbleSpec('sweets-nuts').mobileDiameterPx, 74);
+    assert.equal(getHubBubbleSpec('electronics').mobileDiameterPx, 74);
+    assert.equal(getHubBubbleSpec('clothes').mobileDiameterPx, 74);
+    assert.equal(getHubBubbleSpec('pet-shop').mobileDiameterPx, 74);
+    assert.equal(getHubBubbleSpec('baby-toys').mobileDiameterPx, 74);
   });
 
-  it('keeps all 12 bubbles strictly within a 360px wide mobile viewport with zero circle overlap', () => {
-    const mobileWidth = 360;
-    const mobileStageHeight = 560;
-    for (const spec of HUB_BUBBLE_SPECS) {
-      const cx = (spec.leftPct / 100) * mobileWidth;
-      const cy = (spec.topPct / 100) * mobileStageHeight;
-      const r = spec.mobileDiameterPx / 2;
-      assert.ok(cx - r >= 12, `${spec.id} clips left edge (${cx - r})`);
-      assert.ok(
-        cx + r <= mobileWidth - 12,
-        `${spec.id} clips right edge (${cx + r})`
-      );
-      assert.ok(cy - r >= 10, `${spec.id} clips top edge (${cy - r})`);
-      assert.ok(
-        cy + r <= mobileStageHeight - 20,
-        `${spec.id} clips bottom edge (${cy + r})`
-      );
-    }
-    for (let i = 0; i < HUB_BUBBLE_SPECS.length; i++) {
-      for (let j = i + 1; j < HUB_BUBBLE_SPECS.length; j++) {
-        const a = HUB_BUBBLE_SPECS[i];
-        const b = HUB_BUBBLE_SPECS[j];
-        const ax = (a.leftPct / 100) * mobileWidth;
-        const ay = (a.topPct / 100) * mobileStageHeight;
-        const bx = (b.leftPct / 100) * mobileWidth;
-        const by = (b.topPct / 100) * mobileStageHeight;
-        const dist = Math.hypot(ax - bx, ay - by);
-        const minDist = a.mobileDiameterPx / 2 + b.mobileDiameterPx / 2 + 12;
+  it('keeps all 12 bubbles and their labels overlap-free on mobile (360x630) and compact desktop (460x580)', () => {
+    const cases = [
+      { name: 'mobile-360x630', width: 360, height: 630, isSm: false },
+      { name: 'compact-460x580', width: 460, height: 580, isSm: true },
+    ];
+    for (const c of cases) {
+      const centerD = c.isSm ? CENTER_LOGO_SM_PX : CENTER_LOGO_MOBILE_PX;
+      const centerX = c.width * 0.5;
+      const centerY = c.height * 0.5;
+      for (const spec of HUB_BUBBLE_SPECS) {
+        const d = c.isSm ? spec.smDiameterPx : spec.mobileDiameterPx;
+        const cx = (spec.leftPct / 100) * c.width;
+        const cy = (spec.topPct / 100) * c.height;
+        const r = d / 2;
+        assert.ok(cx - r >= 6, `${c.name}: ${spec.id} clips left edge (${cx - r})`);
+        assert.ok(cx + r <= c.width - 6, `${c.name}: ${spec.id} clips right edge (${cx + r})`);
+        assert.ok(cy - r >= 6, `${c.name}: ${spec.id} clips top edge (${cy - r})`);
+        assert.ok(cy + r <= c.height - 20, `${c.name}: ${spec.id} clips bottom edge (${cy + r})`);
+        const distCenter = Math.hypot(cx - centerX, cy - centerY);
         assert.ok(
-          dist >= minDist,
-          `Bubbles ${a.id} and ${b.id} too close (${dist.toFixed(1)}px < ${minDist}px)`
+          distCenter >= r + centerD / 2 + 12,
+          `${c.name}: ${spec.id} too close to center logo (${distCenter.toFixed(1)}px)`
         );
+      }
+      for (let i = 0; i < HUB_BUBBLE_SPECS.length; i++) {
+        for (let j = i + 1; j < HUB_BUBBLE_SPECS.length; j++) {
+          const a = HUB_BUBBLE_SPECS[i];
+          const b = HUB_BUBBLE_SPECS[j];
+          const ad = c.isSm ? a.smDiameterPx : a.mobileDiameterPx;
+          const bd = c.isSm ? b.smDiameterPx : b.mobileDiameterPx;
+          const ax = (a.leftPct / 100) * c.width;
+          const ay = (a.topPct / 100) * c.height;
+          const bx = (b.leftPct / 100) * c.width;
+          const by = (b.topPct / 100) * c.height;
+          const dist = Math.hypot(ax - bx, ay - by);
+          const minDist = ad / 2 + bd / 2 + 12;
+          assert.ok(
+            dist >= minDist,
+            `${c.name}: Bubbles ${a.id} and ${b.id} too close (${dist.toFixed(1)}px < ${minDist}px)`
+          );
+        }
       }
     }
   });
@@ -87,10 +93,10 @@ describe('hubBubbleLayout — single-screen 12-department floating bubble conste
       assert.ok(spec.floatDurationSec >= 3.4 && spec.floatDurationSec <= 4.8);
       assert.ok(spec.popDelayMs >= 0);
     }
-    assert.match(getBubbleSizeClasses('hero'), /w-\[84px\]/);
-    assert.match(getBubbleSizeClasses('inner'), /w-\[68px\]/);
-    assert.match(getBubbleSizeClasses('cosmetics'), /w-\[66px\]/);
-    assert.match(getBubbleSizeClasses('outer'), /w-\[62px\]/);
+    assert.match(getBubbleSizeClasses('hero'), /w-\[94px\]/);
+    assert.match(getBubbleSizeClasses('inner'), /w-\[78px\]/);
+    assert.match(getBubbleSizeClasses('cosmetics'), /w-\[78px\]/);
+    assert.match(getBubbleSizeClasses('outer'), /w-\[74px\]/);
   });
 
   it('triggers first-time onboarding only when no saved profile exists and not skipped this session', () => {

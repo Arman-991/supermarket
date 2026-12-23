@@ -1669,7 +1669,7 @@ function CustomerAppShell({
     </>
   );
 
-  // OPENING SCREEN (MAIN LAUNCH HUB): Single-Screen Zero-Scroll 12-Department Circular Hub + Sliding-Pill BottomNav
+  // OPENING SCREEN (MAIN LAUNCH HUB): Single-Screen Zero-Scroll 12-Department Circular Hub (no bottom navbar)
   if (activeDepartment === null) {
     return (
       <>
@@ -1694,19 +1694,6 @@ function CustomerAppShell({
           logoTextUrl={catalog.branding.logoTextUrl}
           logoIconUrl={catalog.branding.logoIconUrl}
         />
-        {!shouldShowFirstTimeOnboarding && !replayInstallGuideOpen && (
-          <BottomNav
-            t={t}
-            language={language}
-            activeView={activeView}
-            isHubActive
-            isCartOpen={isCartOpen}
-            cartCount={cart.itemCount}
-            hasActiveOrder={hasActiveOrder}
-            logoIconUrl={catalog.branding.logoIconUrl}
-            onSelectTab={handleBottomNavTab}
-          />
-        )}
         {sharedModals}
       </>
     );

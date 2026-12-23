@@ -134,9 +134,9 @@ export function SeasonalMaskHeader({
     <section
       data-testid={contained ? 'seasonal-mask-header-preview' : 'seasonal-mask-header'}
       data-seasonal-mask-preset={mask.presetId}
-      className="relative z-20 w-full overflow-visible"
+      className="pointer-events-none relative z-30 w-full overflow-visible"
     >
-      {/* Layer 1A: Full-Width Real PNG Top Snow-Dusted Awning */}
+      {/* Layer 1A: Full-Width Real PNG Top Snow-Dusted Awning (Strictly ON TOP of left/right garlands and hero banners) */}
       {showAwningImg && (
         <img
           src={awningSrc}
@@ -149,13 +149,13 @@ export function SeasonalMaskHeader({
           onError={() => setAwningFailed(true)}
           className={
             contained
-              ? 'pointer-events-none select-none relative z-20 block w-full max-h-[62px] object-cover object-bottom'
-              : 'pointer-events-none select-none relative z-20 block w-full max-h-[104px] sm:max-h-[138px] lg:max-h-[152px] object-cover object-bottom'
+              ? 'pointer-events-none select-none relative z-40 block w-full max-h-[62px] object-cover object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.22)]'
+              : 'pointer-events-none select-none relative z-40 block w-full max-h-[104px] sm:max-h-[138px] lg:max-h-[152px] object-cover object-bottom drop-shadow-[0_6px_14px_rgba(0,0,0,0.28)]'
           }
         />
       )}
 
-      {/* Layer 1B: Left & Right Real PNG Hanging Pine Garlands pinned right below the awning */}
+      {/* Layer 1B: Left & Right Real PNG Hanging Pine Garlands tucked underneath the Top Awning (z-20 < awning z-40, > hero z-10) */}
       {showLeftImg && (
         <img
           src={leftSrc}
@@ -169,7 +169,7 @@ export function SeasonalMaskHeader({
           className={
             contained
               ? 'pointer-events-none select-none absolute top-[34px] left-0 z-20 w-[44px] h-auto object-contain drop-shadow-md'
-              : 'pointer-events-none select-none absolute top-[48px] sm:top-[68px] lg:top-[78px] left-0 z-20 w-[68px] sm:w-[92px] lg:w-[110px] h-auto object-contain drop-shadow-lg'
+              : 'pointer-events-none select-none absolute top-[52px] sm:top-[74px] lg:top-[84px] left-0 z-20 w-[68px] sm:w-[92px] lg:w-[110px] h-auto object-contain drop-shadow-lg'
           }
         />
       )}
@@ -187,7 +187,7 @@ export function SeasonalMaskHeader({
           className={
             contained
               ? 'pointer-events-none select-none absolute top-[34px] right-0 z-20 w-[44px] h-auto object-contain drop-shadow-md'
-              : 'pointer-events-none select-none absolute top-[48px] sm:top-[68px] lg:top-[78px] right-0 z-20 w-[68px] sm:w-[92px] lg:w-[110px] h-auto object-contain drop-shadow-lg'
+              : 'pointer-events-none select-none absolute top-[52px] sm:top-[74px] lg:top-[84px] right-0 z-20 w-[68px] sm:w-[92px] lg:w-[110px] h-auto object-contain drop-shadow-lg'
           }
         />
       )}

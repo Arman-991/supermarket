@@ -356,8 +356,10 @@ export function mergeDepartmentConfigs(
   const overrides = remoteSettings?.departments ?? {};
   return DEFAULT_DEPARTMENTS_META.map((meta) => {
     const override = overrides[meta.id];
-    const customImg =
+    const rawCustomImg =
       typeof override?.imageUrl === 'string' ? override.imageUrl.trim() : '';
+    const isLegacyDefaultAsset = /dept_[a-z_]+_\d+\.jpg/i.test(rawCustomImg);
+    const customImg = isLegacyDefaultAsset ? '' : rawCustomImg;
     const isActive =
       meta.id === 'grocery'
         ? true

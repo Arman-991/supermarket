@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, Search, X } from 'lucide-react';
 import { FastProductImage } from '../components/FastProductImage';
 import { ProductCard } from '../components/ProductCard';
 import { getNameByLang } from '../i18n/format';
@@ -8,7 +8,6 @@ import type { Category, Language, Product } from '../types/grocery';
 import {
   matchesCategoryOrAlias,
   sortCategoryProducts,
-  type CategorySortOption,
 } from '../utils/storefrontCatalogLogic';
 import { matchesProductSearch } from '../utils/supermarketLogic';
 
@@ -29,32 +28,17 @@ export interface CategoryViewProps {
 
 const VIEW_COPY = {
   ku: {
-    allChips: 'هەمووی',
     searchIn: (cat: string) => `گەڕان لە ${cat}...`,
-    sortRecommended: 'پێشنیارکراو',
-    sortPriceAsc: 'نرخ: لە کەمەوە بۆ زۆر',
-    sortPriceDesc: 'نرخ: لە زۆرەوە بۆ کەم',
-    sortSavings: 'زۆرترین داشکاندن',
     backLabel: 'گەڕانەوە',
     resetFilters: 'سڕینەوەی فلتەر',
   },
   ar: {
-    allChips: 'الكل',
     searchIn: (cat: string) => `ابحث في ${cat}...`,
-    sortRecommended: 'مقترح',
-    sortPriceAsc: 'السعر: من الأقل للأعلى',
-    sortPriceDesc: 'السعر: من الأعلى للأقل',
-    sortSavings: 'أعلى خصم',
     backLabel: 'رجوع',
     resetFilters: 'إعادة الضبط',
   },
   en: {
-    allChips: 'All',
     searchIn: (cat: string) => `Search in ${cat}...`,
-    sortRecommended: 'Recommended',
-    sortPriceAsc: 'Price: Low to High',
-    sortPriceDesc: 'Price: High to Low',
-    sortSavings: 'Biggest Savings',
     backLabel: 'Back',
     resetFilters: 'Reset Filters',
   },
@@ -73,9 +57,7 @@ export function CategoryView({
   onDecrement,
   onOpenDetail,
 }: CategoryViewProps) {
-  const [selectedSubId, setSelectedSubId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortBy, setSortBy] = useState<CategorySortOption>('recommended');
 
   const switcherBarRef = useRef<HTMLDivElement | null>(null);
   const switcherItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -83,9 +65,8 @@ export function CategoryView({
   const copy = VIEW_COPY[language] ?? VIEW_COPY.ku;
   const activeTitle = getNameByLang(activeCategory, language);
 
-  // Reset local filters, return viewport to top, and horizontally center active category in switcher bar
+  // Reset local search, return viewport to top, and horizontally center active category in switcher bar
   useEffect(() => {
-    setSelectedSubId('all');
     setSearchQuery('');
     window.scrollTo({ top: 0, behavior: 'auto' });
 
@@ -109,16 +90,13 @@ export function CategoryView({
       if (!matchesCategoryOrAlias(product.categoryId, activeCategory)) {
         return false;
       }
-      if (selectedSubId !== 'all' && product.subcategoryId !== selectedSubId) {
-        return false;
-      }
       if (searchQuery.trim() && !matchesProductSearch(product, searchQuery)) {
         return false;
       }
       return true;
     });
-    return sortCategoryProducts(filtered, sortBy);
-  }, [activeCategory, allProducts, searchQuery, selectedSubId, sortBy]);
+    return sortCategoryProducts(filtered, 'recommended');
+  }, [activeCategory, allProducts, searchQuery]);
 
   return (
     <main
@@ -224,86 +202,19 @@ export function CategoryView({
         </div>
       </div>
 
-      {/* 2. Subcategory Filter Chips + Item Count & Sort Bar */}
-      <div className="space-y-2.5 pt-3 pb-3">
-        {activeCategory.subcategories.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
-            <button
-              type="button"
-              data-testid="subcategory-chip-all"
-              onClick={() => setSelectedSubId('all')}
-              className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
-                selectedSubId === 'all'
-                  ? 'bg-[#2E6F40] text-white shadow-2xs'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {copy.allChips}
-            </button>
-            {activeCategory.subcategories.map((sub) => {
-              const active = selectedSubId === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  data-testid={`subcategory-pill-${sub.id}`}
-                  onClick={() => setSelectedSubId(sub.id)}
-                  className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors ${
-                    active
-                      ? 'bg-[#2E6F40] text-white shadow-2xs'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {getNameByLang(sub, language)}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2">
-            <h1 className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
-              {activeTitle}
-            </h1>
-            <span className="text-xs font-semibold text-slate-500 tabular-nums">
-              ({categoryProducts.length} {t.storefront.itemsCount})
-            </span>
-          </div>
-
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            <select
-              data-testid="category-sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as CategorySortOption)}
-              className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none"
-            >
-              <option value="recommended">{copy.sortRecommended}</option>
-              <option value="price_asc">{copy.sortPriceAsc}</option>
-              <option value="price_desc">{copy.sortPriceDesc}</option>
-              <option value="savings_desc">{copy.sortSavings}</option>
-            </select>
-          </label>
-        </div>
-      </div>
-
-      {/* 3. 2-Column Big-Photo, Low-Detail Product Grid */}
+      {/* 2. 2-Column Big-Photo, Low-Detail Product Grid */}
       {categoryProducts.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center">
+        <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center">
           <p className="font-display text-base font-bold text-slate-900">
             {t.categoriesPage.emptyCategoryTitle}
           </p>
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             {t.categoriesPage.emptyCategoryBody}
           </p>
-          {(selectedSubId !== 'all' || searchQuery) && (
+          {searchQuery && (
             <button
               type="button"
-              onClick={() => {
-                setSelectedSubId('all');
-                setSearchQuery('');
-              }}
+              onClick={() => setSearchQuery('')}
               className="mt-4 min-h-[44px] rounded-xl bg-[#2E6F40] px-5 text-xs font-bold text-white hover:bg-[#16A34A]"
             >
               {copy.resetFilters}
@@ -313,7 +224,7 @@ export function CategoryView({
       ) : (
         <div
           data-testid="category-product-grid"
-          className="columns-2 gap-3 pb-32 sm:columns-3 lg:columns-4"
+          className="columns-2 gap-3 pt-3 pb-32 sm:columns-3 lg:columns-4"
         >
           {categoryProducts.map((product, idx) => (
             <ProductCard

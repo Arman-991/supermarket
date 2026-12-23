@@ -418,9 +418,15 @@ export function Home({
       data-testid="grocery-home-page"
       className="w-full space-y-4 pt-0 pb-6 sm:space-y-5"
     >
-      {/* Layer 1: PNG Snow Awning + Left/Right Pine Garlands */}
+      {/* Layer 1: PNG Snow Awning + Left/Right Pine Garlands (Top layer gently kissing top edge of hero promo photos) */}
       {isGrocerySeasonalActive && (
-        <div className="-mx-3 sm:-mx-6 lg:-mx-8">
+        <div
+          className={`pointer-events-none relative z-30 -mx-3 sm:-mx-6 lg:-mx-8 ${
+            !isFilteredView && status !== 'loading' && status !== 'error'
+              ? '-mb-[30px] sm:-mb-[40px] lg:-mb-[46px]'
+              : ''
+          }`}
+        >
           <SeasonalMaskHeader mask={seasonalMask} language={language} />
         </div>
       )}
@@ -620,64 +626,68 @@ export function Home({
             )}
           </section>
 
-          {/* 2. FLASH DEALS SHELF */}
+          {/* 2. FLASH DEALS SHELF (Festive red scalloped wave bar, compact, single-line header + countdown + see all) */}
           {flashDeals.length > 0 && (
             <section
               data-testid="flash-deals-shelf"
               aria-labelledby="flash-deals-heading"
               className="-mx-3 sm:mx-0"
             >
-              <div className="overflow-hidden leading-none text-[#EF4438] sm:rounded-t-2xl">
+              <div className="overflow-hidden leading-none text-[#DC2626]">
                 <svg
                   viewBox="0 0 1200 28"
                   preserveAspectRatio="none"
-                  className="block h-3.5 w-full fill-current sm:h-4"
+                  className="block h-3 w-full fill-current sm:h-3.5"
                   aria-hidden="true"
                 >
                   <path d="M0,28 L0,16 Q25,0 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16 T450,16 T500,16 T550,16 T600,16 T650,16 T700,16 T750,16 T800,16 T850,16 T900,16 T950,16 T1000,16 T1050,16 T1100,16 T1150,16 T1200,16 L1200,28 Z" />
                 </svg>
               </div>
 
-              <div className="bg-[#EF4438] pt-2 pb-4 sm:rounded-b-2xl sm:px-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-0">
-                  <div className="flex items-center gap-2 text-white">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white">
+              <div className="bg-[#DC2626] pt-1.5 pb-2.5 sm:px-4 sm:pt-2 sm:pb-3">
+                <div
+                  data-testid="flash-deals-header-row"
+                  className="mb-2 flex flex-nowrap items-center justify-between gap-1.5 px-3 sm:px-0"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-white">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20 text-white">
                       <svg
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth="2"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         aria-hidden="true"
-                        className="h-4 w-4"
+                        className="h-3.5 w-3.5"
                       >
                         <path d="M12.6 2.8c.4 3.4-1.6 5.2-2.9 6.6-1.4 1.5-2.2 3-2.2 5a4.5 4.5 0 0 0 9 0c0-2.6-1.4-4.7-2.6-6.2-.2 1.6-1.1 2.7-2.1 3.1.9-2.8 1.5-5.6.8-8.5Z" />
                       </svg>
                     </span>
                     <h2
                       id="flash-deals-heading"
-                      className="font-display text-base font-extrabold tracking-tight uppercase"
+                      className="truncate font-display text-[13px] font-extrabold tracking-tight text-white sm:text-[15px]"
                     >
                       {copy.flashTitle}
                     </h2>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                     <span
                       data-testid="flash-deals-countdown"
-                      className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1 text-[11px] font-bold text-white tabular-nums"
+                      className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[10.5px] font-extrabold whitespace-nowrap text-white tabular-nums sm:px-2.5 sm:text-[11px]"
                     >
                       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>{copy.endsIn}</span>
+                      <span className="hidden sm:inline">{copy.endsIn}</span>
                       <bdi dir="ltr" className="font-extrabold">
                         {countdown}
                       </bdi>
                     </span>
                     <button
                       type="button"
+                      data-testid="flash-deals-view-all-btn"
                       onClick={() => onSelectSection('deals')}
-                      className="inline-flex items-center gap-0.5 text-xs font-bold text-white/95 hover:text-white"
+                      className="inline-flex items-center gap-0.5 text-[11px] font-extrabold whitespace-nowrap text-white/95 hover:text-white sm:text-xs"
                     >
                       <span>{copy.viewAll}</span>
                       <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
@@ -685,11 +695,11 @@ export function Home({
                   </div>
                 </div>
 
-                <div className="flex items-stretch snap-x snap-mandatory gap-2.5 overflow-x-auto no-scrollbar px-3 sm:px-0">
+                <div className="flex items-stretch snap-x snap-mandatory gap-2 overflow-x-auto no-scrollbar px-3 sm:gap-2.5 sm:px-0">
                   {flashDeals.map((product) => (
                     <div
                       key={product.id}
-                      className="w-[42%] min-w-[144px] flex-shrink-0 snap-start sm:w-[176px]"
+                      className="w-[37%] min-w-[130px] max-w-[146px] flex-shrink-0 snap-start sm:w-[154px] sm:max-w-[154px]"
                     >
                       <ProductCard
                         product={product}
@@ -706,37 +716,73 @@ export function Home({
                   ))}
                 </div>
               </div>
+
+              <div className="overflow-hidden leading-none text-[#DC2626]">
+                <svg
+                  viewBox="0 0 1200 28"
+                  preserveAspectRatio="none"
+                  className="block h-3 w-full rotate-180 fill-current sm:h-3.5"
+                  aria-hidden="true"
+                >
+                  <path d="M0,28 L0,16 Q25,0 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16 T450,16 T500,16 T550,16 T600,16 T650,16 T700,16 T750,16 T800,16 T850,16 T900,16 T950,16 T1000,16 T1050,16 T1100,16 T1150,16 T1200,16 L1200,28 Z" />
+                </svg>
+              </div>
             </section>
           )}
 
-          {/* 3. SHOP BY CATEGORY SLIDER */}
+          {/* 3. SHOP BY CATEGORY SLIDER (Matching scalloped wave edges blending softly into seasonal backdrop) */}
           <section
+            data-testid="shop-by-category-section"
             aria-labelledby="shop-by-category-heading"
-            className="-mx-3 space-y-1.5 bg-white py-2.5 sm:mx-0 sm:rounded-2xl sm:px-4 sm:py-3"
+            className="-mx-3 sm:mx-0"
           >
-            <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
-              <h2
-                id="shop-by-category-heading"
-                className="font-display text-[13px] font-extrabold text-slate-900 sm:text-sm"
+            <div className="overflow-hidden leading-none text-white">
+              <svg
+                viewBox="0 0 1200 28"
+                preserveAspectRatio="none"
+                className="block h-3 w-full fill-current sm:h-3.5"
+                aria-hidden="true"
               >
-                {copy.shopByCategory}
-              </h2>
-              <button
-                type="button"
-                data-testid="home-view-all-categories-btn"
-                onClick={onOpenCategoriesGrid}
-                className="inline-flex min-h-[32px] items-center gap-0.5 text-[11px] font-bold text-[#0B875B] hover:text-[#096E4A]"
-              >
-                <span>{copy.viewAll}</span>
-                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
-              </button>
+                <path d="M0,28 L0,16 Q25,0 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16 T450,16 T500,16 T550,16 T600,16 T650,16 T700,16 T750,16 T800,16 T850,16 T900,16 T950,16 T1000,16 T1050,16 T1100,16 T1150,16 T1200,16 L1200,28 Z" />
+              </svg>
             </div>
 
-            <Category35Carousel
-              categories={categories}
-              language={language}
-              onSelectCategory={onSelectCategory}
-            />
+            <div className="space-y-1.5 bg-white py-1.5 sm:px-4 sm:py-2">
+              <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
+                <h2
+                  id="shop-by-category-heading"
+                  className="font-display text-[13px] font-extrabold text-[#123A2A] sm:text-sm"
+                >
+                  {copy.shopByCategory}
+                </h2>
+                <button
+                  type="button"
+                  data-testid="home-view-all-categories-btn"
+                  onClick={onOpenCategoriesGrid}
+                  className="inline-flex min-h-[30px] items-center gap-0.5 text-[11px] font-extrabold text-[#0B875B] hover:text-[#096E4A]"
+                >
+                  <span>{copy.viewAll}</span>
+                  <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                </button>
+              </div>
+
+              <Category35Carousel
+                categories={categories}
+                language={language}
+                onSelectCategory={onSelectCategory}
+              />
+            </div>
+
+            <div className="overflow-hidden leading-none text-white">
+              <svg
+                viewBox="0 0 1200 28"
+                preserveAspectRatio="none"
+                className="block h-3 w-full rotate-180 fill-current sm:h-3.5"
+                aria-hidden="true"
+              >
+                <path d="M0,28 L0,16 Q25,0 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16 T450,16 T500,16 T550,16 T600,16 T650,16 T700,16 T750,16 T800,16 T850,16 T900,16 T950,16 T1000,16 T1050,16 T1100,16 T1150,16 T1200,16 L1200,28 Z" />
+              </svg>
+            </div>
           </section>
 
           {/* 4. PRIMARY 2-COLUMN SLEEK SUPERMARKET PRODUCT GRID + INTERLEAVED BROCHURE SPONSORED ADS */}

@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCartContext } from '../context/CartContext';
-import { formatIqd, getCategoryName } from '../i18n/format';
+import { formatIqd } from '../i18n/format';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { AppView, Category, DepartmentId, Language } from '../types/grocery';
 import { getDepartmentTheme } from '../styles/departmentThemes';
@@ -65,9 +65,6 @@ export function Header({
   activeView = 'market',
   isDealsActive = false,
   hasActiveOrder = false,
-  categories,
-  selectedCategoryId = null,
-  onSelectCategory,
   onChangeLanguage,
   onOpenCart,
   onOpenHub,
@@ -340,57 +337,6 @@ export function Header({
           </button>
         </div>
       </div>
-
-      {/* Horizontal Rounded Category Pills (Grocery Market view only) */}
-      {!isSecondaryPage &&
-        departmentId === 'grocery' &&
-        activeView === 'market' &&
-        categories &&
-        categories.length > 0 &&
-        onSelectCategory && (
-          <div
-            data-testid="header-category-pills"
-            className="mx-auto mt-2 flex w-full max-w-[1400px] items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
-          >
-            <button
-              type="button"
-              data-testid="header-category-pill-all"
-              onClick={() => onSelectCategory('all')}
-              className={`min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
-                !selectedCategoryId || selectedCategoryId === 'all'
-                  ? deptTheme.headerActivePillClass
-                  : deptTheme.headerInactivePillClass
-              }`}
-            >
-              {language === 'ku'
-                ? 'هەموو'
-                : language === 'ar'
-                  ? 'الكل'
-                  : 'All'}
-            </button>
-            {categories
-              .filter((c) => c.isActive !== false)
-              .map((cat) => {
-                const active = selectedCategoryId === cat.id;
-                const label = getCategoryName(cat, language);
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    data-testid={`header-category-pill-${cat.id}`}
-                    onClick={() => onSelectCategory(cat.id)}
-                    className={`min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold transition-all active:scale-95 ${
-                      active
-                        ? deptTheme.headerActivePillClass
-                        : deptTheme.headerInactivePillClass
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-          </div>
-        )}
     </header>
   );
 }
